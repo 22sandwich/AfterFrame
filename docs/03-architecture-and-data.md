@@ -1,0 +1,98 @@
+# AF-03 System Architecture and Data Design
+
+Source: `03_AfterFrame_系统架构与数据设计_v1.0.docx` · v1.0 · 2026-10-09 · Design baseline for review.
+English Markdown adaptation: 2026-11-09. See the [reading index](README.md) for decision status. Logical models, suggested tools, and draft APIs below do not constitute implemented schemas or frozen contracts.
+
+## 01 Architecture and technology baseline
+
+Use a modular monolith. The React frontend calls only the Spring Boot API; the backend owns authentication, business rules, and third-party access. PostgreSQL persists shared film facts and account-private records. v1.0 does not use microservices, a message bus, or a vector database.
+
+| Layer | Recommended components | Responsibility |
+| --- | --- | --- |
+| Web | React / TypeScript / Vite | Pages, routing, form validation, interaction; no server secrets. |
+| API | Java 21 / Spring Boot | REST, authentication, transactions, recommendation orchestration, authorization. |
+| Data | PostgreSQL / Spring Data JPA / Flyway | Relationships, indexes, migrations, necessary audit fields. |
+| Agent | Spring AI / one LLM | Language understanding, tool selection, explanations; no direct database access or permission decisions. |
+| External | Wikidata / Metatake / Wikimedia | Film facts, limited review enrichment, verified reusable images respectively. |
+| Runtime | Docker / selected hosting platform | Environment isolation, secret injection, monitoring, automatic deployment, backups. Hosting is not selected yet. |
+
+Call path: Web → REST Controllers → Movie / Director / Library / Identity / Recommendation Services → Repositories (PostgreSQL).
+
+External adapters: `WikidataProvider`, `MetatakeClient`, `PosterProvider`. The Agent calls existing services through a restricted Tool Adapter and never bypasses authorization.
+
+## 02 v1.0 logical domain model
+
+| Entity/table | Logical fields | Constraints and relationships |
+| --- | --- | --- |
+| `users` | `id`, `email/login_key`, `role`, `status`, `created_at` | Unique email/login identifier; password versus OAuth remains pending. |
+| `invitations` | `id`, `code_hash`, `expires_at`, `used_at`, `used_by`, `revoked_at` | Store hashes; single-use; redemption and account creation share one transaction. |
+| `movies` | `id`, `wikidata_qid`, `title`, `original_title`, `year`, `runtime` | Internal primary key; Wikidata QID unique when present. |
+| `movie_external_ids` | `movie_id`, `provider`, `external_id` | Composite uniqueness; changing providers must not contaminate the internal key. |
+| `directors` | `id`, `wikidata_qid`, `display_name` | Wikidata QID unique when present. |
+| `movie_directors` | `movie_id`, `director_id` | Many-to-many; composite key or uniqueness. |
+| `user_movies` | `user_id`, `movie_id`, `status`, `rating`, `watched_on` | Unique per user/film; service layer defines status and rating rules. |
+| `reviews` | `id`, `user_id`, `movie_id`, `body`, `visibility`, `updated_at` | Default `PRIVATE`; enforce ownership; extensible for later sharing. |
+| `movie_assets` | `movie_id`, `uri`, `source`, `author`, `license`, `license_url`, `review_state` | Only `VERIFIED` real images may be displayed; retain attribution/rights. |
+| `recommendation_events` | `id`, `user_id`, `request`, `candidate_ids`, `cost`, `created_at` | Minimize storage and bound retention; omit unnecessary sensitive raw text. |
+
+Suggested indexes: `movies(wikidata_qid)`, `movie_external_ids(provider, external_id)`, `movie_directors(director_id, movie_id)`, `user_movies(user_id, status)`, `reviews(user_id, movie_id)`. Final indexes depend on query plans.
+
+## 03 Services and external data contracts
+
+### 3.1 Wikidata and film normalization
+
+- Use Wikidata QID as an external identity and `movies.id` as the internal key. Read directors from P57 and optional IMDb IDs from P345.
+- Disambiguate using multilingual aliases, release year, and director. Multiple candidates or low confidence require manual confirmation or an explicit message, never a forced merge.
+- Support batch preloading and on-demand caching; respect query-service traffic/timeouts and retain sources and update times.
+
+### 3.2 Optional Metatake enrichment
+
+- Use REST to search film slugs and retrieve film records, TakeScore, and Kindred Films. Consume only content within the original-content permission scope and retain backlinks and authorization information.
+- Cross-check title + year + director. Do not treat Metatake or TMDB-derived images/metadata as independently authorized resources.
+- Use strict timeouts, backoff, rate limits, and short-term caching. Fall back on failure, no match, or uncleared rights. No systematic full mirroring.
+
+### 3.3 Poster resources
+
+`PosterService`: verified Commons/other licensed assets → self-owned text cover. Retain author, source page, license, and display-review status for each asset. Block unknown rights. Do not copy Wikipedia fair-use posters by default or call the TMDB image CDN.
+
+These are source-baseline integration constraints, not a current license verification; see [AF-05](05-data-sources-and-compliance.md).
+
+## 04 Recommendation engine and Agent
+
+1. Use the authenticated principal to obtain personal watched films, ratings, and preferences. A new user may supply 3–5 favorite films for cold start.
+2. Generate candidates from collected film/director information and available Metatake Kindred Films, with a baseline strategy when external data is missing.
+3. Backend services validate hard constraints (watched films, runtime, excluded genres), rank by preferences/director/relatedness, and control diversity.
+4. Spring AI tools read candidates and sources, then produce 3–5 recommendations with reasons, evidence/uncertainty, and spoiler restrictions. Saving to the watchlist requires user confirmation.
+
+Experimental weights: personal preference 35%, director 25%, Metatake 20%, other 20%. This is a hypothesis for testing, not an approved formula. Missing features should not automatically score zero; redistribute available signals and record fallback behavior.
+
+### Suggested restricted tool contracts
+
+| Tool | Input → output | Security constraint |
+| --- | --- | --- |
+| `getMyViewingProfile` | Current session → watched films, ratings, authorized note summaries | Derive user from server authentication context; model cannot choose arbitrary `userId`. |
+| `findMovieCandidates` | Constraints/seed films → candidate IDs/sources | Allowlisted fields, bounded output size. |
+| `getMovieEvidence` | Candidate IDs → facts/review evidence | Treat external text as untrusted; expose no credentials to the model. |
+| `saveToWatchlist` | Film ID → status | In v1.0, execute only after explicit interaction confirmation. |
+
+## 05 Draft APIs and security
+
+| Draft endpoint | Purpose or access |
+| --- | --- |
+| `POST /api/auth/register` | Invitation registration; visitor-accessible with strict rate limiting. |
+| `POST /api/auth/login`, `POST /api/auth/logout` | Session establishment/destruction; finalize after authentication choice. The source abbreviates the second route as `logout`. |
+| `GET /api/movies?query=` | Film search; return only permitted data. |
+| `GET /api/movies/{id}` | Film facts, director links, image authorization status. |
+| `GET /api/directors/{id}/movies` | All collected films by the director with the current member's viewing status. |
+| `PUT /api/me/movies/{movieId}` | Watched/watchlist status, rating, viewing date. |
+| `POST /api/me/reviews` | Create own review; ownership and input validation. |
+| `POST /api/me/recommendations` | Personal recommendations with request/cost caps. |
+| `POST /api/admin/invitations` | Administrator issues random invitation codes; server-side RBAC. |
+
+- Session cookies use `Secure`, `HttpOnly`, and `SameSite`. Cookie-based authentication requires CSRF protection. Use HTTPS, a CORS allowlist, and login/registration/Agent rate limits.
+- Database credentials and LLM keys remain server-side; redact logs. Automated tests cover registration, invitations, permissions, deletion, and budget overruns.
+- CI runs unit tests, database integration tests, migration validation, and builds. Deployment retains rollback and recoverable backups.
+
+## 06 v2.0 extensibility boundary
+
+v2.0 introduces `friendship_requests` / `friendships`, shared-recommendation requests/results, and user-level director-ranking display preferences. Rankings aggregate `AVG(rating)` and `COUNT(*)` over `user_movies` × `movie_directors`, with independent `nav_visible` and `share_visible` controls. v1.0 must not create these feature tables or add empty UI buttons for them.

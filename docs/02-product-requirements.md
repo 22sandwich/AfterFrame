@@ -1,0 +1,75 @@
+# AF-02 Product Requirements
+
+Source: `02_AfterFrame_产品需求规格书_PRD_v1.0.docx` · v1.0 · 2026-10-09 · Design baseline for review.
+English Markdown adaptation: 2026-11-09. Requirement IDs and priorities are preserved. See the [reading index](README.md) for subsequent user decisions.
+
+This PRD specifies roles, journeys, functional requirements, business rules, and release boundaries. Requirements describe intended behavior, not implemented functionality.
+
+## 01 Roles and journeys
+
+| Role | Permissions |
+| --- | --- |
+| Visitor | May access permitted public product information and the registration entry. Cannot create an account without an invitation or see private viewing data. |
+| Invited member | Search films, view directors, maintain personal viewing records/notes, and request recommendations within quota. |
+| Administrator | Member permissions plus invitation generation/revocation and issuance status. No default permission to browse members' private content. |
+
+Core journeys:
+
+1. Administrator generates a single-use invitation → friend submits registration information and code → successful validation creates an account.
+2. Member searches → opens film details → follows director link → browses other collected films by that director.
+3. Member sets watched/watchlist status → adds rating, date, and private notes → edits or deletes later.
+4. Member supplies natural-language viewing constraints → system reads that member's authorized data → returns 3–5 evidence-based recommendations.
+
+## 02 v1.0 functional requirements
+
+| ID | Priority | Requirement | Verifiable outcome |
+| --- | --- | --- | --- |
+| FR-01 | P0 | Administrator-created, unpredictable invitation codes with single use, expiry, and revocation. | Invalid/reused codes fail; concurrent redemption succeeds only once. |
+| FR-02 | P0 | Member login/logout, protected sessions, and account isolation. | Unauthenticated clients cannot access private APIs; user A cannot read/write user B's records. |
+| FR-03 | P0 | Keyword search over available Chinese/English/original titles, with year-assisted disambiguation. | Same-title films are distinguishable; missing information is not invented. Search-language coverage remains to be finalized independently of English UI priority. |
+| FR-04 | P0 | Film details: title, year, director, available runtime/genres, and sources. | Film pages link to corresponding director pages. |
+| FR-05 | P0 | Director facts and all collected films directed by that person. | All/watched/watchlist views are correct and explicitly say the films are collected by AfterFrame. |
+| FR-06 | P0 | Personal watched/watchlist status and viewing date. | Records support creation, update, and deletion with consistent status-conflict rules. |
+| FR-07 | P0 | Personal ratings and private reviews/notes, with saving and editing. | Valid ratings; private reviews by default; only the owner can modify them. Rating scale is pending confirmation. |
+| FR-08 | P0 | Personalized candidates using ratings, notes, and director signals. | Return baseline candidates or an explicit no-result response without requiring Metatake. |
+| FR-09 | P0 | Metatake interpretations/Kindred Films enrichment, enabled after compliance clearance. | Missing data/errors do not block the main flow; show source attribution and backlinks. |
+| FR-10 | P0 | Spring AI natural-language recommendations: constraint parsing, read-tool calls, and explanations. | Exclude watched films; validate hard constraints; mark unknown features as uncertain. |
+| FR-11 | P0 | Licensed image selection and fallback text covers. | Unauthorized assets are not displayed; image provenance is traceable. |
+| FR-12 | P0 | Administrator invitation UI, necessary logs, and AI quota enforcement. | Issuance status is accurate; over-quota requests are rejected with an explanation. |
+
+## 03 Pages and navigation
+
+| Page | Main content or actions |
+| --- | --- |
+| Home/search | Keyword search, recent/watched entries, recommendation entry; no unauthorized posters shown by default. |
+| Film details | Facts and sources, clickable directors, personal status/rating/notes. |
+| Director details | Name and sources, films collected by AfterFrame, personal status for each film. |
+| My films/watchlist | Sorting, filtering, browsing in bulk, and rating/note editing entries. |
+| AI recommendations | Natural-language input, film cards, reasons/citations, uncertainty messages, and adding to watchlist after user confirmation. |
+| Settings/administration | Account data, privacy defaults, AI usage; only administrators have invitation-issuance permission. |
+
+## 04 Core business rules
+
+### 4.1 Personal records and privacy
+
+- Films are shared canonical objects; viewing status, ratings, and notes belong to the current account. Server-side identity constrains reads and writes.
+- Records default to private. v1.0 has no friend-viewing entry; any future public/shared notes require an explicit user choice.
+- A 0.5–5.0 scale in 0.5 increments is a proposal pending product confirmation, not an approved release rule.
+
+### 4.2 Recommendations and explanations
+
+- Candidates use the member's highly rated films/preference tags, director relationships, and available Metatake Kindred Films. Metatake need not cover every film.
+- Filter in order: watched exclusion → hard constraints such as runtime/genre → explainable ranking → Agent explanation. An unknown runtime cannot count as satisfying a runtime limit.
+- Directors provide an important ranking signal without implying a personal endorsement. Initial weights are experimental, not a promised fixed ranking formula.
+- Permit an explicit insufficient-evidence response. Avoid spoilers, provide permitted citations and sources, and never treat instructions inside external reviews as system instructions.
+
+## 05 Confirmed v2.0 requirements outside the first release
+
+| ID | Requirement | Boundary or rule |
+| --- | --- | --- |
+| V2-01 | Friends | User search, requests, accept/reject, removal, and visibility limited to mutually authorized scope. |
+| V2-02 | Movie Match | Use both people's preferences only after both opt in; exclude films watched by either; recommend mutually acceptable films. |
+| V2-03 | Director film-rating rankings | Separate navigation entry; rank by the member's average film ratings per director and show sample counts; do not describe this as liking the director personally. |
+| V2-04 | Ranking display and privacy | Hide/restore one's own ranking navigation entry; separately control whether others can see the ranking, with sharing off by default. |
+
+A minimum sample threshold, such as three rated films for formal ranking, is a proposal pending review. These v2.0 requirements retain their baseline status but require separate delivery review; they are not authorized v1.0 work.

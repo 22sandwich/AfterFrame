@@ -1,0 +1,56 @@
+name: Proposal
+description: Discuss an open decision or scope change before dependent implementation.
+title: "[Proposal] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form records a proposal, not an approved requirement. Preserve the v1.0/v2.0 boundary.
+        Authentication, ratings, search coverage, hosting, AI budgets, and ranking weights have open decisions in docs/README.md.
+        Do not implement behavior that depends on the decision until it is confirmed by the user.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or decision needed
+      description: Explain the need and why the existing baseline does not settle it.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Current baseline and references
+      description: Cite relevant AF sections, FR/V2 IDs, open decisions, or related issues. State when this is entirely new scope.
+    validations:
+      required: true
+  - type: dropdown
+    id: release
+    attributes:
+      label: Proposed release scope
+      description: This is a proposal, not a release commitment or approval.
+      options:
+        - v1.0
+        - v2.0 - deferred from v1.0
+        - Undecided
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options and recommendation
+      description: Explain alternatives, tradeoffs, and a recommendation. Include retaining or deferring the current approach where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact and boundaries
+      description: Identify affected milestones, requirements, acceptance criteria, privacy, licensing, cost, and migration concerns as applicable. State exclusions and unknowns.
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision requested and completion criteria
+      description: State exactly what the user needs to decide and which documents would be updated after confirmation. Do not prefill an approval.
+    validations:
+      required: true

@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible difference between actual and expected behavior.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report one problem per issue. Documentation and configuration bugs are welcome before the application exists.
+        Use sanitized examples; omit credentials, invitation codes, private notes, and other personal data.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Affected version and environment
+      description: Include commit/branch, OS, browser or tool versions, and local/demo/production context as relevant. Say when a value is unknown.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the starting state, minimal sanitized inputs, and repeatable steps. If intermittent, describe the observed conditions.
+      placeholder: |
+        1. Start from...
+        2. Open or run...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Explain the expected result and its requirement or documented basis.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and impact
+      description: Describe the result, frequency, affected flow, and any workaround. Attach only sanitized evidence.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Related requirements and milestone
+      description: Include relevant AF/FR/AT IDs and M0-M6 if known. Write "Not yet mapped" when uncertain; do not invent IDs.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Fix verification
+      description: What observable result would confirm the fix? Include a relevant regression scenario if known.
+    validations:
+      required: true

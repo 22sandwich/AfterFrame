@@ -1,0 +1,69 @@
+# AF-04 Delivery Plan and Acceptance
+
+Source: `04_AfterFrame_实施计划与验收方案_v1.0.docx` · v1.0 · 2026-10-09 · Design baseline for review.
+English Markdown adaptation: 2026-11-09. Milestone and acceptance IDs are preserved. See the [reading index](README.md) for the current authorized work slice.
+
+## 01 Delivery strategy
+
+Deliver in short iterations, with continuous integration and vertical feature slices. Each milestone calls for a runnable demonstration environment, reproducible tests, and a product-scope review. Sequence expresses dependencies, not fixed calendar promises.
+
+| Milestone | Scope and outputs | Exit criteria |
+| --- | --- | --- |
+| M0 | Engineering foundation: repository, environment configuration, module conventions, Spring Boot/React foundations, CI. | Reproducible builds, configuration/secrets separation, passing health checks. |
+| M1 | Film catalog: Wikidata integration, Movie/Director normalization, film/director details and lists. | Same-title disambiguation, collected-film director pages, explicit failure messages. |
+| M2 | Member records: invitation registration/login, viewing status, ratings, private notes. | Cross-user isolation, no concurrent invitation reuse, passing CRUD tests. |
+| M3 | Baseline recommendations: personalized candidates, director weighting, watched exclusion, cards. | Verifiable constraints pass on fixed test data; works without Metatake. |
+| M4 | AI and external enrichment: compliant Metatake integration, Spring AI tools, explanations/sources. | Validated constraints/sources, spoiler-avoidance baseline, over-quota limits. |
+| M5 | Launch trial: hosting, monitoring, backups, invited-friend UAT. | Release gates pass; initial 5–10 friends complete core flows. |
+| M6 | Later v2.0: friends, Movie Match, director film-rating rankings, separate navigation/sharing controls. | Separate PRD and review; must not delay v1.0 release. |
+
+The current documentation task completes only part of M0. It does not satisfy M0's build, health-check, or CI exit criteria and does not authorize M1–M6 implementation.
+
+## 02 Definition of Done for each feature
+
+- Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
+- Formatting/static checks pass; key business behavior has automated tests; database changes use Flyway migrations.
+- API documentation includes requests, responses, and error codes; integrations include timeouts, backoff, rate limiting, and fallback.
+- Development/demo environments verified; no committed secrets or personal sensitive data.
+- UI covers empty, error, and loading states; no unauthorized images; citations/attribution are traceable.
+- PR review and acceptance cases pass; risks/known issues are recorded in Release Notes.
+
+## 03 v1.0 acceptance matrix
+
+| ID | Scenario | Expected outcome |
+| --- | --- | --- |
+| AT-01 | Registration with missing, expired, revoked, reused, or concurrently redeemed invitations. | Invalid attempts fail; concurrency creates at most one account. |
+| AT-02 | A accesses/modifies B's records or reviews. | Server rejects without revealing existence or content. |
+| AT-03 | Same-title film search, missing data, unknown runtime. | Disambiguate or clearly report uncertainty; invent no year/runtime. |
+| AT-04 | Film → director → collected films. | Correct relationships and watched/watchlist state; no claim of a complete filmography. |
+| AT-05 | Create/update/delete personal status, ratings, notes. | Correct persistence; modify only the owner's data. |
+| AT-06 | Request: within two hours, exclude watched films, no spoilers. | Satisfy verifiable constraints; do not claim unknown constraints are met. |
+| AT-07 | Metatake disconnected/no match; no reusable poster. | Baseline recommendations/fallback cover work; UI does not crash. |
+| AT-08 | Agent prompt injection, exhausted quota, service timeout. | No privacy leak or unauthorized tool execution; bounded costs and recoverable errors. |
+| AT-09 | Production HTTPS, database recovery drill, redeployment. | Clear operational records, recoverability, working core journey. |
+
+## 04 External-data release gates
+
+The following rights descriptions preserve the 2026-10-09 baseline and have not been revalidated during Markdown conversion. See [AF-05](05-data-sources-and-compliance.md) for original links.
+
+| Source | Baseline admission boundary | Before release |
+| --- | --- | --- |
+| Wikidata | Structured data under CC0; service rules still apply. | Confirm fields, source labeling, caching, API/WDQS request frequency. |
+| Wikipedia | Article prose has different licensing from Wikidata structured data. | Meet attribution and applicable share-alike obligations for used passages. |
+| Wikimedia Commons | Per-image licenses; some require author attribution and license links. | Record author, license, source page, modifications, and review status per image. |
+| Metatake | Source states original reviews/TakeScore use CC BY-NC 4.0, requiring noncommercial use, attribution, and access-policy compliance. | Recheck API scope, caching, attribution/backlinks; do not reuse TMDB images through it. |
+| TMDB | Source describes public AI/ML-use restrictions. | No integration without applicable written authorization. |
+| MovieLens | 25M use/redistribution restrictions. | Offline-research candidate only; explicit clearance before any online use. |
+
+## 05 Risks and open decisions
+
+| Risk | Priority | Resolution or mitigation |
+| --- | --- | --- |
+| Low reusable-poster coverage | High | Sample 30 films across eras; record reusable-image hit rate; complete a default image-free design. |
+| Metatake coverage/API stability | Medium | Validate familiar-film samples, errors, call limits; retain independent fallback. |
+| Undecided identity/recovery flow | High | Select email/password or invited OAuth; implement complete registration/account recovery. |
+| AI quality, cost, spoilers | High | Fixed samples, quota caps, evidence, tool limits, manual UAT. |
+| Privacy and operations | High | Privacy notice, retention, deletion, backup/recovery strategy. |
+| Unvalidated recommendation performance | Medium | Compare baseline against Metatake enrichment before launch; record user feedback. |
+
+Pending approval: authentication, rating precision, default supported languages, AI model/budget, Metatake enablement conditions, hosting provider, and v2.0 ranking sample threshold. Keep designs replaceable until decided. English-first UI has since been confirmed; search-language coverage is still separate and pending.

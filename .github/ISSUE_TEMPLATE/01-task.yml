@@ -1,0 +1,70 @@
+name: Task
+description: Define a bounded task within the agreed project scope.
+title: "[Task] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for work within the agreed scope. Use Proposal for unresolved product decisions or added scope.
+        Read docs/README.md and AGENTS.md first. Creating an issue does not approve a proposal or authorize later milestones.
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What concrete outcome is needed, and why?
+    validations:
+      required: true
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: Planned milestone
+      description: This field records the plan; it does not set a GitHub milestone or authorize implementation.
+      options:
+        - M0 - Engineering foundation
+        - M1 - Film catalog
+        - M2 - Member records
+        - M3 - Baseline recommendations
+        - M4 - AI and external enrichment
+        - M5 - Launch trial
+        - M6 - v2.0 deferred
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Requirement and acceptance references
+      description: Cite AF documents/sections and applicable FR/AT IDs. Foundation tasks may cite M0 without inventing FR IDs.
+      placeholder: "AF-04 section 01, M0; FR/AT IDs not applicable to this repository task."
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: In scope
+      description: List specific deliverables and affected areas. Keep this task small enough to review.
+    validations:
+      required: true
+  - type: textarea
+    id: exclusions
+    attributes:
+      label: Out of scope
+      description: State adjacent work and later features this task must not implement.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria and verification
+      description: Write observable outcomes and how to check them. Use unchecked Markdown checkboxes; do not claim checks have passed in advance.
+      placeholder: |
+        - [ ] The requested files exist and contain the agreed content.
+        - [ ] Relevant links or configuration syntax pass validation.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and open decisions
+      description: Link blockers or required decisions. Write "No known blockers" if applicable. Do not silently settle pending product choices.
+    validations:
+      required: true
