@@ -8,7 +8,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 - **Published baseline:** six English Markdown requirements documents, this reading index, the repository-level [AGENTS.md](../AGENTS.md), English Issue forms, the PR template, a root [README](../README.md), and a minimal [.gitignore](../.gitignore) were published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). These are documentation and collaboration guidance; no application code, scaffold, schema migration, integration, or deployment is included.
 - **Confirmed after the source baseline:** the user requested an English-first product and English repository copy in this chat on 2026-11-09. Product UI, repository description, README, Issue/PR templates, and `AGENTS.md` use English. Conversation guidance may remain Chinese.
 - **Separate open question:** English UI priority does not settle film-search language coverage. Preserve FR-03's Chinese/English/original-title baseline until that scope is explicitly finalized; Japanese support remains pending.
-- **First work item:** [Issue #1 — Publish the repository documentation and collaboration baseline](https://github.com/22sandwich/AfterFrame/issues/1). Publication and documentation/configuration checks are complete, and the user has confirmed the three Issue forms are visible. The issue remains open for automatic PR-template loading verification; later application work is outside its scope.
+- **First work item:** [Issue #1 — Publish the repository documentation and collaboration baseline](https://github.com/22sandwich/AfterFrame/issues/1). Publication and documentation/configuration checks are complete. The user confirmed the three Issue forms are visible and supplied screenshots showing automatic PR-template loading; later application work is outside this issue's scope.
 - **M0 is not complete:** its full exit criteria include reproducible builds, configuration/secrets separation, and health checks. No application or CI checks have run yet.
 
 ## Issue forms
@@ -25,7 +25,7 @@ These forms are published on the default branch, and the user confirmed on 2026-
 
 The English [PR template](../.github/pull_request_template.md) asks for the problem and outcome, related issue/milestone/requirements, scope, actual verification evidence, skipped checks, and relevant risks. Use it to review a bounded change against its work item. A related issue is not automatically resolved by a partial PR; use a closing keyword only when the issue is fully addressed.
 
-The template is published on the default branch. Its file content has been checked, but automatic loading in GitHub's new-PR editor has not yet been verified. A PR body supplied through the API is not evidence of automatic template loading. The checklist starts unchecked and is a review aid, not an automated test or approval gate.
+The template is published on the default branch. On 2026-11-09, user-supplied screenshots of GitHub's new-PR editor showed the automatically populated template sections and four unchecked review items. This verifies automatic loading separately from any later API-supplied PR body. The checklist is a review aid, not an automated test or approval gate.
 
 ## How to interpret these documents
 
