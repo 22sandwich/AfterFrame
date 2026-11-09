@@ -8,7 +8,7 @@ AfterFrame is intended for a small circle of invited friends who want to record 
 
 AfterFrame is in **M0: engineering foundation**, proceeding step by step. This repository currently contains requirements and collaboration configuration. There is no application scaffold, runnable service, database migration, CI workflow, or application build/test command yet.
 
-The current work item is [Issue #1: Publish the repository documentation and collaboration baseline](https://github.com/22sandwich/AfterFrame/issues/1). Preparing these files does not complete M0; reproducible builds, configuration/secrets separation, health checks, and CI remain future foundation work.
+The documentation and collaboration baseline was published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). [Issue #1](https://github.com/22sandwich/AfterFrame/issues/1) tracks its verification; the user has confirmed the three Issue forms are visible, while automatic PR-template loading remains to be checked. This does not complete M0; reproducible builds, configuration/secrets separation, health checks, and CI remain future foundation work.
 
 ## Start here
 
@@ -37,6 +37,6 @@ Third-party data and image rights must be reviewed for the intended use. The [co
 
 Use the [Task form](.github/ISSUE_TEMPLATE/01-task.yml) for a bounded work item, [Bug report](.github/ISSUE_TEMPLATE/02-bug-report.yml) for a reproducible defect, and [Proposal](.github/ISSUE_TEMPLATE/03-proposal.yml) for an unresolved decision or added scope. Creating a proposal does not approve it.
 
-Use the [PR template](.github/pull_request_template.md) to explain the outcome, references, scope, checks actually performed, and remaining limitations. GitHub provides templates after they reach the default branch; the current publication work is tracked in Issue #1.
+Use the [PR template](.github/pull_request_template.md) to explain the outcome, references, scope, checks actually performed, and remaining limitations. Issue forms and the PR template are published on the default branch. The Issue chooser has been user-verified; automatic PR-template loading is a separate pending check in Issue #1.
 
 The [.gitignore](.gitignore) excludes local IDE state and environment files while allowing `.env.example` and `.env.*.example` files for sanitized examples. Never put real secrets in examples or other tracked files; ignore rules do not detect secrets or remove files already tracked by Git.
