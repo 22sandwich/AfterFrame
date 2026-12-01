@@ -138,6 +138,23 @@ On startup, Flyway applies pending migrations from `backend/src/main/resources/d
 
 After startup, open [the backend health endpoint](http://127.0.0.1:8080/actuator/health). With `local-db` enabled, HTTP 200 with `UP` confirms that Actuator could obtain a database connection. If Flyway cannot connect or apply a migration during boot, the application exits. Check the startup log and fix the database or migration before restarting. If PostgreSQL becomes unavailable after startup, the running application's health reports HTTP 503 with `DOWN`. The current database role is the local bootstrap account described above.
 
+## Import films from Wikidata
+
+Build the backend and start local PostgreSQL as above. From `backend/`, set a descriptive User-Agent with a contact URL or email reachable by Wikimedia operators, then run the one-off import:
+
+```powershell
+$env:AFTERFRAME_WIKIDATA_USER_AGENT = 'AfterFrameCatalog/0.1 (maintainer@example.org)'
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids=Q25188,Q13417189
+```
+
+Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. It accepts up to ten explicit QIDs with a direct Wikidata film classification. Launch the backend with `local-db` alone for normal development.
+
+The command fetches structured facts in serial batches. It reuses shared director data within the run and stores each completed import in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout and transient errors receive bounded retries with backoff. Persistent upstream failures stop the run before any catalog records change.
+
+The import keeps stable internal IDs matched by Wikidata QID, stores available English and Chinese labels and aliases plus Wikidata title claims, and links directors by QID. It uses the earliest available Gregorian publication year from the selected statement rank. Missing years and missing or ambiguous whole-minute runtimes remain empty. IMDb identifiers are stored as external references. A conflicting identifier rolls back the batch.
+
+V2 adds `movie_title_variants` and `wikidata_catalog_sources`. Each imported movie or director can be joined to its source record by QID to find the canonical page, license, and retrieval time. The sample is for local verification. See the [source register](05-data-sources-and-compliance.md#wikidata-catalog-import) for the admitted data scope.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.

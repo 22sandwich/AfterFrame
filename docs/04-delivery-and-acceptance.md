@@ -35,6 +35,10 @@ Verify the migration against a clean PostgreSQL database and confirm that rerunn
 
 V1 adds `movies`, `directors`, `movie_directors`, and `movie_external_ids`. The film runtime is stored in minutes, and the film title is deliberately non-unique. For source IDs other than Wikidata QIDs, provider and external ID form the unique key.
 
+### M1 Wikidata import
+
+The [local import command](local-development.md#import-films-from-wikidata) takes explicit film QIDs and stores film and director facts, title variants, and source metadata. This supports FR-03–FR-05. The sample QIDs and per-run limit are development choices. The release seed list and final language coverage remain open. Search and detail endpoints and pages are required before AT-03 and AT-04 can be exercised.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

@@ -7,6 +7,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class AfterFrameBackendApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(AfterFrameBackendApplication.class, args);
+        var context = SpringApplication.run(AfterFrameBackendApplication.class, args);
+        if (context.getEnvironment().matchesProfiles("wikidata-import")) {
+            context.close();
+        }
     }
 }
