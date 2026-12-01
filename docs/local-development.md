@@ -134,7 +134,9 @@ java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=
 
 On macOS/Linux, use `cd backend` and `sh ./mvnw -B -ntp verify`. Run the JAR from `backend/` so the profile finds the repository root's `.env`. It reads `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PORT`, and `POSTGRES_PASSWORD` as Java properties. Use plain, unquoted values without Compose interpolation. For credentials that require other syntax, supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` through the launch environment.
 
-Open [the backend health endpoint](http://127.0.0.1:8080/actuator/health). With `local-db` enabled, HTTP 200 with `UP` confirms that Actuator could obtain a database connection. An incorrect password or unreachable database produces HTTP 503 with `DOWN`. The temporary database role is the local bootstrap account described above. Spring SQL initialization is disabled so future schema changes can be managed with Flyway.
+On startup, Flyway applies pending migrations from `backend/src/main/resources/db/migration/` and records them in `flyway_schema_history`. V1 creates the catalog tables without loading catalog data. On restart, Flyway validates the recorded migration and applies only pending versions. Add a new version for later changes to an applied migration. Standalone mode keeps Flyway disabled.
+
+After startup, open [the backend health endpoint](http://127.0.0.1:8080/actuator/health). With `local-db` enabled, HTTP 200 with `UP` confirms that Actuator could obtain a database connection. If Flyway cannot connect or apply a migration during boot, the application exits. Check the startup log and fix the database or migration before restarting. If PostgreSQL becomes unavailable after startup, the running application's health reports HTTP 503 with `DOWN`. The current database role is the local bootstrap account described above.
 
 ## Source references
 
