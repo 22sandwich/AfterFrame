@@ -2,6 +2,9 @@
 .idea/
 .vscode/
 
+# Backend build output
+/backend/target/
+
 # Local environment files (keep sanitized examples trackable)
 .env
 .env.*

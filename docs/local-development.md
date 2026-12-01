@@ -1,6 +1,6 @@
 # Local Development Environment
 
-This guide covers the M0 local PostgreSQL environment only. It does not create business tables, choose product authentication, or configure a production database. Application scaffolding, Flyway migrations, application health checks, and CI remain separate tasks.
+This guide covers the standalone Spring Boot backend and the local PostgreSQL service. The backend health check can run independently of PostgreSQL. Connecting the backend to the database and managing schemas with Flyway are separate tasks.
 
 ## Prerequisites
 
@@ -78,6 +78,28 @@ Verified locally on 2026-11-09:
 - The `afterframe` database has zero public business tables after verification. No application migrations have been applied.
 
 The container is left running for local development. These checks validate the local database setup, not application functionality, a backup/restore procedure, or all M0 exit criteria.
+
+## Run the backend
+
+Use JDK 21. The Maven Wrapper pins Maven 3.10.2 and downloads it on first use as needed. Spring Boot 4.1.3 provides Spring MVC and Actuator.
+
+From the repository root in PowerShell:
+
+```powershell
+Set-Location backend
+.\mvnw.cmd -B -ntp clean verify
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar
+```
+
+On macOS/Linux, use `cd backend` and `sh ./mvnw -B -ntp clean verify` for the first two commands. If port 8080 is occupied, append `--server.port=8081` to the Java command and use that port when checking health.
+
+In a second terminal, check the running backend:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/actuator/health
+```
+
+Expect HTTP 200 with `status` set to `UP`. The backend listens on IPv4 loopback and exposes only Actuator health status without component details. This checks the application process rather than database connectivity. Stop the process with Ctrl+C in the first terminal.
 
 ## Source references
 

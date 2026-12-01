@@ -6,7 +6,7 @@ AfterFrame is intended for a small circle of invited friends who want to record 
 
 ## Project status
 
-AfterFrame is in **M0: engineering foundation**, proceeding step by step. This repository contains requirements, collaboration configuration, and a [local PostgreSQL environment](docs/local-development.md) managed by Compose. There is no application scaffold, business schema migration, CI workflow, or application build/test command yet.
+AfterFrame is in **M0: engineering foundation**. The repository includes the [Java 21 backend foundation](docs/local-development.md#run-the-backend) and a [local PostgreSQL service](docs/local-development.md) managed by Compose. The frontend, database integration, and CI are upcoming M0 work.
 
 The documentation and collaboration baseline was published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). [Issue #1](https://github.com/22sandwich/AfterFrame/issues/1) records verification: the user confirmed the three Issue forms are visible and supplied screenshots showing the PR template automatically loaded in GitHub's new-PR editor. This does not complete M0; reproducible builds, configuration/secrets separation, health checks, and CI remain future foundation work.
 
@@ -16,7 +16,7 @@ The documentation and collaboration baseline was published to `main` on 2026-11-
 - [Project handoff](docs/00-handoff.md): product definition and release boundaries.
 - [Repository instructions for Codex](AGENTS.md): reading order, task boundaries, language, and verification expectations.
 - [Delivery and acceptance plan](docs/04-delivery-and-acceptance.md): M0–M6, Definition of Done, and acceptance scenarios.
-- [Local development](docs/local-development.md): PostgreSQL startup, credentials, connection settings, and data persistence.
+- [Local development](docs/local-development.md): backend build and health check, plus PostgreSQL setup and connection settings.
 
 ## Release boundaries
 
