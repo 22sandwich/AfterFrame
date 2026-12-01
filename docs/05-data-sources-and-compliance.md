@@ -26,6 +26,10 @@ API reference retained from the source: [Metatake API](https://metatake.net/api)
 4. **Access:** REST/SPARQL clients use a stable User-Agent, caching, rate limits, timeouts, and exponential backoff; respect robots and platform policies.
 5. **Revoke:** if rights change or a source requests removal, disable assets by `source_id`, clear caches, and revert to default covers/recommendations.
 
+### Wikidata catalog import
+
+The official [Wikidata licensing policy](https://www.wikidata.org/wiki/Wikidata:Licensing) identifies the structured entity data used by the importer as CC0. The [Wikimedia API access policy](https://www.mediawiki.org/wiki/Wikimedia_APIs/Access_policy) and [Action API maxlag guidance](https://www.mediawiki.org/wiki/Manual:Maxlag_parameter) inform request identification, pacing, and retry behavior. The development importer reads explicitly selected entity statements, labels, and aliases only. IMDb IDs are stored as references to external records. No article prose, posters, or IMDb-side data are retrieved.
+
 ## 03 Pre-release Go / No-Go checklist
 
 - [ ] Confirm current Metatake website/API use meets applicable noncommercial terms; do not treat TMDB-derived images/metadata as independently authorized.

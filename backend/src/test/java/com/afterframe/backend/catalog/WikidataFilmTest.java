@@ -1,0 +1,68 @@
+package com.afterframe.backend.catalog;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class WikidataFilmTest {
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void keepsTitleVariantsAndLeavesMissingFactsUnknown() {
+        var item = json.readTree("""
+                {
+                  "labels": {"en":{"value":"Film title"},"zh-hans":{"value":"片名"}},
+                  "aliases": {"en":[{"value":"Alternate title"}]},
+                  "claims": {
+                    "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+                    "P1476":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"Titre","language":"fr"}}}}],
+                    "P57":[
+                      {"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q15"}}}},
+                      {"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q18"}}}},
+                      {"rank":"deprecated","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q19"}}}}
+                    ]
+                  }
+                }
+                """);
+        var film = WikidataFilm.from("Q42", item);
+        assertEquals("Film title", film.title());
+        assertEquals("Titre", film.originalTitle());
+        assertTrue(film.variants().containsAll(List.of(new WikidataFilm.TitleVariant("zh-hans", "片名"),
+                new WikidataFilm.TitleVariant("en", "Alternate title"),
+                new WikidataFilm.TitleVariant("fr", "Titre"))));
+        assertEquals(List.of("Q15", "Q18"), film.directors());
+        assertNull(film.year());
+        assertNull(film.runtime());
+    }
+
+    @Test
+    void preservesUncertaintyWhenBestRankHasConflictingRuntimes() {
+        var item = json.readTree("""
+                {
+                  "labels":{"en":{"value":"Film title"}},
+                  "claims":{
+                    "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+                    "P2047":[
+                      {"rank":"preferred","mainsnak":{"snaktype":"value","datavalue":{"value":{"amount":"+90","unit":"http://www.wikidata.org/entity/Q7727"}}}},
+                      {"rank":"preferred","mainsnak":{"snaktype":"value","datavalue":{"value":{"amount":"+95","unit":"http://www.wikidata.org/entity/Q7727"}}}}
+                    ]
+                  }
+                }
+                """);
+        assertNull(WikidataFilm.from("Q42", item).runtime());
+    }
+
+    @Test
+    void rejectsAnItemOutsideTheSupportedFilmClass() {
+        var item = json.readTree("""
+                {"labels":{"en":{"value":"An item"}},"claims":{}}
+                """);
+        assertThrows(IllegalArgumentException.class, () -> WikidataFilm.from("Q42", item));
+    }
+}
