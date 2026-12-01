@@ -37,7 +37,7 @@ Continue independently on routine, reversible choices inside the authorized task
 
 ## Milestones and implementation boundaries
 
-- Current stage: M0, proceeding step by step. The repository has a Java 21 Spring Boot foundation and a local PostgreSQL Compose service. The backend starts independently. Read [local development](docs/local-development.md) before working on either component.
+- Current stage: M0, proceeding step by step. The repository has a React frontend, a Java 21 Spring Boot backend, and a local PostgreSQL Compose service. The frontend and backend start independently. Read [local development](docs/local-development.md) for setup and verification.
 - Full M0 includes repository setup, environment configuration, module conventions, Spring Boot/React foundations, and CI. Documentation and collaboration configuration alone do not complete it; reproducible builds, secrets separation, and health checks remain exit criteria.
 - Do not start later milestones merely because they appear in the roadmap. Implement only the requested task and necessary prerequisites within its agreed scope.
 - v1.0 excludes friends, Movie Match, director film-rating rankings, payments, public registration/social feeds, production MovieLens, RAG, and multiple product agents. Do not add v2.0 tables, placeholder navigation, or speculative infrastructure.
@@ -64,6 +64,7 @@ Continue independently on routine, reversible choices inside the authorized task
 
 - Run checks appropriate to the actual change. For Markdown/configuration, inspect content, local links/anchors, ID coverage when affected, and syntax using available tools. Do not install an application toolchain merely to check documentation.
 - From `backend/`, run `.\mvnw.cmd -B -ntp clean verify` on Windows or `sh ./mvnw -B -ntp clean verify` on macOS/Linux. Use the packaged JAR to verify `GET /actuator/health` as described in the local development guide. Report application smoke checks separately from automated tests.
+- From `frontend/`, run `npm ci` to install locked dependencies and `npm run build` to type-check and bundle the frontend. Use `npm run dev` for local browser verification.
 - For local database configuration, use `docker compose config --quiet` to avoid printing credentials, `docker compose up -d --wait --wait-timeout 120 postgres`, and `docker compose ps`. Verify password authentication and persistence separately from readiness when relevant.
 - For later code changes, use the repository's actual scripts/wrappers, cover meaningful behavior and failure paths, and apply relevant AT scenarios. Database changes use Flyway. Report unavailable checks and their reasons.
 - Review the changed files and Git status before reporting completion. If files are untracked, inspect their contents directly; a plain `git diff` does not include them.

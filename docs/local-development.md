@@ -1,6 +1,6 @@
 # Local Development Environment
 
-This guide covers the standalone Spring Boot backend and the local PostgreSQL service. The backend health check can run independently of PostgreSQL. Connecting the backend to the database and managing schemas with Flyway are separate tasks.
+This guide covers the React frontend, the standalone Spring Boot backend, and the local PostgreSQL service. The homepage and backend health check each run independently of PostgreSQL. Connecting the backend to the database and managing schemas with Flyway are separate tasks.
 
 ## Prerequisites
 
@@ -78,6 +78,20 @@ Verified locally on 2026-11-09:
 - The `afterframe` database has zero public business tables after verification. No application migrations have been applied.
 
 The container is left running for local development. These checks validate the local database setup, not application functionality, a backup/restore procedure, or all M0 exit criteria.
+
+## Run the frontend
+
+Use Node.js 24 and npm. From the repository root:
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open [the local homepage](http://127.0.0.1:5173/). The dev server binds to loopback and uses port 5173 by default. If that port is busy, pass a free port with `npm.cmd run dev -- --port 5174` and open the URL shown in the terminal. Stop the server with Ctrl+C.
+
+From `frontend/`, run `npm.cmd run build` to type-check and write the static bundle to `dist/`, then `npm.cmd run preview` to open the built page locally at port 4173. On macOS/Linux, use `cd frontend` and replace `npm.cmd` with `npm`.
 
 ## Run the backend
 
