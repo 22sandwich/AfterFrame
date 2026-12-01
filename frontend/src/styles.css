@@ -1,0 +1,44 @@
+:root {
+  color-scheme: dark;
+  color: #fff3e9;
+  background: #171010;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.landing {
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
+  min-height: 100svh;
+  padding: clamp(1.5rem, 8vw, 8rem);
+  background: radial-gradient(ellipse at 84% 20%, #653122, transparent 60%), #171010;
+}
+
+.landing-content {
+  max-width: 65rem;
+  padding-block: 2rem;
+  border-block: 1px solid #946653;
+}
+
+.landing h1 {
+  margin: 0;
+  font: 500 clamp(2.75rem, 10vw, 9rem) / 1 Georgia, serif;
+  letter-spacing: -0.065em;
+  overflow-wrap: anywhere;
+}
+
+.landing h1 span {
+  color: #ffad7e;
+}
+
+.landing p {
+  max-width: 34ch;
+  margin: 1.25rem 0 0;
+  color: #e8c6b6;
+  font-size: clamp(1rem, 2vw, 1.375rem);
+  line-height: 1.55;
+}

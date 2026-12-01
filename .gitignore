@@ -5,6 +5,10 @@
 # Backend build output
 /backend/target/
 
+# Frontend dependencies and build output
+/frontend/node_modules/
+/frontend/dist/
+
 # Local environment files (keep sanitized examples trackable)
 .env
 .env.*
