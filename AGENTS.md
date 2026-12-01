@@ -66,6 +66,7 @@ Continue independently on routine, reversible choices inside the authorized task
 - From `backend/`, run `.\mvnw.cmd -B -ntp clean verify` on Windows or `sh ./mvnw -B -ntp clean verify` on macOS/Linux. Use the packaged JAR to verify `GET /actuator/health` as described in the local development guide. Report application smoke checks separately from automated tests.
 - When changing JDBC configuration, verify standalone health and the `local-db` profile against PostgreSQL. Check that an unavailable database produces HTTP 503 without exposing health details.
 - From `frontend/`, run `npm ci` to install locked dependencies and `npm run build` to type-check and bundle the frontend. Use `npm run dev` for local browser verification.
+- [CI](.github/workflows/ci.yml) runs both builds and checks the packaged backend's standalone health endpoint on pull requests targeting `main` and on pushes to `main`.
 - For local database configuration, use `docker compose config --quiet` to avoid printing credentials, `docker compose up -d --wait --wait-timeout 120 postgres`, and `docker compose ps`. Verify password authentication and persistence separately from readiness when relevant.
 - For later code changes, use the repository's actual scripts/wrappers, cover meaningful behavior and failure paths, and apply relevant AT scenarios. Database changes use Flyway. Report unavailable checks and their reasons.
 - Review the changed files and Git status before reporting completion. If files are untracked, inspect their contents directly; a plain `git diff` does not include them.
