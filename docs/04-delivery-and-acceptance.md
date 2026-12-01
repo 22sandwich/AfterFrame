@@ -17,7 +17,21 @@ Deliver in short iterations, with continuous integration and vertical feature sl
 | M5 | Launch trial: hosting, monitoring, backups, invited-friend UAT. | Release gates pass; initial 5–10 friends complete core flows. |
 | M6 | Later v2.0: friends, Movie Match, director film-rating rankings, separate navigation/sharing controls. | Separate PRD and review; must not delay v1.0 release. |
 
-The current documentation task completes only part of M0. It does not satisfy M0's build, health-check, or CI exit criteria and does not authorize M1–M6 implementation.
+### M0 acceptance record
+
+The 2026-12-01 audit found that the M0 exit criteria are met on `main` at `ed8cfc0`. The [local development guide](local-development.md) describes the component boundaries and how to run the build and health checks.
+
+| Exit criterion | Evidence |
+| --- | --- |
+| Reproducible build setup | GitHub Actions installed dependencies with `npm ci` on Node 24 and built the frontend. The backend built with Java 21 and Maven Wrapper. Both jobs passed in the [main CI run](https://github.com/22sandwich/AfterFrame/actions/runs/46633095885). |
+| Configuration and secrets separated | Git tracks `.env.example` with placeholders. Git ignore checks cover real `.env` files at the repository root and in both applications. The PostgreSQL profile reads local configuration at runtime. |
+| Health checks pass | The main CI run started the packaged backend and verified standalone Actuator health. With the local PostgreSQL profile, valid credentials returned HTTP 200 (`UP`). Wrong credentials and an unreachable port returned HTTP 503 (`DOWN`). [Local database verification](https://github.com/22sandwich/AfterFrame/pull/6) |
+
+### First M1 slice
+
+Start with the PostgreSQL schema for catalog films, directors, and their relationships. Use Flyway and the AF-03 logical model. Keep internal identifiers separate from source QIDs, allow an unknown year or runtime, and support multiple directors per film.
+
+Verify the migration against a clean PostgreSQL database and confirm that rerunning Flyway applies no duplicate migrations. This prepares storage for FR-03–FR-05. The Wikidata adapter, search, and detail pages will supply the remaining behavior for AT-03 and AT-04.
 
 ## 02 Definition of Done for each feature
 

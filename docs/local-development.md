@@ -2,6 +2,12 @@
 
 This guide covers the React frontend, the Spring Boot backend, and the local PostgreSQL service. The backend starts in standalone mode by default. Use the `local-db` profile to check PostgreSQL connectivity.
 
+## Module boundaries
+
+- `frontend/` owns the browser UI and calls the backend over HTTP for application data.
+- `backend/` is one Spring Boot application. Group feature code by domain under `com.afterframe.backend`. The backend owns API contracts, access rules, PostgreSQL access, and external data adapters.
+- The repository root holds the shared Compose configuration and development documentation. PostgreSQL schema changes belong in versioned Flyway migrations in the backend.
+
 ## Prerequisites
 
 - Docker Desktop running with Linux containers and its WSL 2 backend.
