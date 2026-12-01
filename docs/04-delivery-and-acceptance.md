@@ -41,7 +41,13 @@ The [local import command](local-development.md#import-films-from-wikidata) take
 
 ### M1 catalog API
 
-The [catalog read API](03-architecture-and-data.md#m1-catalog-read-api) exposes film search, film details, and a director's collected films. Its database integration tests cover same-title disambiguation, multilingual search, missing facts, and director links. The English pages and member viewing status remain to be verified in their respective slices.
+The [catalog read API](03-architecture-and-data.md#m1-catalog-read-api) exposes film search, film details, and a director's collected films. Its database integration tests cover same-title disambiguation, multilingual search, missing facts, and director links.
+
+### M1 English catalog pages
+
+The [local frontend](local-development.md#run-the-frontend) connects search, film details, and director pages to the catalog API. AT-03 covers searching for same-title films, using the year filter, and preserving unknown facts. The catalog portion of AT-04 covers following director links to collected films. Member watched and watchlist checks require M2.
+
+Local browser verification used a production frontend build, the packaged API, and disposable PostgreSQL fixtures. It covered same-title films, the year filter, a Chinese title alias, source links, unknown facts, the director's collected films, empty results, missing records, and recovery after a backend restart.
 
 ## 02 Definition of Done for each feature
 

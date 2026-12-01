@@ -99,6 +99,10 @@ Open [the local homepage](http://127.0.0.1:5173/). The dev server binds to loopb
 
 From `frontend/`, run `npm.cmd run build` to type-check and write the static bundle to `dist/`, then `npm.cmd run preview` to open the built page locally at port 4173. On macOS/Linux, use `cd frontend` and replace `npm.cmd` with `npm`.
 
+To browse the catalog, [import a few films](#import-films-from-wikidata) and leave the [backend running with the PostgreSQL profile](#connect-the-backend-to-postgresql). Search by a film title, open a result, and follow a director's name to the collected films. Use the frontend URL above to access the pages.
+
+Both Vite servers forward same-origin `/api/` requests to `http://127.0.0.1:8080` by default. If the backend uses a different port, set `AFTERFRAME_API_ORIGIN` before starting Vite. Production hosting will need to route `/api/` to the backend and serve the frontend entry point on direct film and director links.
+
 ## Run the backend
 
 Use JDK 21. The Maven Wrapper pins Maven 3.10.2 and downloads it on first use as needed. Spring Boot 4.1.3 provides Spring MVC and Actuator.
