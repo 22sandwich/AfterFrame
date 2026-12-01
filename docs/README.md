@@ -10,6 +10,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 - **Separate open question:** English UI priority does not settle film-search language coverage. Preserve FR-03's Chinese/English/original-title baseline until that scope is explicitly finalized; Japanese support remains pending.
 - **First work item:** [Issue #1 — Publish the repository documentation and collaboration baseline](https://github.com/22sandwich/AfterFrame/issues/1). Publication and documentation/configuration checks are complete. The user confirmed the three Issue forms are visible and supplied screenshots showing automatic PR-template loading; later application work is outside this issue's scope.
 - **M0 is not complete:** its full exit criteria include reproducible builds, configuration/secrets separation, and health checks. No application or CI checks have run yet.
+- **Local database preparation:** [Local development](local-development.md) documents the PostgreSQL-only Compose service, ignored credentials, loopback connection, and named-volume persistence. This M0 setup adds no business tables or application integration and does not choose a hosting provider.
 
 ## Issue forms
 

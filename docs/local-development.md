@@ -1,0 +1,87 @@
+# Local Development Environment
+
+This guide covers the M0 local PostgreSQL environment only. It does not create business tables, choose product authentication, or configure a production database. Application scaffolding, Flyway migrations, application health checks, and CI remain separate tasks.
+
+## Prerequisites
+
+- Docker Desktop running with Linux containers and its WSL 2 backend.
+- Docker CLI and Docker Compose available in the terminal. After a new Docker installation, reopen the terminal or IDE so it picks up the updated PATH.
+- Free local port 5432, or a different `POSTGRES_PORT` in `.env`.
+
+The verified host environment uses Java 21.0.9, Node.js 24.13.1 selected through nvm-windows, and npm 11.8.0. These observations do not install or pin the future application dependencies.
+
+## Configure local credentials
+
+From the repository root, if `.env` does not already exist:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Replace the example password with a unique local password before starting the database. Preserve an existing `.env`; do not overwrite working credentials. The initial setup in this workspace generated a random password directly in the ignored `.env` without printing it. `.env.example` contains placeholders only and is intended for version control.
+
+Compose reads `.env` for interpolation. Use `docker compose config --quiet` to validate configuration without printing resolved credentials. Avoid sharing full configuration output, container environment output, or `.env` contents.
+
+The image's `POSTGRES_USER` creates a local bootstrap superuser. This account is for this development setup; it is not a production or final application role. Introduce a restricted application role when backend/database access is designed.
+
+## Start and inspect
+
+```powershell
+docker compose config --quiet
+docker compose up -d --wait --wait-timeout 120 postgres
+docker compose ps
+```
+
+The project name is `afterframe-local`; the only service is `postgres`. It uses the official PostgreSQL 18.6 image pinned to a digest in `compose.yaml`. Review version/digest updates deliberately; do not switch major versions against an existing data volume without an upgrade plan.
+
+The health check uses `pg_isready` for readiness. Readiness alone does not prove that a password-authenticated client can run queries; initial setup verification also checks that path separately.
+
+## Connect
+
+| Setting | Default |
+| --- | --- |
+| Host | `127.0.0.1` |
+| Port | `5432` (override with `POSTGRES_PORT`) |
+| Database | `afterframe` (override with `POSTGRES_DB`) |
+| User | `afterframe` (override with `POSTGRES_USER`) |
+| Password | Local `.env`; never committed |
+
+The port binds only to IPv4 loopback, not all network interfaces. A host-side GUI client can use these settings. No host PostgreSQL installation is required: the container includes `psql`. For the default database/user, an interactive local container session is:
+
+```powershell
+docker compose exec postgres psql -U afterframe -d afterframe
+```
+
+If you changed the database/user in `.env`, use those values instead. This command uses the container's local socket; it is distinct from testing password authentication over TCP. The official image also trusts the container's own loopback connections by default. Connections through the container network and the published host port use its password-authentication rule. Leave psql with `\q`.
+
+## Stop and preserve data
+
+```powershell
+docker compose stop postgres
+docker compose start --wait postgres
+```
+
+The named volume `afterframe-local_postgres_data` stores the PostgreSQL cluster at `/var/lib/postgresql`, following the PostgreSQL 18+ official-image layout. Container recreation keeps the named volume. `docker compose down` removes this project's containers/network but retains the volume; adding `--volumes` would delete the database data. A persistent volume is not a backup.
+
+Initialization variables create the database/user/password only when the volume is empty. Editing `.env` later does not change the stored password or rename an existing database/user. Plan any credential change in PostgreSQL and update the local environment consistently; do not delete the volume as a routine password fix.
+
+## Initial verification
+
+Verified locally on 2026-11-09:
+
+- Compose configuration validates without printing resolved environment values.
+- PostgreSQL reports version 18.6 and the container is healthy.
+- TCP SQL through the `postgres` service hostname succeeds using the configured password; an intentionally wrong password is rejected. This exercises the container network's SCRAM rule, rather than its trusted local socket/loopback paths.
+- A temporary-table transaction can write and read a probe, then roll back.
+- The Windows host can reach `127.0.0.1:5432`; Docker publishes no other address for this service.
+- Force-recreating the container changes its container ID but retains the same PostgreSQL cluster identifier and named volume.
+- The `afterframe` database has zero public business tables after verification. No application migrations have been applied.
+
+The container is left running for local development. These checks validate the local database setup, not application functionality, a backup/restore procedure, or all M0 exit criteria.
+
+## Source references
+
+- [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
+- [PostgreSQL version policy](https://www.postgresql.org/support/versioning/): supported major/minor versions and upgrade boundaries.
+
+The local database configuration is an M0 engineering choice. It does not select a cloud database provider or change the product requirements.
