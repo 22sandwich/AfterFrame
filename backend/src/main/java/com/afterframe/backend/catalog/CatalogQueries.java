@@ -1,0 +1,148 @@
+package com.afterframe.backend.catalog;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Profile("local-db & !wikidata-import")
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class CatalogQueries {
+    private final JdbcClient jdbc;
+
+    CatalogQueries(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    FilmPage search(String query, Integer year, int page, int size) {
+        var films = jdbc.sql("""
+                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                FROM movies m
+                WHERE (:year IS NULL OR m.year = :year)
+                  AND (
+                    strpos(lower(m.title), lower(:query)) > 0
+                    OR strpos(lower(m.original_title), lower(:query)) > 0
+                    OR EXISTS (
+                        SELECT 1 FROM movie_title_variants v
+                        WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0
+                    )
+                  )
+                ORDER BY (lower(m.title) = lower(:query)) DESC, m.year DESC NULLS LAST, m.id
+                LIMIT :limit OFFSET :offset
+                """)
+                .param("query", query)
+                .param("year", year, Types.INTEGER)
+                .param("limit", size + 1)
+                .param("offset", (long) page * size)
+                .query(this::readFilm).list();
+        return filmPage(films, page, size);
+    }
+
+    Optional<FilmDetails> movie(long id) {
+        return jdbc.sql("""
+                SELECT id, wikidata_qid, title, original_title, year, runtime_minutes
+                FROM movies WHERE id = :id
+                """)
+                .param("id", id)
+                .query(this::readFilm).optional()
+                .map(film -> new FilmDetails(summaries(List.of(film)).getFirst(), sources(film.wikidataQid())));
+    }
+
+    Optional<DirectorDetails> director(long id, int page, int size) {
+        return jdbc.sql("""
+                SELECT id, wikidata_qid, display_name FROM directors WHERE id = :id
+                """)
+                .param("id", id)
+                .query((result, row) -> new Director(result.getLong("id"), result.getString("display_name"),
+                        result.getString("wikidata_qid"))).optional()
+                .map(director -> new DirectorDetails(new DirectorLink(director.id(), director.name()),
+                        sources(director.wikidataQid()), collectedFilms(id, page, size)));
+    }
+
+    private FilmPage collectedFilms(long directorId, int page, int size) {
+        var films = jdbc.sql("""
+                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                FROM movie_directors md JOIN movies m ON m.id = md.movie_id
+                WHERE md.director_id = :directorId
+                ORDER BY m.year DESC NULLS LAST, lower(m.title), m.id
+                LIMIT :limit OFFSET :offset
+                """)
+                .param("directorId", directorId)
+                .param("limit", size + 1)
+                .param("offset", (long) page * size)
+                .query(this::readFilm).list();
+        return filmPage(films, page, size);
+    }
+
+    private FilmPage filmPage(List<Film> films, int page, int size) {
+        boolean hasMore = films.size() > size;
+        List<Film> current = films.subList(0, Math.min(size, films.size()));
+        return new FilmPage(summaries(current), page, size, hasMore);
+    }
+
+    private List<FilmSummary> summaries(List<Film> films) {
+        if (films.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = films.stream().map(Film::id).toList();
+        Map<Long, List<DirectorLink>> links = jdbc.sql("""
+                SELECT md.movie_id, d.id, d.display_name
+                FROM movie_directors md JOIN directors d ON d.id = md.director_id
+                WHERE md.movie_id IN (:ids)
+                ORDER BY lower(d.display_name), d.id
+                """)
+                .param("ids", ids)
+                .query((result, row) -> new FilmDirector(result.getLong("movie_id"),
+                        new DirectorLink(result.getLong("id"), result.getString("display_name"))))
+                .list().stream().collect(Collectors.groupingBy(FilmDirector::movieId,
+                        Collectors.mapping(FilmDirector::director, Collectors.toList())));
+        return films.stream().map(film -> new FilmSummary(film.id(), film.title(), film.originalTitle(), film.year(),
+                film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()))).toList();
+    }
+
+    private List<Source> sources(String qid) {
+        if (qid == null) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT source, qid, canonical_url, rights_holder, license, license_url, retrieved_at
+                FROM wikidata_catalog_sources WHERE qid = :qid
+                """)
+                .param("qid", qid)
+                .query((result, row) -> new Source(result.getString("source"), result.getString("qid"),
+                        result.getString("canonical_url"), result.getString("rights_holder"),
+                        result.getString("license"), result.getString("license_url"),
+                        result.getObject("retrieved_at", OffsetDateTime.class))).list();
+    }
+
+    private Film readFilm(ResultSet result, int row) throws SQLException {
+        return new Film(result.getLong("id"), result.getString("wikidata_qid"), result.getString("title"),
+                result.getString("original_title"), result.getObject("year", Integer.class),
+                result.getObject("runtime_minutes", Integer.class));
+    }
+
+    private record Film(long id, String wikidataQid, String title, String originalTitle, Integer year,
+                        Integer runtimeMinutes) {}
+    private record Director(long id, String name, String wikidataQid) {}
+    private record FilmDirector(long movieId, DirectorLink director) {}
+
+    record DirectorLink(long id, String name) {}
+    record FilmSummary(long id, String title, String originalTitle, Integer year, Integer runtimeMinutes,
+                       List<DirectorLink> directors) {}
+    record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
+    record FilmDetails(FilmSummary movie, List<Source> sources) {}
+    record DirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms) {}
+    record Source(String provider, String itemId, String url, String rightsHolder, String license,
+                  String licenseUrl, OffsetDateTime retrievedAt) {}
+}
