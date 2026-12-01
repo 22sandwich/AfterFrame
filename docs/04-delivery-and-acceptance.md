@@ -33,6 +33,8 @@ Start with the PostgreSQL schema for catalog films, directors, and their relatio
 
 Verify the migration against a clean PostgreSQL database and confirm that rerunning Flyway applies no duplicate migrations. This prepares storage for FR-03–FR-05. The Wikidata adapter, search, and detail pages will supply the remaining behavior for AT-03 and AT-04.
 
+V1 adds `movies`, `directors`, `movie_directors`, and `movie_external_ids`. The film runtime is stored in minutes, and the film title is deliberately non-unique. For source IDs other than Wikidata QIDs, provider and external ID form the unique key.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

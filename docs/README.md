@@ -4,13 +4,13 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 
 ## Current work and language
 
-- **Current stage:** M0 foundation accepted. The [M0 acceptance record and first M1 slice](04-delivery-and-acceptance.md#m0-acceptance-record) describe the evidence and the catalog persistence task.
+- **Current stage:** M1 film catalog. The [M0 acceptance record](04-delivery-and-acceptance.md#m0-acceptance-record) documents the foundation. The [first M1 slice](04-delivery-and-acceptance.md#first-m1-slice) establishes catalog persistence.
 - **Published baseline:** six English Markdown requirements documents, this reading index, the repository-level [AGENTS.md](../AGENTS.md), English Issue forms, the PR template, a root [README](../README.md), and a minimal [.gitignore](../.gitignore) were published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). These are documentation and collaboration guidance; no application code, scaffold, schema migration, integration, or deployment is included.
 - **Confirmed after the source baseline:** the user requested an English-first product and English repository copy in this chat on 2026-11-09. Product UI, repository description, README, Issue/PR templates, and `AGENTS.md` use English. Conversation guidance may remain Chinese.
 - **Separate open question:** English UI priority does not settle film-search language coverage. Preserve FR-03's Chinese/English/original-title baseline until that scope is explicitly finalized; Japanese support remains pending.
 - **First work item:** [Issue #1 — Publish the repository documentation and collaboration baseline](https://github.com/22sandwich/AfterFrame/issues/1). Publication and documentation/configuration checks are complete. The user confirmed the three Issue forms are visible and supplied screenshots showing automatic PR-template loading; later application work is outside this issue's scope.
 - **Application foundations:** [Local development](local-development.md#run-the-frontend) covers the React homepage and Java 21 build. [CI](../.github/workflows/ci.yml) checks both builds and standalone backend health.
-- **Local database connectivity:** the [PostgreSQL profile](local-development.md#connect-the-backend-to-postgresql) connects Spring Boot to the Compose service on loopback. Schema migrations and hosting remain separate work.
+- **Local database:** the [PostgreSQL profile](local-development.md#connect-the-backend-to-postgresql) connects Spring Boot to the Compose service on loopback and applies the catalog migration. Hosting remains a separate decision.
 
 ## Issue forms
 
