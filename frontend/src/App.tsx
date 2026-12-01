@@ -1,10 +1,253 @@
-export function App() {
-  return (
-    <main className="landing">
-      <div className="landing-content">
-        <h1>AfterFrame<span aria-hidden="true">.</span></h1>
-        <p>A private film journal for the stories that stay with you.</p>
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+
+type Director = { id: number; name: string }
+type Film = {
+  id: number
+  title: string
+  originalTitle: string | null
+  year: number | null
+  runtimeMinutes: number | null
+  directors: Director[]
+}
+type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
+type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
+type FilmDetails = { movie: Film; sources: Source[] }
+type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: FilmPage }
+
+type CatalogState<T> =
+  | { status: 'loading' }
+  | { status: 'ready'; data: T }
+  | { status: 'error'; message: string; retryable: boolean }
+
+const unavailable = 'The catalog is temporarily unavailable. Please try again.'
+
+function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children: (data: T) => ReactNode }) {
+  const [attempt, retry] = useState(0)
+  const [state, setState] = useState<CatalogState<T>>({ status: 'loading' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timeout = AbortSignal.timeout(10000)
+
+    async function load() {
+      try {
+        const response = await fetch(endpoint, {
+          headers: { Accept: 'application/json, application/problem+json' },
+          signal: AbortSignal.any([controller.signal, timeout]),
+        })
+        if (!response.ok) {
+          const contentType = response.headers.get('Content-Type') ?? ''
+          const problem = contentType.includes('application/problem+json') ? await response.json() : null
+          const detail = typeof problem?.detail === 'string' ? problem.detail : null
+          if (controller.signal.aborted) return
+          setState({
+            status: 'error',
+            message: response.status >= 500 ? unavailable : detail ?? 'The catalog request could not be completed.',
+            retryable: response.status >= 500,
+          })
+          return
+        }
+        const data: T = await response.json()
+        if (!controller.signal.aborted) setState({ status: 'ready', data })
+      } catch {
+        if (!controller.signal.aborted) setState({ status: 'error', message: unavailable, retryable: true })
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [endpoint, attempt])
+
+  if (state.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
+  if (state.status === 'error') {
+    return (
+      <div className="notice">
+        <p role="alert">{state.message}</p>
+        {state.retryable && (
+          <button type="button" onClick={() => {
+            setState({ status: 'loading' })
+            retry(value => value + 1)
+          }}>
+            Try again
+          </button>
+        )}
       </div>
-    </main>
+    )
+  }
+  return children(state.data)
+}
+
+function pageHref(params: URLSearchParams, page: number) {
+  const next = new URLSearchParams(params)
+  if (page === 0) next.delete('page')
+  else next.set('page', String(page))
+  const query = next.toString()
+  return query ? `?${query}` : window.location.pathname
+}
+
+function Pagination({ data, params }: { data: FilmPage; params: URLSearchParams }) {
+  if (!data.hasMore && data.page === 0) return null
+  return (
+    <nav className="pagination" aria-label="Film pages">
+      {data.page > 0 && <a href={pageHref(params, data.page - 1)}>Previous</a>}
+      <span>Page {data.page + 1}</span>
+      {data.hasMore && <a href={pageHref(params, data.page + 1)}>Next</a>}
+    </nav>
+  )
+}
+
+function DirectorLinks({ directors }: { directors: Director[] }) {
+  if (!directors.length) return <span>Director unknown</span>
+  return directors.map((director, index) => (
+    <span key={director.id}>
+      {index > 0 && ', '}
+      <a href={`/directors/${director.id}`}>{director.name}</a>
+    </span>
+  ))
+}
+
+function FilmList({ films }: { films: Film[] }) {
+  return (
+    <ul className="film-list">
+      {films.map(film => (
+        <li key={film.id}>
+          <div>
+            <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
+            {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
+          </div>
+          <p className="film-meta">
+            <span>{film.year ?? 'Year unknown'}</span>
+            <span><DirectorLinks directors={film.directors} /></span>
+          </p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Sources({ sources }: { sources: Source[] }) {
+  if (!sources.length) return null
+  return (
+    <section className="sources" aria-label="Sources">
+      <h2>Sources</h2>
+      <ul>
+        {sources.map(source => (
+          <li key={`${source.provider}-${source.itemId}`}>
+            <a href={source.url}>{source.provider} · {source.itemId}</a>
+            <a href={source.licenseUrl}>{source.license}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function SearchPage({ params }: { params: URLSearchParams }) {
+  const query = params.get('query')?.trim() ?? ''
+  const year = params.get('year') ?? ''
+  const page = params.get('page')
+  const endpoint = new URLSearchParams({ query })
+  if (year) endpoint.set('year', year)
+  if (page !== null) endpoint.set('page', page)
+
+  return (
+    <>
+      <section className="hero">
+        <h1>Find a film</h1>
+        <form className="search-form" action="/" method="get" role="search" aria-label="Film catalog">
+          <label>
+            <span>Film title</span>
+            <input name="query" type="search" defaultValue={query} required placeholder="e.g. Inception" />
+          </label>
+          <label>
+            <span>Year <small>(optional)</small></span>
+            <input name="year" type="number" min="1" max="2147483647" defaultValue={year} placeholder="2010" />
+          </label>
+          <button>Search</button>
+        </form>
+      </section>
+      {query ? (
+        <section className="catalog-section" aria-label="Search results">
+          <h2>Search results</h2>
+          <CatalogRequest<FilmPage> endpoint={`/api/movies?${endpoint}`}>
+            {data => (
+              <>
+                {data.items.length ? <FilmList films={data.items} /> : (
+                  <p className="notice" role="status">{data.page > 0 ? 'No films on this page.' : 'No films match your search.'}</p>
+                )}
+                <Pagination data={data} params={params} />
+              </>
+            )}
+          </CatalogRequest>
+        </section>
+      ) : params.has('query') && <p className="notice" role="alert">Enter a film title to search.</p>}
+    </>
+  )
+}
+
+function FilmPageView({ id }: { id: string }) {
+  return (
+    <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
+      {({ movie, sources }) => (
+        <>
+          <header className="hero">
+            <h1>{movie.title}</h1>
+            {movie.originalTitle && movie.originalTitle !== movie.title && (
+              <p className="original-title">{movie.originalTitle}</p>
+            )}
+          </header>
+          <dl className="facts">
+            <div><dt>Release year</dt><dd>{movie.year ?? 'Unknown'}</dd></div>
+            <div><dt>Runtime</dt><dd>{movie.runtimeMinutes === null ? 'Unknown' : `${movie.runtimeMinutes} min`}</dd></div>
+            <div><dt>{movie.directors.length > 1 ? 'Directors' : 'Director'}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
+          </dl>
+          <Sources sources={sources} />
+        </>
+      )}
+    </CatalogRequest>
+  )
+}
+
+function DirectorPageView({ id, params }: { id: string; params: URLSearchParams }) {
+  const page = new URLSearchParams({ page: params.get('page') ?? '0' })
+  return (
+    <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${page}`}>
+      {({ director, sources, collectedFilms }) => (
+        <>
+          <header className="hero"><h1>{director.name}</h1></header>
+          <section className="catalog-section" aria-label="Films collected by AfterFrame">
+            <h2>Films collected by AfterFrame</h2>
+            {collectedFilms.items.length ? <FilmList films={collectedFilms.items} /> : (
+              <p className="notice" role="status">{collectedFilms.page > 0
+                ? 'No films on this page.' : 'AfterFrame has no collected films for this director.'}</p>
+            )}
+            <Pagination data={collectedFilms} params={params} />
+          </section>
+          <Sources sources={sources} />
+        </>
+      )}
+    </CatalogRequest>
+  )
+}
+
+export function App() {
+  const { pathname, search } = window.location
+  const params = new URLSearchParams(search)
+  const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
+
+  return (
+    <div className="site">
+      <header className="site-header">
+        <a href="/" className="wordmark">AfterFrame<span aria-hidden="true">.</span></a>
+        {pathname !== '/' && <a href="/" className="catalog-link">Film catalog</a>}
+      </header>
+      <main>
+        {pathname === '/' ? <SearchPage params={params} /> : detail ? (
+          detail[1] === 'movies' ? <FilmPageView id={detail[2]} /> : <DirectorPageView id={detail[2]} params={params} />
+        ) : (
+          <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>
+        )}
+      </main>
+    </div>
   )
 }
