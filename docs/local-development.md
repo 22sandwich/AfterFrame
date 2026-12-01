@@ -1,6 +1,6 @@
 # Local Development Environment
 
-This guide covers the React frontend, the standalone Spring Boot backend, and the local PostgreSQL service. The homepage and backend health check each run independently of PostgreSQL. Connecting the backend to the database and managing schemas with Flyway are separate tasks.
+This guide covers the React frontend, the Spring Boot backend, and the local PostgreSQL service. The backend starts in standalone mode by default. Use the `local-db` profile to check PostgreSQL connectivity.
 
 ## Prerequisites
 
@@ -113,7 +113,22 @@ In a second terminal, check the running backend:
 Invoke-RestMethod http://127.0.0.1:8080/actuator/health
 ```
 
-Expect HTTP 200 with `status` set to `UP`. The backend listens on IPv4 loopback and exposes only Actuator health status without component details. This checks the application process rather than database connectivity. Stop the process with Ctrl+C in the first terminal.
+Expect HTTP 200 with `status` set to `UP`. The backend listens on IPv4 loopback and omits component details from Actuator health responses. The default profile checks application health. Stop the process with Ctrl+C in the first terminal.
+
+## Connect the backend to PostgreSQL
+
+From the repository root, prepare the local `.env` as described above, then run:
+
+```powershell
+docker compose up -d --wait --wait-timeout 120 postgres
+Set-Location backend
+.\mvnw.cmd -B -ntp verify
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db
+```
+
+On macOS/Linux, use `cd backend` and `sh ./mvnw -B -ntp verify`. Run the JAR from `backend/` so the profile finds the repository root's `.env`. It reads `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PORT`, and `POSTGRES_PASSWORD` as Java properties. Use plain, unquoted values without Compose interpolation. For credentials that require other syntax, supply `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` through the launch environment.
+
+Open [the backend health endpoint](http://127.0.0.1:8080/actuator/health). With `local-db` enabled, HTTP 200 with `UP` confirms that Actuator could obtain a database connection. An incorrect password or unreachable database produces HTTP 503 with `DOWN`. The temporary database role is the local bootstrap account described above. Spring SQL initialization is disabled so future schema changes can be managed with Flyway.
 
 ## Source references
 
