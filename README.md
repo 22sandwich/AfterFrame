@@ -6,9 +6,9 @@ AfterFrame is intended for a small circle of invited friends who want to record 
 
 ## Project status
 
-AfterFrame is in **M0: engineering foundation**. The repository includes a [React frontend](docs/local-development.md#run-the-frontend), a [Java 21 backend foundation](docs/local-development.md#run-the-backend), and a [local PostgreSQL profile](docs/local-development.md#connect-the-backend-to-postgresql). [CI](.github/workflows/ci.yml) checks both builds and the packaged backend's health. Schema migrations remain upcoming work.
+The **M0 engineering foundation** has passed [acceptance](docs/04-delivery-and-acceptance.md#m0-acceptance-record). The repository includes a [React frontend](docs/local-development.md#run-the-frontend), a [Java 21 backend](docs/local-development.md#run-the-backend), and a [local PostgreSQL profile](docs/local-development.md#connect-the-backend-to-postgresql). [CI](.github/workflows/ci.yml) checks both builds and the packaged backend's health.
 
-The documentation and collaboration baseline was published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). [Issue #1](https://github.com/22sandwich/AfterFrame/issues/1) records verification: the user confirmed the three Issue forms are visible and supplied screenshots showing the PR template automatically loaded in GitHub's new-PR editor. This does not complete M0; reproducible builds, configuration/secrets separation, health checks, and CI remain future foundation work.
+The documentation and collaboration baseline was published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). [Issue #1](https://github.com/22sandwich/AfterFrame/issues/1) records verification of the three Issue forms and automatic PR template loading.
 
 ## Start here
 

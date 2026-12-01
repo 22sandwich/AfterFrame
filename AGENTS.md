@@ -7,7 +7,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 1. Inspect `git status --short --branch` and the files relevant to the task. Preserve existing user changes and unrelated files, including local IDE configuration.
 2. Read [the requirements index](docs/README.md) and [AF-00](docs/00-handoff.md). Follow the index's task routes to the relevant sections rather than loading every document for every change.
 3. Identify the current milestone, requested outputs, and applicable requirement/acceptance IDs. Foundation tasks can reference M0 without inventing an FR identifier.
-4. Explain the next concrete step and why it is needed. Complete and validate that step; when working in the user's step-by-step workflow, stop at its boundary and describe the next step without implementing it.
+4. Explain the next concrete step and why it is needed. For authorized repository changes, implement, verify, self-review, commit, push, and open a PR in the same turn. Merge separately when the user directs it.
 
 Continue independently on routine, reversible choices inside the authorized task. Ask a focused question only when a missing product decision, ambiguous requirement, or unresolved conflict blocks dependent work. Continue other independent work when possible.
 
@@ -37,7 +37,7 @@ Continue independently on routine, reversible choices inside the authorized task
 
 ## Milestones and implementation boundaries
 
-- Current stage: M0. The repository has a React frontend, a Java 21 Spring Boot backend, and a local PostgreSQL Compose service. The backend can run independently or use the `local-db` profile for PostgreSQL. Read [local development](docs/local-development.md) for setup and verification.
+- Current stage: M0 accepted. The [acceptance record](docs/04-delivery-and-acceptance.md#m0-acceptance-record) describes the first M1 catalog task. Read [local development](docs/local-development.md) for module boundaries, setup, and verification.
 - Full M0 includes repository setup, environment configuration, module conventions, Spring Boot/React foundations, and CI. Documentation and collaboration configuration alone do not complete it; reproducible builds, secrets separation, and health checks remain exit criteria.
 - Do not start later milestones merely because they appear in the roadmap. Implement only the requested task and necessary prerequisites within its agreed scope.
 - v1.0 excludes friends, Movie Match, director film-rating rankings, payments, public registration/social feeds, production MovieLens, RAG, and multiple product agents. Do not add v2.0 tables, placeholder navigation, or speculative infrastructure.
