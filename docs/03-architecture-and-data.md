@@ -93,6 +93,22 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 - Database credentials and LLM keys remain server-side; redact logs. Automated tests cover registration, invitations, permissions, deletion, and budget overruns.
 - CI runs unit tests, database integration tests, migration validation, and builds. Deployment retains rollback and recoverable backups.
 
+### M1 catalog read API
+
+The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.
+
+| Route | Request and response |
+| --- | --- |
+| `GET /api/movies?query=title` | Require a trimmed search term of 1–120 characters. Match a case-insensitive literal substring of the title, original title, or any stored title variant. An optional positive `year` filters by exact year. Return a film page. |
+| `GET /api/movies/{id}` | Return `movie` and `sources` for the positive internal film ID. |
+| `GET /api/directors/{id}/movies` | Return `director`, `sources`, and `collectedFilms` for the positive internal director ID. `collectedFilms` is a film page of titles collected by AfterFrame. |
+
+Film pages have `items`, `page`, `size`, and `hasMore`. Pass `page` from 0 and `size` from 1 to 100. Defaults are page 0 and size 25. Search places exact display-title matches first, then newer known years, then internal IDs. Collected films sort by newest known year, title, and ID.
+
+Each film item has `id`, `title`, `originalTitle`, `year`, `runtimeMinutes`, and `directors`. The director links contain `id` and `name`. Unknown original titles, years, and runtimes are JSON `null`. Source arrays contain available provider, item ID, canonical URL, rights holder, license, license URL, and retrieval time.
+
+An empty page returns HTTP 200 with an empty `items` array. Invalid input returns 400. Unknown film or director IDs return 404. A database connection failure returns 503. These errors use `application/problem+json` with an English detail.
+
 ## 06 v2.0 extensibility boundary
 
 v2.0 introduces `friendship_requests` / `friendships`, shared-recommendation requests/results, and user-level director-ranking display preferences. Rankings aggregate `AVG(rating)` and `COUNT(*)` over `user_movies` × `movie_directors`, with independent `nav_visible` and `share_visible` controls. v1.0 must not create these feature tables or add empty UI buttons for them.

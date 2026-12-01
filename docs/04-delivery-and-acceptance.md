@@ -39,6 +39,10 @@ V1 adds `movies`, `directors`, `movie_directors`, and `movie_external_ids`. The 
 
 The [local import command](local-development.md#import-films-from-wikidata) takes explicit film QIDs and stores film and director facts, title variants, and source metadata. This supports FR-03–FR-05. The sample QIDs and per-run limit are development choices. The release seed list and final language coverage remain open. Search and detail endpoints and pages are required before AT-03 and AT-04 can be exercised.
 
+### M1 catalog API
+
+The [catalog read API](03-architecture-and-data.md#m1-catalog-read-api) exposes film search, film details, and a director's collected films. Its database integration tests cover same-title disambiguation, multilingual search, missing facts, and director links. The English pages and member viewing status remain to be verified in their respective slices.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

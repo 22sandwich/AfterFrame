@@ -155,6 +155,18 @@ The import keeps stable internal IDs matched by Wikidata QID, stores available E
 
 V2 adds `movie_title_variants` and `wikidata_catalog_sources`. Each imported movie or director can be joined to its source record by QID to find the canonical page, license, and retrieval time. The sample is for local verification. See the [source register](05-data-sources-and-compliance.md#wikidata-catalog-import) for the admitted data scope.
 
+## Try the catalog API
+
+After importing films, start the backend with the `local-db` profile. In a second terminal, search for a film and use the returned internal IDs to follow its director:
+
+```powershell
+$results = Invoke-RestMethod 'http://127.0.0.1:8080/api/movies?query=Inception'
+$film = Invoke-RestMethod "http://127.0.0.1:8080/api/movies/$($results.items[0].id)"
+Invoke-RestMethod "http://127.0.0.1:8080/api/directors/$($film.movie.directors[0].id)/movies"
+```
+
+See the [API contract](03-architecture-and-data.md#m1-catalog-read-api) for the year filter, pagination, and error responses. With Docker running, backend `clean verify` also runs the catalog HTTP tests against a disposable PostgreSQL instance. These tests use local fixtures and skip when Docker is unavailable.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
