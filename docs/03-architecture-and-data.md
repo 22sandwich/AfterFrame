@@ -32,8 +32,9 @@ External adapters: `WikidataProvider`, `MetatakeClient`, `PosterProvider`. The A
 | `movie_external_ids` | `movie_id`, `provider`, `external_id` | Composite uniqueness; changing providers must not contaminate the internal key. |
 | `directors` | `id`, `wikidata_qid`, `display_name` | Wikidata QID unique when present. |
 | `movie_directors` | `movie_id`, `director_id` | Many-to-many; composite key or uniqueness. |
-| `user_movies` | `user_id`, `movie_id`, `status`, `rating`, `watched_on` | Unique per user/film; service layer defines status and rating rules. |
-| `reviews` | `id`, `user_id`, `movie_id`, `body`, `visibility`, `updated_at` | Default `PRIVATE`; enforce ownership; extensible for later sharing. |
+| `user_movies` | `user_id`, `movie_id`, `status`, `watched_on` | Unique per user/film; service layer defines status and viewing date rules. |
+| `movie_ratings` | `user_id`, `movie_id`, `half_stars` | Unique per user/film; integer values 1–10 represent 0.5–5 stars. |
+| `reviews` | `user_id`, `movie_id`, `body` | One owner-only note per user/film. Sharing is a future concern. |
 | `movie_assets` | `movie_id`, `uri`, `source`, `author`, `license`, `license_url`, `review_state` | Only `VERIFIED` real images may be displayed; retain attribution/rights. |
 | `recommendation_events` | `id`, `user_id`, `request`, `candidate_ids`, `cost`, `created_at` | Minimize storage and bound retention; omit unnecessary sensitive raw text. |
 
@@ -86,8 +87,8 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 | `GET /api/movies?query=` | Film search; return only permitted data. |
 | `GET /api/movies/{id}` | Film facts, director links, image authorization status. |
 | `GET /api/directors/{id}/movies`, `GET /api/me/directors/{id}/movies` | Public collected films and the authenticated member's filtered collection with viewing status. |
-| `PUT /api/me/movies/{movieId}` | Watched/watchlist status, rating, viewing date. |
-| `POST /api/me/reviews` | Create own review; ownership and input validation. |
+| `PUT /api/me/movies/{movieId}` | Watched/watchlist status and viewing date. |
+| `GET /api/me/movies/{movieId}/journal`, `PUT` / `DELETE` on `/rating` and `/note` | Read and manage the authenticated member's private film rating and note. |
 | `POST /api/me/recommendations` | Personal recommendations with request/cost caps. |
 | `POST /api/admin/invitations` | Administrator issues random invitation codes; server-side RBAC. |
 
@@ -159,6 +160,19 @@ Guests receive 401 when reading private records. Changes require a valid CSRF he
 
 `GET /api/me/directors/{id}/movies` returns the same director facts and collected-film page as the public route, plus a `viewingStatuses` map keyed by film ID. The map contains only the current member's saved statuses for that page. The optional `status` filter accepts `WATCHED` or `WATCHLIST` and applies before pagination. The response covers films collected by AfterFrame. Guests use the original public route.
 
+### M2 private ratings and notes API
+
+Flyway V7 stores ratings and notes separately from viewing status. Each is keyed by the current session's user ID and film ID. Removing a viewing record leaves both journal fields intact. A member with the administrator role can access only their own journal entries.
+
+| Route | Outcome |
+| --- | --- |
+| `GET /api/me/movies/{movieId}/journal` | Returns `{rating, note}` with null for an unset field, or 204 when both are unset. |
+| `PUT /api/me/movies/{movieId}/rating` | Accepts `{"rating": 3.5}` and returns 204. The allowed range is 0.5–5 in increments of 0.5. |
+| `PUT /api/me/movies/{movieId}/note` | Accepts `{"note": "Worth revisiting."}` and returns 204. Stores nonblank plain text of up to 10,000 Unicode characters. |
+| `DELETE /api/me/movies/{movieId}/rating` or `/note` | Clears just the applicable field and returns 204, including when the field was already unset. |
+
+Writes require CSRF protection. Invalid IDs or input return 400, saving an unknown catalog film returns 404, and guest reads return 401. Private responses disallow caching. Public catalog responses omit both fields.
+
 ### M1 catalog read API
 
 The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.
@@ -177,4 +191,4 @@ An empty page returns HTTP 200 with an empty `items` array. Invalid input return
 
 ## 06 v2.0 extensibility boundary
 
-v2.0 introduces `friendship_requests` / `friendships`, shared-recommendation requests/results, and user-level director-ranking display preferences. Rankings aggregate `AVG(rating)` and `COUNT(*)` over `user_movies` × `movie_directors`, with independent `nav_visible` and `share_visible` controls. v1.0 must not create these feature tables or add empty UI buttons for them.
+v2.0 introduces `friendship_requests` / `friendships`, shared-recommendation requests/results, and user-level director-ranking display preferences. Rankings aggregate each member's ratings and rated-film count by director using `movie_ratings` × `movie_directors`, with independent `nav_visible` and `share_visible` controls. v1.0 must not create these feature tables or add empty UI buttons for them.
