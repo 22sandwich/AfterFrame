@@ -1,0 +1,62 @@
+import { useState } from 'react'
+
+type Member = { id: number; email: string; role: string }
+
+const unavailable = 'The account service is temporarily unavailable. Try again later.'
+
+export async function currentMember(signal: AbortSignal): Promise<Member | null> {
+  const response = await fetch('/api/auth/session', { signal, cache: 'no-store' })
+  return response.ok ? response.json() : null
+}
+
+export async function postIdentity(path: string, data: Record<string, string> = {}) {
+  const response = await send(path, data).catch(() => { throw new Error(unavailable) })
+  if (response.ok) return
+  if (response.status === 403) {
+    throw new Error('Your session has changed. Try again.')
+  }
+  if ([400, 401, 409].includes(response.status)) {
+    const problem = await response.json().catch(() => null)
+    if (typeof problem?.detail === 'string') throw new Error(problem.detail)
+  }
+  throw new Error(unavailable)
+}
+
+async function send(path: string, data: Record<string, string>) {
+  const csrf = await fetch('/api/auth/csrf', {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!csrf.ok) throw new Error()
+  const { headerName, token } = await csrf.json()
+  return fetch(`/api/auth${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', [headerName]: token },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(10000),
+  })
+}
+
+export function field(form: FormData, name: string) {
+  return String(form.get(name) ?? '')
+}
+
+export function useIdentityAction() {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function run(action: () => Promise<void>) {
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      await action()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : unavailable)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return { pending, error, setError, run }
+}

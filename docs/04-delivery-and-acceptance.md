@@ -71,6 +71,10 @@ The [session API](03-architecture-and-data.md#m2-member-session-api) implements 
 
 The [password reset flow](03-architecture-and-data.md#m2-password-reset-api) uses a time-limited link delivered to the account's verified email. The API updates the password and invalidates old sessions, and the English reset page handles requests and links. The trial still needs a mail provider, a deployed frontend origin, and public request throttling.
 
+### M2 English account pages
+
+The [local frontend](local-development.md#run-the-frontend) lets invited visitors request a verification token, create an account, sign in, and sign out. It links to the existing password reset flow and keeps the catalog accessible to guests. Administrator invitation management and private member records are separate slices.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

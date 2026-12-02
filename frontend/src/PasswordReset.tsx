@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { field, postIdentity, useIdentityAction } from './identity'
 
 export function PasswordReset() {
   const [token, setToken] = useState(readResetToken)
@@ -24,53 +25,35 @@ function readResetToken() {
 }
 
 function PasswordResetForm({ token }: { token: string | null }) {
-  const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
-  const [error, setError] = useState('')
+  const { pending, error, setError, run } = useIdentityAction()
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const data = token ? { token, password: form.get('password') } : { email: form.get('email') }
-    if (token && form.get('password') !== form.get('confirmPassword')) {
+    const password = field(form, 'password')
+    if (token && password !== field(form, 'confirmPassword')) {
       setError('The passwords do not match.')
       return
     }
 
-    setPending(true)
-    setError('')
-    try {
-      const csrf = await fetch('/api/auth/csrf', { signal: AbortSignal.timeout(10000) })
-      if (!csrf.ok) throw new Error()
-      const { headerName, token: csrfToken } = await csrf.json()
-      const response = await fetch(`/api/auth/password-reset/${token ? 'confirm' : 'request'}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', [headerName]: csrfToken },
-        body: JSON.stringify(data),
-        signal: AbortSignal.timeout(10000),
-      })
-      if (response.ok) {
-        setDone(true)
-      } else if (response.status === 400) {
-        const problem = await response.json()
-        setError(typeof problem.detail === 'string' ? problem.detail : 'Check your details and try again.')
-      } else {
-        throw new Error()
-      }
-    } catch {
-      setError('Password reset is temporarily unavailable. Try again later.')
-    } finally {
-      setPending(false)
-    }
+    void run(async () => {
+      if (token) await postIdentity('/password-reset/confirm', { token, password })
+      else await postIdentity('/password-reset/request', { email: field(form, 'email').trim() })
+      setDone(true)
+    })
   }
 
   return (
     <section className="hero">
       <h1>{token ? 'Choose a new password' : 'Reset your password'}</h1>
       {done ? (
-        <p className="notice" role="status">{token
-          ? 'Your password has been changed. Sign in again with your new password.'
-          : 'If an active account uses that email address, a reset link will arrive shortly.'}</p>
+        <div className="notice">
+          <p role="status">{token
+            ? 'Your password has been changed.'
+            : 'If an active account uses that email address, a reset link will arrive shortly.'}</p>
+          {token && <a href="/sign-in">Sign in with your new password</a>}
+        </div>
       ) : (
         <form className="account-form" onSubmit={submit}>
           {token ? (
