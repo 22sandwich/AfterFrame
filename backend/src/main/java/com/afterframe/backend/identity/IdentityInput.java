@@ -26,9 +26,9 @@ final class IdentityInput {
 
     static String newPassword(String password) {
         if (password == null || password.length() > 256
-                || password.codePointCount(0, password.length()) < 15
+                || password.codePointCount(0, password.length()) < 8
                 || password.codePointCount(0, password.length()) > 128) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must contain 15 to 128 characters.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must contain 8 to 128 characters.");
         }
         return password;
     }

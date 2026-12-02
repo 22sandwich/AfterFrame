@@ -10,7 +10,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Topic | Confirmed baseline |
 | --- | --- |
 | Access and initial users | Publicly accessible website without public registration. Only administrators issue single-use invitation codes; initial users are invited friends. |
-| Authentication and recovery | On 2026-12-02, the owner chose option A in the project chat. Invited members verify their email address and sign in with email and password. Recovery uses a time-limited, single-use reset link sent to that verified address. |
+| Authentication and recovery | On 2026-12-02, the owner chose option A in the project chat. Invited members verify their email address and sign in with email and password. Recovery uses a time-limited, single-use reset link sent to that verified address. The owner later set the minimum password length to eight characters in the same chat. |
 | Film exploration | Search films, view details, follow a director link, and browse all of that director's films collected by the platform. |
 | Personal records | Watched/watchlist status, ratings, viewing dates, and reviews/notes. Data is private by default and isolated by account. |
 | Recommendations | Prioritize personal ratings, notes, and director signals. Metatake supplies available interpretations and related candidates; Spring AI provides natural-language interaction and sourced explanations. |

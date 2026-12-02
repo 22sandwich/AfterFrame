@@ -102,7 +102,7 @@ These endpoints are opt-in in the local database web profile. [Local configurati
 | Route | JSON request | Outcome |
 | --- | --- | --- |
 | `POST /api/auth/register/verify-email` | `invitationCode`, `email` | Returns 202 for an eligible, unavailable, or recently used invitation code. An eligible request sends a token. Invalid email returns 400. Mail delivery failure returns 503. |
-| `POST /api/auth/register` | `verificationToken`, `password` | Creates a member account and returns 201. A password outside 15–128 characters or an invalid token returns 400. An existing account for the verified address returns 409. |
+| `POST /api/auth/register` | `verificationToken`, `password` | Creates a member account and returns 201. A password outside 8–128 characters or an invalid token returns 400. An existing account for the verified address returns 409. |
 
 Each invitation allows at most one send attempt per minute. An accepted resend replaces the previous token. Tokens expire at the earlier of the configured verification lifetime or the invitation expiry. The local default is 30 minutes. Passwords use versioned PBKDF2-HMAC-SHA-256 hashes. Registration returns no session. Deployment still needs request throttling at the public boundary and cleanup of expired verification records.
 
@@ -126,7 +126,7 @@ Both POST requests require the same session cookie and CSRF header as registrati
 | Route | JSON request | Outcome |
 | --- | --- | --- |
 | `POST /api/auth/password-reset/request` | `email` | Returns 202 with an empty body for syntactically valid addresses. Active members receive mail at the stored verified address. The request queues delivery and does not indicate account existence or delivery success. |
-| `POST /api/auth/password-reset/confirm` | `token`, `password` | Returns 204 after changing the password. An invalid, expired, or used token or an invalid password returns 400. |
+| `POST /api/auth/password-reset/confirm` | `token`, `password` | Returns 204 after changing the password. An invalid, expired, or used token or a password outside 8–128 characters returns 400. |
 
 Each account allows at most one reset email per minute. An accepted resend replaces the previous token. The local validity default is 30 minutes. The link uses the configured frontend origin and carries its token in the URL fragment. The page clears the fragment and submits the token in the confirmation body. A password change does not create a session. Existing sessions are rejected on their next request when their credential version no longer matches.
 
