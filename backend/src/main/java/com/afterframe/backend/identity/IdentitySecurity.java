@@ -30,6 +30,7 @@ import org.springframework.security.web.authentication.session.ChangeSessionIdAu
 import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 
@@ -41,7 +42,7 @@ class IdentitySecurity {
 
     @Bean
     @Profile("local-db & !wikidata-import")
-    SecurityFilterChain memberFilterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts,
+    SecurityFilterChain memberFilterChain(HttpSecurity http, JdbcClient jdbc, HttpSessionSecurityContextRepository contexts,
                                           HttpSessionCsrfTokenRepository csrf) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
@@ -50,12 +51,14 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.HEAD, PUBLIC_READS).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
-                                "/api/auth/register/verify-email", "/api/auth/logout").permitAll()
+                                "/api/auth/register/verify-email", "/api/auth/logout",
+                                "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .securityContext(security -> security.securityContextRepository(contexts))
+                .addFilterAfter(new MemberSessionValidityFilter(jdbc, contexts), SecurityContextHolderFilter.class)
                 .csrf(protection -> protection.csrfTokenRepository(csrf))
                 .logout(logout -> logout.logoutUrl("/api/auth/logout").deleteCookies("AFSESSION")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
@@ -98,11 +101,12 @@ class IdentitySecurity {
     @Profile("local-db & !wikidata-import")
     AuthenticationManager memberAuthentication(JdbcClient jdbc, PasswordEncoder passwords) {
         var provider = new DaoAuthenticationProvider(email -> jdbc.sql("""
-                SELECT id, email, password_hash, role, status
+                SELECT id, email, password_hash, role, status, credential_version
                 FROM users WHERE lower(email) = lower(:email)
                 """).param("email", email)
                 .query((row, index) -> new MemberPrincipal(row.getLong("id"), row.getString("email"),
-                        row.getString("password_hash"), row.getString("role"), "ACTIVE".equals(row.getString("status"))))
+                        row.getString("password_hash"), row.getString("role"), "ACTIVE".equals(row.getString("status")),
+                        row.getLong("credential_version")))
                 .optional().orElseThrow(() -> new UsernameNotFoundException("Account not found.")));
         provider.setPasswordEncoder(passwords);
         return new ProviderManager(provider);
@@ -119,11 +123,13 @@ class IdentitySecurity {
     static final class MemberPrincipal extends User {
         private final long id;
         private final String role;
+        private final long credentialVersion;
 
-        MemberPrincipal(long id, String email, String hash, String role, boolean active) {
+        MemberPrincipal(long id, String email, String hash, String role, boolean active, long credentialVersion) {
             super(email, hash, active, true, true, true, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
             this.id = id;
             this.role = role;
+            this.credentialVersion = credentialVersion;
         }
 
         long id() {
@@ -132,6 +138,10 @@ class IdentitySecurity {
 
         String role() {
             return role;
+        }
+
+        long credentialVersion() {
+            return credentialVersion;
         }
     }
 }

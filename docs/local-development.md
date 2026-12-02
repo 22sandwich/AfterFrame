@@ -175,9 +175,15 @@ See the [API contract](03-architecture-and-data.md#m1-catalog-read-api) for the 
 
 Registration is opt-in in the `local-db` web profile. Start a test SMTP inbox or supply a dedicated SMTP provider. Set `AFTERFRAME_REGISTRATION_ENABLED=true`, `AFTERFRAME_REGISTRATION_FROM`, `SPRING_MAIL_HOST`, and `SPRING_MAIL_PORT` in the backend launch environment. Configure SMTP authentication and TLS as required by the provider. `AFTERFRAME_REGISTRATION_VERIFICATION_LIFETIME` accepts an ISO 8601 duration such as `PT30M`. Keep mail credentials in the backend environment.
 
-Once an administrator has issued an invitation, send the code and recipient address to `POST /api/auth/register/verify-email`. Use the token from that inbox with a password at `POST /api/auth/register`. See the [request fields and outcomes](03-architecture-and-data.md#m2-invitation-registration-api). The administrator UI and password reset are separate work.
+Once an administrator has issued an invitation, send the code and recipient address to `POST /api/auth/register/verify-email`. Use the token from that inbox with a password at `POST /api/auth/register`. See the [request fields and outcomes](03-architecture-and-data.md#m2-invitation-registration-api). The administrator UI is separate work.
 
 Keep the same HTTP client cookie jar through the flow. Fetch `GET /api/auth/csrf` and include the returned header and token on the registration requests. A registered member can use the [login and session API](03-architecture-and-data.md#m2-member-session-api). On HTTPS, set `AFTERFRAME_SESSION_COOKIE_SECURE=true` in the backend environment.
+
+## Configure password reset
+
+Start the frontend and use the same SMTP settings as for registration. In the backend launch environment, set `AFTERFRAME_PASSWORD_RESET_ENABLED=true`. The sender defaults to `AFTERFRAME_REGISTRATION_FROM` and can be set separately with `AFTERFRAME_PASSWORD_RESET_FROM`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the frontend origin if it differs from `http://127.0.0.1:5173`. Use HTTPS outside loopback. The optional `AFTERFRAME_PASSWORD_RESET_LIFETIME` uses an ISO 8601 duration such as `PT30M`.
+
+Open [the local password reset page](http://127.0.0.1:5173/reset-password), submit an active member's verified address, and open the link from the test inbox. The [API contract](03-architecture-and-data.md#m2-password-reset-api) describes the status codes and CSRF requirement.
 
 ## Source references
 

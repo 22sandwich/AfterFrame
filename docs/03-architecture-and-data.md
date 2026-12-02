@@ -27,6 +27,7 @@ External adapters: `WikidataProvider`, `MetatakeClient`, `PosterProvider`. The A
 | `users` | `id`, `email`, `password_hash`, `email_verified_at`, `role`, `status`, `created_at` | Finalized accounts require a verified email and a password hash. Email uniqueness is case-insensitive. |
 | `invitations` | `id`, `code_hash`, `created_by`, `created_at`, `expires_at`, `used_at`, `used_by`, `revoked_at` | Store unique SHA-256 digests of high-entropy codes. Redemption and account creation share one transaction. |
 | `registration_verifications` | `invitation_id`, `email`, `token_hash`, `requested_at`, `expires_at` | At most one pending verification per invitation. The token digest is unique, and account creation consumes it in the same transaction. |
+| `password_resets` | `user_id`, `token_hash`, `requested_at`, `expires_at` | At most one pending reset per account. The token digest is unique. A successful reset consumes it and advances the user's credential version in the same transaction. |
 | `movies` | `id`, `wikidata_qid`, `title`, `original_title`, `year`, `runtime` | Internal primary key; Wikidata QID unique when present. |
 | `movie_external_ids` | `movie_id`, `provider`, `external_id` | Composite uniqueness; changing providers must not contaminate the internal key. |
 | `directors` | `id`, `wikidata_qid`, `display_name` | Wikidata QID unique when present. |
@@ -117,6 +118,17 @@ The local database web profile supports server-side member sessions. The film an
 | `POST /api/auth/logout` | Invalidates the current session, clears the session cookie, and returns 204. |
 
 Fetch a fresh CSRF token after signing in or out. Sessions expire after 30 minutes of inactivity and are kept in the local application process. The `AFSESSION` cookie uses `HttpOnly` and `SameSite=Lax`. Loopback HTTP uses the development cookie setting. HTTPS deployments must enable the secure cookie setting and configure request throttling at the public boundary.
+
+### M2 password reset API
+
+Both POST requests require the same session cookie and CSRF header as registration. The reset feature is opt-in using the [local email configuration](local-development.md#configure-password-reset).
+
+| Route | JSON request | Outcome |
+| --- | --- | --- |
+| `POST /api/auth/password-reset/request` | `email` | Returns 202 with an empty body for syntactically valid addresses. Active members receive mail at the stored verified address. The request queues delivery and does not indicate account existence or delivery success. |
+| `POST /api/auth/password-reset/confirm` | `token`, `password` | Returns 204 after changing the password. An invalid, expired, or used token or an invalid password returns 400. |
+
+Each account allows at most one reset email per minute. An accepted resend replaces the previous token. The local validity default is 30 minutes. The link uses the configured frontend origin and carries its token in the URL fragment. The page clears the fragment and submits the token in the confirmation body. A password change does not create a session. Existing sessions are rejected on their next request when their credential version no longer matches.
 
 ### M1 catalog read API
 
