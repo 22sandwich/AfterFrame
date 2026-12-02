@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useIdentityAction, writeWithCsrf } from './identity'
 
-type Status = 'WATCHED' | 'WATCHLIST'
-type ViewingRecord = { movieId: number; status: Status; watchedOn: string | null }
+export type ViewingStatus = 'WATCHED' | 'WATCHLIST'
+type ViewingRecord = { movieId: number; status: ViewingStatus; watchedOn: string | null }
 type FilmEntry = { record: ViewingRecord; title: string; year: number | null }
 type FilmPage = { items: FilmEntry[]; page: number; hasMore: boolean }
 type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready'; data: T | null }
 
-const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist' }
+export const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist' }
 
-function usePrivateRecord<T>(path: string) {
+export function usePrivateRecord<T>(path: string) {
   const [state, setState] = useState<ReadState<T>>({ status: 'loading' })
 
   useEffect(() => {
@@ -65,7 +65,7 @@ export function FilmViewingRecord({ movieId }: { movieId: string }) {
 
 function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord | null }) {
   const [record, setRecord] = useState(initial)
-  const [status, setStatus] = useState<Status>(initial?.status ?? 'WATCHLIST')
+  const [status, setStatus] = useState<ViewingStatus>(initial?.status ?? 'WATCHLIST')
   const [date, setDate] = useState(initial?.watchedOn ?? '')
   const [message, setMessage] = useState('')
   const { pending, error, run } = useIdentityAction()
@@ -113,7 +113,7 @@ function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord |
   )
 }
 
-function listLink(status: Status | null, page = 0) {
+function listLink(status: ViewingStatus | null, page = 0) {
   const query = new URLSearchParams()
   if (status) query.set('status', status)
   if (page > 0) query.set('page', String(page))
@@ -121,8 +121,7 @@ function listLink(status: Status | null, page = 0) {
 }
 
 export function MyFilms({ params }: { params: URLSearchParams }) {
-  const requested = params.get('status')
-  const status = requested === 'WATCHED' || requested === 'WATCHLIST' ? requested : null
+  const status = viewingStatus(params.get('status'))
   const query = new URLSearchParams({ page: params.get('page') ?? '0' })
   if (status) query.set('status', status)
   const state = usePrivateRecord<FilmPage>(`/api/me/movies?${query}`)
@@ -136,13 +135,7 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
       {state.status === 'error' && <p role="alert">Your films could not be loaded.</p>}
       {page && (
         <section className="catalog-section">
-          <nav className="account-links" aria-label="Viewing status">
-            {([null, 'WATCHED', 'WATCHLIST'] as const).map(filter => (
-              <a key={filter ?? 'all'} href={listLink(filter)} aria-current={status === filter ? 'page' : undefined}>
-                {filter ? statusLabels[filter] : 'All'}
-              </a>
-            ))}
-          </nav>
+          <ViewingStatusFilters path="/my-films" status={status} />
           {page.items.length ? (
             <ul className="film-list">
               {page.items.map(({ record, title, year }) => (
@@ -162,5 +155,22 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
         </section>
       )}
     </section>
+  )
+}
+
+export function viewingStatus(value: string | null): ViewingStatus | null {
+  return value === 'WATCHED' || value === 'WATCHLIST' ? value : null
+}
+
+export function ViewingStatusFilters({ path, status }: { path: string; status: ViewingStatus | null }) {
+  return (
+    <nav className="account-links" aria-label="Viewing status">
+      {([null, 'WATCHED', 'WATCHLIST'] as const).map(filter => (
+        <a key={filter ?? 'all'} href={filter ? `${path}?status=${filter}` : path}
+          aria-current={status === filter ? 'page' : undefined}>
+          {filter ? statusLabels[filter] : 'All'}
+        </a>
+      ))}
+    </nav>
   )
 }

@@ -2,6 +2,7 @@ package com.afterframe.backend.identity;
 
 import java.time.LocalDate;
 
+import com.afterframe.backend.catalog.CatalogQueries;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -18,17 +19,19 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/me/movies")
+@RequestMapping("/api/me")
 @Profile("local-db & !wikidata-import")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class ViewingRecordController {
     private final ViewingRecords records;
+    private final CatalogQueries catalog;
 
-    ViewingRecordController(ViewingRecords records) {
+    ViewingRecordController(ViewingRecords records, CatalogQueries catalog) {
         this.records = records;
+        this.catalog = catalog;
     }
 
-    @GetMapping
+    @GetMapping("/movies")
     ViewingRecords.RecordPage list(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                    @RequestParam(required = false) ViewingRecords.Status status,
                                    @RequestParam(defaultValue = "0") int page) {
@@ -36,7 +39,22 @@ class ViewingRecordController {
         return records.list(member.id(), status, page);
     }
 
-    @GetMapping("/{movieId}")
+    @GetMapping("/directors/{id}/movies")
+    CatalogQueries.MemberDirectorDetails director(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                                   @PathVariable long id,
+                                                   @RequestParam(required = false) ViewingRecords.Status status,
+                                                   @RequestParam(defaultValue = "0") int page,
+                                                   @RequestParam(defaultValue = "25") int size) {
+        if (id < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Director ID must be positive.");
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater. Size must be between 1 and 100.");
+        }
+        return catalog.memberDirector(member.id(), id, status == null ? null : status.name(), page, size)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "That director was not found in the AfterFrame catalog."));
+    }
+
+    @GetMapping("/movies/{movieId}")
     ResponseEntity<ViewingRecords.ViewingRecord> get(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                                     @PathVariable long movieId) {
         validateMovieId(movieId);
@@ -44,7 +62,7 @@ class ViewingRecordController {
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
-    @PutMapping("/{movieId}")
+    @PutMapping("/movies/{movieId}")
     ViewingRecords.ViewingRecord save(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                       @PathVariable long movieId, @RequestBody SaveRecord request) {
         validateMovieId(movieId);
@@ -58,7 +76,7 @@ class ViewingRecordController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This film is not in the catalog."));
     }
 
-    @DeleteMapping("/{movieId}")
+    @DeleteMapping("/movies/{movieId}")
     ResponseEntity<Void> remove(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                 @PathVariable long movieId) {
         validateMovieId(movieId);

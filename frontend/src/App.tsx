@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AdminInvitations } from './AdminInvitations'
-import { FilmViewingRecord, MyFilms } from './ViewingRecords'
+import { FilmViewingRecord, MyFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
+import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 
 type Director = { id: number; name: string }
@@ -18,6 +19,8 @@ type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
 type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: FilmPage }
+type FilmStatuses = Readonly<Partial<Record<number, ViewingStatus>>>
+type MemberDirectorDetails = DirectorDetails & { viewingStatuses: FilmStatuses }
 
 type CatalogState<T> =
   | { status: 'loading' }
@@ -110,21 +113,25 @@ function DirectorLinks({ directors }: { directors: Director[] }) {
   ))
 }
 
-function FilmList({ films }: { films: Film[] }) {
+function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses }) {
   return (
     <ul className="film-list">
-      {films.map(film => (
-        <li key={film.id}>
-          <div>
-            <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
-            {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
-          </div>
-          <p className="film-meta">
-            <span>{film.year ?? 'Year unknown'}</span>
-            <span><DirectorLinks directors={film.directors} /></span>
-          </p>
-        </li>
-      ))}
+      {films.map(film => {
+        const status = statuses?.[film.id]
+        return (
+          <li key={film.id}>
+            <div>
+              <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
+              {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
+            </div>
+            <p className="film-meta">
+              <span>{film.year ?? 'Year unknown'}</span>
+              <span><DirectorLinks directors={film.directors} /></span>
+              {status && <span className="film-status">{statusLabels[status]}</span>}
+            </p>
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -214,24 +221,44 @@ function FilmPageView({ id }: { id: string }) {
 }
 
 function DirectorPageView({ id, params }: { id: string; params: URLSearchParams }) {
-  const page = new URLSearchParams({ page: params.get('page') ?? '0' })
+  const page = params.get('page') ?? '0'
+  const status = viewingStatus(params.get('status'))
+  const memberQuery = new URLSearchParams({ page })
+  if (status) memberQuery.set('status', status)
+  const member = usePrivateRecord<MemberDirectorDetails>(`/api/me/directors/${id}/movies?${memberQuery}`)
+  if (member.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
+  if (member.status === 'ready' && member.data) {
+    return <DirectorContent data={member.data} params={params} statuses={member.data.viewingStatuses}
+      controls={<ViewingStatusFilters path={`/directors/${id}`} status={status} />} filtered={status !== null} />
+  }
+
+  const publicParams = new URLSearchParams({ page })
   return (
-    <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${page}`}>
-      {({ director, sources, collectedFilms }) => (
-        <>
-          <header className="hero"><h1>{director.name}</h1></header>
-          <section className="catalog-section" aria-label="Films collected by AfterFrame">
-            <h2>Films collected by AfterFrame</h2>
-            {collectedFilms.items.length ? <FilmList films={collectedFilms.items} /> : (
-              <p className="notice" role="status">{collectedFilms.page > 0
-                ? 'No films on this page.' : 'AfterFrame has no collected films for this director.'}</p>
-            )}
-            <Pagination data={collectedFilms} params={params} />
-          </section>
-          <Sources sources={sources} />
-        </>
-      )}
+    <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${publicParams}`}>
+      {data => <DirectorContent data={data} params={publicParams} controls={member.status === 'error' &&
+        <p role="status">Your viewing status could not be loaded.</p>} />}
     </CatalogRequest>
+  )
+}
+
+function DirectorContent({ data, params, statuses, controls, filtered = false }: {
+  data: DirectorDetails; params: URLSearchParams; statuses?: FilmStatuses; controls?: ReactNode; filtered?: boolean
+}) {
+  const { director, sources, collectedFilms } = data
+  const empty = collectedFilms.page > 0 ? 'No films on this page.'
+    : filtered ? 'None of your saved films match this filter.' : 'AfterFrame has no collected films for this director.'
+  return (
+    <>
+      <header className="hero"><h1>{director.name}</h1></header>
+      <section className="catalog-section" aria-label="Films collected by AfterFrame">
+        <h2>Films collected by AfterFrame</h2>
+        {controls}
+        {collectedFilms.items.length ? <FilmList films={collectedFilms.items} statuses={statuses} />
+          : <p className="notice" role="status">{empty}</p>}
+        <Pagination data={collectedFilms} params={params} />
+      </section>
+      <Sources sources={sources} />
+    </>
   )
 }
 

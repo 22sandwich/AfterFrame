@@ -81,7 +81,11 @@ The [administrator page and API](03-architecture-and-data.md#m2-administrator-in
 
 ### M2 private viewing status
 
-The [viewing records API](03-architecture-and-data.md#m2-private-viewing-records-api) and English pages deliver status and optional viewing dates for FR-06. Integration tests cover status changes, record removal, guest denial, and isolation between a regular member and an administrator. This covers the viewing-record portions of AT-02 and AT-05. Ratings, notes, and member filters on director pages remain separate slices.
+The [viewing records API](03-architecture-and-data.md#m2-private-viewing-records-api) and English pages deliver status and optional viewing dates for FR-06. Integration tests cover status changes, record removal, guest denial, and isolation between a regular member and an administrator. This covers the viewing-record portions of AT-02 and AT-05. Ratings and notes remain separate slices.
+
+### M2 director viewing filters
+
+The director page adds **All**, **Watched**, and **Watchlist** views for signed-in members. The [member director endpoint](03-architecture-and-data.md#member-director-films) reads only the current member's records and filters films before pagination. The public page remains available to guests. This completes the member viewing-state portion of AT-04.
 
 ## 02 Definition of Done for each feature
 

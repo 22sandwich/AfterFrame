@@ -85,7 +85,7 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 | `POST /api/auth/login`, `POST /api/auth/logout` | Establish an email/password session or end it. The source abbreviates the second route as `logout`. |
 | `GET /api/movies?query=` | Film search; return only permitted data. |
 | `GET /api/movies/{id}` | Film facts, director links, image authorization status. |
-| `GET /api/directors/{id}/movies` | All collected films by the director with the current member's viewing status. |
+| `GET /api/directors/{id}/movies`, `GET /api/me/directors/{id}/movies` | Public collected films and the authenticated member's filtered collection with viewing status. |
 | `PUT /api/me/movies/{movieId}` | Watched/watchlist status, rating, viewing date. |
 | `POST /api/me/reviews` | Create own review; ownership and input validation. |
 | `POST /api/me/recommendations` | Personal recommendations with request/cost caps. |
@@ -154,6 +154,10 @@ The authenticated session supplies the owner for every read and write, including
 | `DELETE /api/me/movies/{movieId}` | Removes the member's record if present and returns 204. |
 
 Guests receive 401 when reading private records. Changes require a valid CSRF header and an authenticated session. Public catalog responses do not include member records.
+
+#### Member director films
+
+`GET /api/me/directors/{id}/movies` returns the same director facts and collected-film page as the public route, plus a `viewingStatuses` map keyed by film ID. The map contains only the current member's saved statuses for that page. The optional `status` filter accepts `WATCHED` or `WATCHLIST` and applies before pagination. The response covers films collected by AfterFrame. Guests use the original public route.
 
 ### M1 catalog read API
 
