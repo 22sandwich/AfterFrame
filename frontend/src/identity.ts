@@ -10,19 +10,24 @@ export async function currentMember(signal: AbortSignal): Promise<Member | null>
 }
 
 export async function postIdentity(path: string, data: Record<string, string | number> = {}) {
-  const response = await send(path, data).catch(() => { throw new Error(unavailable) })
+  return writeWithCsrf(path, 'POST', data)
+}
+
+export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, string | number | null>) {
+  const response = await send(path, method, data).catch(() => { throw new Error(unavailable) })
   if (response.ok) return response
   if (response.status === 403) {
     throw new Error('Your session has changed. Try again.')
   }
-  if ([400, 401, 409].includes(response.status)) {
+  if ([400, 401, 404, 409].includes(response.status)) {
     const problem = await response.json().catch(() => null)
     if (typeof problem?.detail === 'string') throw new Error(problem.detail)
   }
+  if (response.status === 401) throw new Error('Sign in again to continue.')
   throw new Error(unavailable)
 }
 
-async function send(path: string, data: Record<string, string | number>) {
+async function send(path: string, method: string, data: Record<string, string | number | null> | undefined) {
   const csrf = await fetch('/api/auth/csrf', {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
@@ -30,7 +35,7 @@ async function send(path: string, data: Record<string, string | number>) {
   if (!csrf.ok) throw new Error()
   const { headerName, token } = await csrf.json()
   return fetch(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', [headerName]: token },
     body: JSON.stringify(data),
     signal: AbortSignal.timeout(10000),

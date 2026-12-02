@@ -79,6 +79,10 @@ The [local frontend](local-development.md#run-the-frontend) lets invited visitor
 
 The [administrator page and API](03-architecture-and-data.md#m2-administrator-invitation-api) support issuance, status history, and revocation for FR-01 and the invitation portion of FR-12. Regular members are denied access. The first administrator is provisioned by a trusted local operator. Private viewing records and AI quota enforcement are separate slices.
 
+### M2 private viewing status
+
+The [viewing records API](03-architecture-and-data.md#m2-private-viewing-records-api) and English pages deliver status and optional viewing dates for FR-06. Integration tests cover status changes, record removal, guest denial, and isolation between a regular member and an administrator. This covers the viewing-record portions of AT-02 and AT-05. Ratings, notes, and member filters on director pages remain separate slices.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

@@ -71,14 +71,14 @@ a:hover { color: var(--accent); }
 .search-form label { display: grid; gap: 0.45rem; min-width: 0; }
 .search-form small { color: var(--muted); font-size: 0.82em; }
 
-button, input {
+button, input, select {
   min-height: 2.9rem;
   border-radius: 0.35rem;
   padding: 0.55rem 0.8rem;
   font: inherit;
 }
 
-input {
+input, select {
   width: 100%;
   border: 1px solid #906656;
   color: inherit;

@@ -105,6 +105,8 @@ Both Vite servers forward same-origin `/api/` requests to `http://127.0.0.1:8080
 
 With the `local-db` backend running, use [Sign in](http://127.0.0.1:5173/sign-in) for an existing member. To create a test account, configure [registration email](#configure-registration-email), then choose **Use an invitation** and copy the token from the test inbox. The site header shows the signed-in member and provides **Sign out**.
 
+After signing in, open a film and use **My viewing record** to save it as **Watched** or **Watchlist**. **My films** in the header shows your saved films and status filters.
+
 ## Run the backend
 
 Use JDK 21. The Maven Wrapper pins Maven 3.10.2 and downloads it on first use as needed. Spring Boot 4.1.3 provides Spring MVC and Actuator.
