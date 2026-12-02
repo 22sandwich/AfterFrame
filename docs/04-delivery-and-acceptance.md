@@ -53,7 +53,11 @@ Local browser verification used a production frontend build, the packaged API, a
 
 Flyway V3 establishes verified email accounts and stored invitation digests for FR-01 and FR-02. The schema enforces case-insensitive email uniqueness and consistent invitation timestamps and redemption references. The migration creates no staff accounts or invitations.
 
-The registration service must verify the email before creating an account, authorize administrators to issue invitations, and atomically consume an eligible invitation with account creation. AT-01 still requires testing the registration transaction under concurrent redemption. AT-02 requires authenticated member records and ownership checks.
+### M2 invitation service
+
+The internal service issues and revokes invitations for active administrators. It returns a randomly generated code at issuance and stores its digest. A caller supplies the expiry. Revocation applies to unused, unexpired invitations.
+
+The redemption operation takes a previously verified email and an encoded password from the trusted registration flow. It locks the invitation, creates the member account, and records use in a single transaction. PostgreSQL integration tests cover the transaction cases from AT-01, including concurrent redemption, reused and revoked codes, and rollback after a write fails. Full AT-01 acceptance requires the email verification and registration endpoints. AT-02 requires authenticated member records and ownership checks.
 
 ## 02 Definition of Done for each feature
 
