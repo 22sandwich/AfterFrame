@@ -103,6 +103,8 @@ To browse the catalog, [import a few films](#import-films-from-wikidata) and lea
 
 Both Vite servers forward same-origin `/api/` requests to `http://127.0.0.1:8080` by default. If the backend uses a different port, set `AFTERFRAME_API_ORIGIN` before starting Vite. Production hosting will need to route `/api/` to the backend and serve the frontend entry point on direct film and director links.
 
+With the `local-db` backend running, use [Sign in](http://127.0.0.1:5173/sign-in) for an existing member. To create a test account, configure [registration email](#configure-registration-email), then choose **Use an invitation** and copy the token from the test inbox. The site header shows the signed-in member and provides **Sign out**.
+
 ## Run the backend
 
 Use JDK 21. The Maven Wrapper pins Maven 3.10.2 and downloads it on first use as needed. Spring Boot 4.1.3 provides Spring MVC and Actuator.

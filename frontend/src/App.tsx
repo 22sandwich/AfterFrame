@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { AccountNav, Register, SignIn } from './AccountPages'
 import { PasswordReset } from './PasswordReset'
 
 type Director = { id: number; name: string }
@@ -235,20 +236,22 @@ export function App() {
   const { pathname, search } = window.location
   const params = new URLSearchParams(search)
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
+  let page: ReactNode
+  if (pathname === '/') page = <SearchPage params={params} />
+  else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'} />
+  else if (pathname === '/register') page = <Register />
+  else if (pathname === '/reset-password') page = <PasswordReset />
+  else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
+  else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
+  else page = <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>
 
   return (
     <div className="site">
       <header className="site-header">
         <a href="/" className="wordmark">AfterFrame<span aria-hidden="true">.</span></a>
-        {pathname !== '/' && <a href="/" className="catalog-link">Film catalog</a>}
+        <AccountNav showCatalog={pathname !== '/'} />
       </header>
-      <main>
-        {pathname === '/' ? <SearchPage params={params} /> : pathname === '/reset-password' ? <PasswordReset /> : detail ? (
-          detail[1] === 'movies' ? <FilmPageView id={detail[2]} /> : <DirectorPageView id={detail[2]} params={params} />
-        ) : (
-          <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>
-        )}
-      </main>
+      <main>{page}</main>
     </div>
   )
 }
