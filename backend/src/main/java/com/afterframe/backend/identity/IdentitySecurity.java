@@ -1,0 +1,137 @@
+package com.afterframe.backend.identity;
+
+import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.DispatcherType;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class IdentitySecurity {
+    private static final String[] PUBLIC_READS = {"/actuator/health", "/api/movies", "/api/movies/{id}",
+        "/api/directors/{id}/movies"};
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    SecurityFilterChain memberFilterChain(HttpSecurity http, HttpSessionSecurityContextRepository contexts,
+                                          HttpSessionCsrfTokenRepository csrf) throws Exception {
+        return http
+                .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, PUBLIC_READS).permitAll()
+                        .requestMatchers(HttpMethod.HEAD, PUBLIC_READS).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
+                                "/api/auth/register/verify-email", "/api/auth/logout").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
+                        .anyRequest().denyAll())
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .securityContext(security -> security.securityContextRepository(contexts))
+                .csrf(protection -> protection.csrfTokenRepository(csrf))
+                .logout(logout -> logout.logoutUrl("/api/auth/logout").deleteCookies("AFSESSION")
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+                .build();
+    }
+
+    @Bean
+    @Profile("!local-db | wikidata-import")
+    SecurityFilterChain standaloneFilterChain(HttpSecurity http) throws Exception {
+        return http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .requestCache(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .build();
+    }
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    HttpSessionSecurityContextRepository memberSecurityContexts() {
+        var repository = new HttpSessionSecurityContextRepository();
+        repository.setDisableUrlRewriting(true);
+        return repository;
+    }
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    HttpSessionCsrfTokenRepository memberCsrfTokens() {
+        return new HttpSessionCsrfTokenRepository();
+    }
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    SessionAuthenticationStrategy memberSessionAuthentication(HttpSessionCsrfTokenRepository csrf) {
+        return new CompositeSessionAuthenticationStrategy(List.of(
+                new ChangeSessionIdAuthenticationStrategy(), new CsrfAuthenticationStrategy(csrf)));
+    }
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    AuthenticationManager memberAuthentication(JdbcClient jdbc, PasswordEncoder passwords) {
+        var provider = new DaoAuthenticationProvider(email -> jdbc.sql("""
+                SELECT id, email, password_hash, role, status
+                FROM users WHERE lower(email) = lower(:email)
+                """).param("email", email)
+                .query((row, index) -> new MemberPrincipal(row.getLong("id"), row.getString("email"),
+                        row.getString("password_hash"), row.getString("role"), "ACTIVE".equals(row.getString("status"))))
+                .optional().orElseThrow(() -> new UsernameNotFoundException("Account not found.")));
+        provider.setPasswordEncoder(passwords);
+        return new ProviderManager(provider);
+    }
+
+    @Bean
+    @Profile("local-db & !wikidata-import")
+    PasswordEncoder memberPasswords() {
+        String id = "afterframe-pbkdf2-v1";
+        return new DelegatingPasswordEncoder(id, Map.of(id, new Pbkdf2PasswordEncoder("", 16, 600_000,
+                Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256)));
+    }
+
+    static final class MemberPrincipal extends User {
+        private final long id;
+        private final String role;
+
+        MemberPrincipal(long id, String email, String hash, String role, boolean active) {
+            super(email, hash, active, true, true, true, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+            this.id = id;
+            this.role = role;
+        }
+
+        long id() {
+            return id;
+        }
+
+        String role() {
+            return role;
+        }
+    }
+}

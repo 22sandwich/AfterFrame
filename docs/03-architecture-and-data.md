@@ -105,6 +105,19 @@ These endpoints are opt-in in the local database web profile. [Local configurati
 
 Each invitation allows at most one send attempt per minute. An accepted resend replaces the previous token. Tokens expire at the earlier of the configured verification lifetime or the invitation expiry. The local default is 30 minutes. Passwords use versioned PBKDF2-HMAC-SHA-256 hashes. Registration returns no session. Deployment still needs request throttling at the public boundary and cleanup of expired verification records.
 
+### M2 member session API
+
+The local database web profile supports server-side member sessions. The film and director read endpoints remain public.
+
+| Route | Outcome |
+| --- | --- |
+| `GET /api/auth/csrf` | Returns `headerName` and `token` for the session. Send that header on login, registration, and logout POST requests. A missing or invalid token returns 403. |
+| `POST /api/auth/login` | Accepts `email` and `password`. Returns the member's `id`, `email`, and `role`, rotates the session ID, and clears the previous CSRF token. Invalid credentials or a disabled account return 401. |
+| `GET /api/auth/session` | Returns the current member's `id`, `email`, and `role`. A missing or expired session returns 401. |
+| `POST /api/auth/logout` | Invalidates the current session, clears the session cookie, and returns 204. |
+
+Fetch a fresh CSRF token after signing in or out. Sessions expire after 30 minutes of inactivity and are kept in the local application process. The `AFSESSION` cookie uses `HttpOnly` and `SameSite=Lax`. Loopback HTTP uses the development cookie setting. HTTPS deployments must enable the secure cookie setting and configure request throttling at the public boundary.
+
 ### M1 catalog read API
 
 The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.

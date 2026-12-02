@@ -2,32 +2,32 @@ package com.afterframe.backend.identity;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Profile("local-db & !wikidata-import")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnProperty(name = "afterframe.registration.enabled", havingValue = "true")
 class EmailRegistration {
     private final JdbcClient jdbc;
     private final InvitationService invitations;
     private final Duration verificationLifetime;
-    private final PasswordEncoder passwords = passwordEncoder();
+    private final PasswordEncoder passwords;
 
-    EmailRegistration(JdbcClient jdbc, InvitationService invitations,
+    EmailRegistration(JdbcClient jdbc, InvitationService invitations, PasswordEncoder passwords,
                       @Value("${afterframe.registration.verification-lifetime:PT30M}") String verificationLifetime) {
         this.jdbc = jdbc;
         this.invitations = invitations;
+        this.passwords = passwords;
         this.verificationLifetime = Duration.parse(verificationLifetime);
         if (this.verificationLifetime.compareTo(Duration.ofMinutes(1)) < 0
                 || this.verificationLifetime.compareTo(Duration.ofHours(24)) > 0) {
@@ -84,13 +84,6 @@ class EmailRegistration {
                         row.getObject("verified_at", OffsetDateTime.class))).optional()
                 .orElseThrow(InvalidVerificationException::new);
         invitations.registerVerifiedAccount(invitationId, verified.address(), verified.verifiedAt().toInstant(), passwordHash);
-    }
-
-    static PasswordEncoder passwordEncoder() {
-        String id = "afterframe-pbkdf2-v1";
-        return new DelegatingPasswordEncoder(id, Map.of(id,
-                new Pbkdf2PasswordEncoder("", 16, 600_000,
-                        Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256)));
     }
 
     private record VerifiedEmail(String address, OffsetDateTime verifiedAt) {}

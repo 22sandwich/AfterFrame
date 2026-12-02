@@ -63,6 +63,10 @@ The redemption operation takes a previously verified email and an encoded passwo
 
 The [registration API](03-architecture-and-data.md#m2-invitation-registration-api) sends a single-use verification token to the supplied email and consumes it when account creation and invitation redemption succeed. Integration tests use a test inbox and PostgreSQL to exercise registration, expiry and revocation, token replacement, and replay prevention. The trial rollout still needs SMTP configuration and browser acceptance.
 
+### M2 member sessions
+
+The [session API](03-architecture-and-data.md#m2-member-session-api) implements email/password login, session lookup, and logout for FR-02. HTTP integration tests exercise session ID rotation, CSRF refresh, logout invalidation, generic invalid-credential responses, and public catalog access. AT-02 also requires private member record endpoints and ownership tests.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
