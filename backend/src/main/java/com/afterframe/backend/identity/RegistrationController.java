@@ -1,7 +1,5 @@
 package com.afterframe.backend.identity;
 
-import jakarta.mail.internet.AddressException;
-import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -33,12 +31,12 @@ class RegistrationController {
                            @Value("${afterframe.registration.from}") String senderAddress) {
         this.registration = registration;
         this.mail = mail;
-        this.senderAddress = validatedAddress(senderAddress);
+        this.senderAddress = IdentityInput.email(senderAddress);
     }
 
     @PostMapping("/verify-email")
     ResponseEntity<Void> requestVerification(@RequestBody VerificationRequest request) {
-        String email = validatedAddress(request.email());
+        String email = IdentityInput.email(request.email());
         try {
             registration.requestVerification(request.invitationCode(), email).ifPresent(token -> send(email, token));
         } catch (InvitationService.InvalidInvitationException exception) {
@@ -52,12 +50,7 @@ class RegistrationController {
 
     @PostMapping
     ResponseEntity<Void> register(@RequestBody RegistrationRequest request) {
-        String password = request.password();
-        if (password == null || password.length() > 256
-                || password.codePointCount(0, password.length()) < 15
-                || password.codePointCount(0, password.length()) > 128) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must contain 15 to 128 characters.");
-        }
+        String password = IdentityInput.newPassword(request.password());
         try {
             registration.register(request.verificationToken(), password);
         } catch (InvitationService.InvalidInvitationException | EmailRegistration.InvalidVerificationException exception) {
@@ -78,22 +71,6 @@ class RegistrationController {
         mail.send(message);
     }
 
-    private static String validatedAddress(String input) {
-        String email = input == null ? "" : input.strip();
-        if (email.length() <= 254 && email.codePoints().noneMatch(Character::isISOControl)) {
-            try {
-                var address = new InternetAddress(email, true);
-                address.validate();
-                if (!address.isGroup() && address.getPersonal() == null && email.equals(address.getAddress())) {
-                    return email;
-                }
-            } catch (AddressException exception) {
-                // The response below does not include the supplied address.
-            }
-        }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid email address.");
-    }
-
     record VerificationRequest(String invitationCode, String email) {
         @Override
         public String toString() {
@@ -109,5 +86,7 @@ class RegistrationController {
     }
 }
 
-@RestControllerAdvice(assignableTypes = {RegistrationController.class, MemberSessionController.class})
+@RestControllerAdvice(assignableTypes = {
+    RegistrationController.class, MemberSessionController.class, PasswordRecoveryController.class
+})
 class IdentityErrors extends ResponseEntityExceptionHandler {}

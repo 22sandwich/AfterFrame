@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { PasswordReset } from './PasswordReset'
 
 type Director = { id: number; name: string }
 type Film = {
@@ -242,7 +243,7 @@ export function App() {
         {pathname !== '/' && <a href="/" className="catalog-link">Film catalog</a>}
       </header>
       <main>
-        {pathname === '/' ? <SearchPage params={params} /> : detail ? (
+        {pathname === '/' ? <SearchPage params={params} /> : pathname === '/reset-password' ? <PasswordReset /> : detail ? (
           detail[1] === 'movies' ? <FilmPageView id={detail[2]} /> : <DirectorPageView id={detail[2]} params={params} />
         ) : (
           <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>

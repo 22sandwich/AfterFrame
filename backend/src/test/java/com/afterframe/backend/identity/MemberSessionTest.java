@@ -9,6 +9,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import com.afterframe.backend.AfterFrameBackendApplication;
 import org.junit.jupiter.api.AfterAll;
@@ -17,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSender;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -35,26 +40,35 @@ class MemberSessionTest {
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
             "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42");
     private static final String PASSWORD = "local fixture password";
+    private static final String NEW_PASSWORD = "new local fixture password";
+    private static final ResetInbox resetInbox = new ResetInbox();
     private static final JsonMapper json = JsonMapper.builder().build();
     private static ServletWebServerApplicationContext context;
     private static String origin;
+    private static JdbcTemplate jdbc;
 
     @BeforeAll
     static void start() {
         var application = new SpringApplication(AfterFrameBackendApplication.class);
+        application.addInitializers(applicationContext -> applicationContext.getBeanFactory()
+                .registerSingleton("resetInbox", resetInbox));
         application.setRegisterShutdownHook(false);
         context = (ServletWebServerApplicationContext) application.run("--server.port=0",
                 "--spring.profiles.active=local-db", "--spring.datasource.url=" + postgres.getJdbcUrl(),
                 "--spring.datasource.username=" + postgres.getUsername(),
-                "--spring.datasource.password=" + postgres.getPassword());
+                "--spring.datasource.password=" + postgres.getPassword(),
+                "--afterframe.password-reset.enabled=true", "--afterframe.password-reset.from=afterframe@example.test",
+                "--afterframe.password-reset.frontend-origin=http://127.0.0.1:5173");
         origin = "http://127.0.0.1:" + context.getWebServer().getPort();
-        var jdbc = context.getBean(JdbcTemplate.class);
+        jdbc = context.getBean(JdbcTemplate.class);
         String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
         jdbc.update("""
                 INSERT INTO users (email, password_hash, email_verified_at, status) VALUES
                     ('active@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE'),
-                    ('disabled@example.test', ?, CURRENT_TIMESTAMP, 'DISABLED')
-                """, hash, hash);
+                    ('disabled@example.test', ?, CURRENT_TIMESTAMP, 'DISABLED'),
+                    ('recover@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE'),
+                    ('expiring@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE')
+                """, hash, hash, hash, hash);
         jdbc.update("INSERT INTO movies (title, year) VALUES ('Public film', 2010)");
     }
 
@@ -116,6 +130,75 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void recoveryChangesPasswordAndInvalidatesEveryOldSession() throws Exception {
+        String address = "recover@example.test";
+        try (var first = new Browser(); var second = new Browser(); var reset = new Browser()) {
+            assertEquals(200, first.login(address, PASSWORD, first.csrf()).statusCode());
+            assertEquals(200, second.login(address, PASSWORD, second.csrf()).statusCode());
+            var accepted = reset.post("/api/auth/password-reset/request", Map.of("email", "RECOVER@example.test"), reset.csrf());
+            assertEquals(202, accepted.statusCode());
+            assertTrue(accepted.body().isEmpty());
+            String token = resetInbox.takeTokenFor(address);
+            assertEquals(400, reset.confirmReset(token, "short").statusCode());
+            assertEquals(204, reset.confirmReset(token, NEW_PASSWORD).statusCode());
+            assertEquals(400, reset.confirmReset(token, NEW_PASSWORD).statusCode());
+            assertEquals(401, first.get("/api/auth/session").statusCode());
+            assertEquals(401, second.get("/api/auth/session").statusCode());
+            assertEquals(401, reset.get("/api/auth/session").statusCode());
+            assertEquals(401, reset.login(address, PASSWORD, reset.csrf()).statusCode());
+            assertEquals(200, reset.login(address, NEW_PASSWORD, reset.csrf()).statusCode());
+        }
+    }
+
+    @Test
+    void unknownAndDisabledAddressesReturnAcceptedAndExpiredLinksFail() throws Exception {
+        String address = "expiring@example.test";
+        try (var browser = new Browser()) {
+            assertEquals(403, browser.post("/api/auth/password-reset/request", Map.of("email", address), null).statusCode());
+            for (String email : List.of("unknown-reset@example.test", "disabled@example.test", address)) {
+                var response = browser.post("/api/auth/password-reset/request", Map.of("email", email), browser.csrf());
+                assertEquals(202, response.statusCode());
+                assertTrue(response.body().isEmpty());
+            }
+            String token = resetInbox.takeTokenFor(address);
+            jdbc.update("""
+                    UPDATE password_resets SET requested_at = CURRENT_TIMESTAMP - INTERVAL '2 hours',
+                        expires_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                    WHERE user_id = (SELECT id FROM users WHERE email = ?)
+                    """, address);
+            assertEquals(400, browser.confirmReset(token, NEW_PASSWORD).statusCode());
+            assertEquals(200, browser.login(address, PASSWORD, browser.csrf()).statusCode());
+        }
+    }
+
+    private static final class ResetInbox implements MailSender {
+        private final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
+
+        String takeTokenFor(String address) throws InterruptedException {
+            SimpleMailMessage message = messages.poll(5, TimeUnit.SECONDS);
+            assertNotNull(message);
+            assertEquals(address, message.getTo()[0]);
+            String link = message.getText().lines().filter(line -> line.startsWith("http")).findFirst().orElseThrow();
+            URI uri = URI.create(link);
+            assertEquals("http://127.0.0.1:5173/reset-password", link.split("#", 2)[0]);
+            assertTrue(uri.getFragment().startsWith("token="));
+            String token = uri.getFragment().substring("token=".length());
+            assertTrue(IdentityToken.wellFormed(token));
+            return token;
+        }
+
+        @Override
+        public void send(SimpleMailMessage message) {
+            messages.add(new SimpleMailMessage(message));
+        }
+
+        @Override
+        public void send(SimpleMailMessage... messages) {
+            for (SimpleMailMessage message : messages) send(message);
+        }
+    }
+
     private static final class Browser implements AutoCloseable {
         private final CookieManager cookies = new CookieManager();
         private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
@@ -133,6 +216,10 @@ class MemberSessionTest {
 
         HttpResponse<String> login(String email, String password, JsonNode csrf) throws Exception {
             return post("/api/auth/login", Map.of("email", email, "password", password), csrf);
+        }
+
+        HttpResponse<String> confirmReset(String token, String password) throws Exception {
+            return post("/api/auth/password-reset/confirm", Map.of("token", token, "password", password), csrf());
         }
 
         HttpResponse<String> post(String path, Map<String, String> data, JsonNode csrf) throws Exception {

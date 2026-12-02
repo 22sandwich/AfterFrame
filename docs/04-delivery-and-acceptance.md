@@ -67,6 +67,10 @@ The [registration API](03-architecture-and-data.md#m2-invitation-registration-ap
 
 The [session API](03-architecture-and-data.md#m2-member-session-api) implements email/password login, session lookup, and logout for FR-02. HTTP integration tests exercise session ID rotation, CSRF refresh, logout invalidation, generic invalid-credential responses, and public catalog access. AT-02 also requires private member record endpoints and ownership tests.
 
+### M2 password recovery
+
+The [password reset flow](03-architecture-and-data.md#m2-password-reset-api) uses a time-limited link delivered to the account's verified email. The API updates the password and invalidates old sessions, and the English reset page handles requests and links. The trial still needs a mail provider, a deployed frontend origin, and public request throttling.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
