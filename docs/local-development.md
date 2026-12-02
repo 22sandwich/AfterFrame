@@ -189,7 +189,7 @@ Open [the local password reset page](http://127.0.0.1:5173/reset-password), subm
 
 ## Bootstrap the first administrator
 
-Start PostgreSQL and build the backend. From `backend/`, run this one-off command as the trusted local operator. Enter an email address whose ownership you have already verified and a password of 15 to 128 characters. The operator's verification is the basis for marking the first administrator's email verified.
+Start PostgreSQL and build the backend. From `backend/`, run this one-off command as the trusted local operator. Enter an email address whose ownership you have already verified and a password of 8 to 128 characters. The operator's verification is the basis for marking the first administrator's email verified.
 
 ```powershell
 $bootstrapCredential = Get-Credential -Message 'Enter the verified email address and password for the first administrator'

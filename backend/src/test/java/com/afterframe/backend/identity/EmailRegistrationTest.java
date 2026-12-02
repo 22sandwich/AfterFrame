@@ -37,7 +37,7 @@ class EmailRegistrationTest {
     @Container
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
             "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42");
-    private static final String PASSWORD = "fixture long password";
+    private static final String PASSWORD = "new-pass";
     private static final String FROM = "afterframe@example.test";
     private static final JsonMapper json = JsonMapper.builder().build();
     private static final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
@@ -86,7 +86,7 @@ class EmailRegistrationTest {
         String token = tokenSentTo(address);
         assertArrayEquals(IdentityToken.digest(token), jdbc.queryForObject(
                 "SELECT token_hash FROM registration_verifications WHERE invitation_id = ?", byte[].class, invitation.id()));
-        assertEquals(400, register(token, "too short"));
+        assertEquals(400, register(token, "short-7"));
         assertFalse(exists(address));
         assertEquals(201, register(token, PASSWORD));
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, address);

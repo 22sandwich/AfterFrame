@@ -40,7 +40,7 @@ class MemberSessionTest {
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
             "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42");
     private static final String PASSWORD = "local fixture password";
-    private static final String NEW_PASSWORD = "new local fixture password";
+    private static final String NEW_PASSWORD = "fresh-08";
     private static final ResetInbox resetInbox = new ResetInbox();
     private static final JsonMapper json = JsonMapper.builder().build();
     private static ServletWebServerApplicationContext context;
@@ -144,7 +144,7 @@ class MemberSessionTest {
             assertEquals(202, accepted.statusCode());
             assertTrue(accepted.body().isEmpty());
             String token = resetInbox.takeTokenFor(address);
-            assertEquals(400, reset.confirmReset(token, "short").statusCode());
+            assertEquals(400, reset.confirmReset(token, "short-7").statusCode());
             assertEquals(204, reset.confirmReset(token, NEW_PASSWORD).statusCode());
             assertEquals(400, reset.confirmReset(token, NEW_PASSWORD).statusCode());
             assertEquals(401, first.get("/api/auth/session").statusCode());
