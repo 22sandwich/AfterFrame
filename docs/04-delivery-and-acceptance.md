@@ -73,7 +73,11 @@ The [password reset flow](03-architecture-and-data.md#m2-password-reset-api) use
 
 ### M2 English account pages
 
-The [local frontend](local-development.md#run-the-frontend) lets invited visitors request a verification token, create an account, sign in, and sign out. It links to the existing password reset flow and keeps the catalog accessible to guests. Administrator invitation management and private member records are separate slices.
+The [local frontend](local-development.md#run-the-frontend) lets invited visitors request a verification token, create an account, sign in, and sign out. It links to the existing password reset flow and keeps the catalog accessible to guests.
+
+### M2 administrator invitations
+
+The [administrator page and API](03-architecture-and-data.md#m2-administrator-invitation-api) support issuance, status history, and revocation for FR-01 and the invitation portion of FR-12. Regular members are denied access. The first administrator is provisioned by a trusted local operator. Private viewing records and AI quota enforcement are separate slices.
 
 ## 02 Definition of Done for each feature
 

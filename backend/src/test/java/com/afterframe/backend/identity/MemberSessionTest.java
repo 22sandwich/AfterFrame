@@ -70,6 +70,10 @@ class MemberSessionTest {
                     ('expiring@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE')
                 """, hash, hash, hash, hash);
         jdbc.update("INSERT INTO movies (title, year) VALUES ('Public film', 2010)");
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at, role)
+                VALUES ('administrator@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
+                """, hash);
     }
 
     @AfterAll
@@ -169,6 +173,37 @@ class MemberSessionTest {
                     """, address);
             assertEquals(400, browser.confirmReset(token, NEW_PASSWORD).statusCode());
             assertEquals(200, browser.login(address, PASSWORD, browser.csrf()).statusCode());
+        }
+    }
+
+    @Test
+    void administratorCanIssueListAndRevokeWithoutRevealingStoredCodes() throws Exception {
+        String path = "/api/admin/invitations";
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(path).statusCode());
+            assertEquals(403, member.post(path, Map.of("expiresInHours", "24"), member.csrf()).statusCode());
+
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            assertEquals(403, admin.post(path, Map.of("expiresInHours", "24"), null).statusCode());
+            assertEquals(400, admin.post(path, Map.of("expiresInHours", "1.5"), admin.csrf()).statusCode());
+            var issued = admin.post(path, Map.of("expiresInHours", "24"), admin.csrf());
+            assertEquals(201, issued.statusCode(), issued::body);
+            assertTrue(issued.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var invitation = json.readTree(issued.body());
+            String code = invitation.path("code").stringValue();
+            assertTrue(IdentityToken.wellFormed(code));
+            long id = invitation.path("id").longValue();
+            var list = admin.get(path);
+            assertEquals(200, list.statusCode());
+            assertFalse(list.body().contains(code));
+            assertFalse(list.body().contains("code_hash"));
+            assertEquals("ACTIVE", json.readTree(list.body()).path("items").get(0).path("status").stringValue());
+            assertEquals(204, admin.post(path + "/" + id + "/revoke", Map.of(), admin.csrf()).statusCode());
+            assertEquals(409, admin.post(path + "/" + id + "/revoke", Map.of(), admin.csrf()).statusCode());
+            assertEquals("REVOKED", json.readTree(admin.get(path).body()).path("items").get(0).path("status").stringValue());
+            assertTrue(json.readTree(admin.get(path + "?beforeId=" + id).body()).path("items").isEmpty());
         }
     }
 

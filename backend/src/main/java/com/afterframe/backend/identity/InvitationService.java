@@ -3,6 +3,8 @@ package com.afterframe.backend.identity;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.sql.Types;
+import java.util.List;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
@@ -14,10 +16,40 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("local-db & !wikidata-import")
 class InvitationService {
+    private static final int PAGE_SIZE = 25;
     private final JdbcClient jdbc;
 
     InvitationService(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    @Transactional
+    InvitationPage list(long administratorId, Long beforeId) {
+        requireActiveAdministrator(administratorId);
+        var results = jdbc.sql("""
+                SELECT id, created_at, expires_at, revoked_at, used_at,
+                    CASE
+                        WHEN used_at IS NOT NULL THEN 'REDEEMED'
+                        WHEN revoked_at IS NOT NULL THEN 'REVOKED'
+                        WHEN expires_at <= statement_timestamp() THEN 'EXPIRED'
+                        ELSE 'ACTIVE'
+                    END AS status
+                FROM invitations
+                WHERE :beforeId IS NULL OR id < :beforeId
+                ORDER BY id DESC LIMIT :limit
+                """)
+                .param("beforeId", beforeId, Types.BIGINT)
+                .param("limit", PAGE_SIZE + 1)
+                .query((row, index) -> new InvitationStatus(row.getLong("id"),
+                        row.getObject("created_at", OffsetDateTime.class),
+                        row.getObject("expires_at", OffsetDateTime.class),
+                        row.getObject("revoked_at", OffsetDateTime.class),
+                        row.getObject("used_at", OffsetDateTime.class), row.getString("status"))).list();
+        if (results.size() <= PAGE_SIZE) {
+            return new InvitationPage(results, null);
+        }
+        var page = results.subList(0, PAGE_SIZE);
+        return new InvitationPage(page, page.getLast().id());
     }
 
     @Transactional
@@ -140,6 +172,11 @@ class InvitationService {
             return "IssuedInvitation[id=" + id + ", expiresAt=" + expiresAt + "]";
         }
     }
+
+    record InvitationStatus(long id, OffsetDateTime createdAt, OffsetDateTime expiresAt,
+                            OffsetDateTime revokedAt, OffsetDateTime usedAt, String status) {}
+
+    record InvitationPage(List<InvitationStatus> items, Long nextBeforeId) {}
 
     static final class InvalidInvitationException extends RuntimeException {
         InvalidInvitationException() {

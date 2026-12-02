@@ -9,9 +9,9 @@ export async function currentMember(signal: AbortSignal): Promise<Member | null>
   return response.ok ? response.json() : null
 }
 
-export async function postIdentity(path: string, data: Record<string, string> = {}) {
+export async function postIdentity(path: string, data: Record<string, string | number> = {}) {
   const response = await send(path, data).catch(() => { throw new Error(unavailable) })
-  if (response.ok) return
+  if (response.ok) return response
   if (response.status === 403) {
     throw new Error('Your session has changed. Try again.')
   }
@@ -22,14 +22,14 @@ export async function postIdentity(path: string, data: Record<string, string> = 
   throw new Error(unavailable)
 }
 
-async function send(path: string, data: Record<string, string>) {
+async function send(path: string, data: Record<string, string | number>) {
   const csrf = await fetch('/api/auth/csrf', {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   })
   if (!csrf.ok) throw new Error()
   const { headerName, token } = await csrf.json()
-  return fetch(`/api/auth${path}`, {
+  return fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', [headerName]: token },
     body: JSON.stringify(data),

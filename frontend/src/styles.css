@@ -137,6 +137,25 @@ button:disabled { cursor: wait; opacity: 0.75; }
   text-align: start;
 }
 .account-nav button:hover, .text-button:hover { color: var(--accent); background: transparent; }
+.invitation-list { margin-top: 2.5rem; }
+.invitation-list ul { list-style: none; margin: 0; padding: 0; }
+.invitation-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 4rem;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  padding-block: 0.9rem;
+  border-bottom: 1px solid var(--rule);
+}
+.invitation-list li p { margin: 0.35rem 0 0; color: var(--muted); }
+.screen-reader-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .catalog-section, .sources { padding-block: 1.35rem; border-top: 1px solid var(--rule); }
 h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
