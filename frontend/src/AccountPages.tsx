@@ -36,6 +36,7 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
       {member === null && <a href="/sign-in">Sign in</a>}
       {member && (
         <>
+          <a href="/my-films">My films</a>
           {member.role === 'ADMIN' && <a href="/admin/invitations">Invitations</a>}
           <span className="account-email">{member.email}</span>
           <button type="button" disabled={pending} onClick={() => void run(async () => {

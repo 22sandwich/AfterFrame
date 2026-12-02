@@ -1,0 +1,74 @@
+package com.afterframe.backend.identity;
+
+import java.time.LocalDate;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/me/movies")
+@Profile("local-db & !wikidata-import")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class ViewingRecordController {
+    private final ViewingRecords records;
+
+    ViewingRecordController(ViewingRecords records) {
+        this.records = records;
+    }
+
+    @GetMapping
+    ViewingRecords.RecordPage list(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                   @RequestParam(required = false) ViewingRecords.Status status,
+                                   @RequestParam(defaultValue = "0") int page) {
+        if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater.");
+        return records.list(member.id(), status, page);
+    }
+
+    @GetMapping("/{movieId}")
+    ResponseEntity<ViewingRecords.ViewingRecord> get(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                                    @PathVariable long movieId) {
+        validateMovieId(movieId);
+        return records.get(member.id(), movieId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PutMapping("/{movieId}")
+    ViewingRecords.ViewingRecord save(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                      @PathVariable long movieId, @RequestBody SaveRecord request) {
+        validateMovieId(movieId);
+        if (request.status() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a viewing status.");
+        }
+        if (request.status() == ViewingRecords.Status.WATCHLIST && request.watchedOn() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A viewing date requires Watched status.");
+        }
+        return records.save(member.id(), movieId, request.status(), request.watchedOn())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This film is not in the catalog."));
+    }
+
+    @DeleteMapping("/{movieId}")
+    ResponseEntity<Void> remove(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                @PathVariable long movieId) {
+        validateMovieId(movieId);
+        records.remove(member.id(), movieId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static void validateMovieId(long movieId) {
+        if (movieId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Film ID must be positive.");
+    }
+
+    record SaveRecord(ViewingRecords.Status status, LocalDate watchedOn) {}
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AdminInvitations } from './AdminInvitations'
+import { FilmViewingRecord, MyFilms } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 
 type Director = { id: number; name: string }
@@ -205,6 +206,7 @@ function FilmPageView({ id }: { id: string }) {
             <div><dt>{movie.directors.length > 1 ? 'Directors' : 'Director'}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
           </dl>
           <Sources sources={sources} />
+          <FilmViewingRecord movieId={id} />
         </>
       )}
     </CatalogRequest>
@@ -243,6 +245,7 @@ export function App() {
   else if (pathname === '/register') page = <Register />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/admin/invitations') page = <AdminInvitations beforeId={params.get('beforeId')} />
+  else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
   else page = <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>

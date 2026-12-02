@@ -51,6 +51,7 @@ class IdentitySecurity {
                                 "/api/auth/register/verify-email", "/api/auth/logout",
                                 "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
+                        .requestMatchers("/api/me/movies", "/api/me/movies/{movieId}").authenticated()
                         .requestMatchers("/api/admin/invitations", "/api/admin/invitations/{id}/revoke").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

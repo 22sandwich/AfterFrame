@@ -142,6 +142,19 @@ The service checks the authenticated account's current administrator role for al
 
 Guest requests to the list return 401. Signed-in members without administrator permission receive 403. Application audit entries record issuance and revocation with numeric invitation and administrator IDs. The database calculates status as active, redeemed, revoked, or expired.
 
+### M2 private viewing records API
+
+The authenticated session supplies the owner for every read and write, including administrator sessions. A member has at most one record per catalog film. A record is either `WATCHED` or `WATCHLIST`. A viewing date is optional for `WATCHED`, and switching to `WATCHLIST` clears it.
+
+| Route | Outcome |
+| --- | --- |
+| `GET /api/me/movies` | Lists the current member's records and film titles, most recently changed first. Optional filters are `status` and zero-based `page`. The response includes `items`, `page`, and `hasMore`. |
+| `GET /api/me/movies/{movieId}` | Returns the member's record or 204 when no owned record exists. |
+| `PUT /api/me/movies/{movieId}` | Accepts `status` and an optional ISO date `watchedOn`. Returns the saved record, 400 for invalid input, or 404 for a film absent from the catalog. |
+| `DELETE /api/me/movies/{movieId}` | Removes the member's record if present and returns 204. |
+
+Guests receive 401 when reading private records. Changes require a valid CSRF header and an authenticated session. Public catalog responses do not include member records.
+
 ### M1 catalog read API
 
 The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.

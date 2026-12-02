@@ -69,7 +69,7 @@ class MemberSessionTest {
                     ('recover@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE'),
                     ('expiring@example.test', ?, CURRENT_TIMESTAMP, 'ACTIVE')
                 """, hash, hash, hash, hash);
-        jdbc.update("INSERT INTO movies (title, year) VALUES ('Public film', 2010)");
+        jdbc.update("INSERT INTO movies (title, year) VALUES ('Public film', 2010), ('Another film', 2015)");
         jdbc.update("""
                 INSERT INTO users (email, password_hash, email_verified_at, role)
                 VALUES ('administrator@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
@@ -207,6 +207,58 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void memberCanSaveFilterAndRemoveAViewingRecord() throws Exception {
+        String path = "/api/me/movies/2";
+        try (var guest = new Browser(); var member = new Browser()) {
+            assertEquals(401, guest.get("/api/me/movies").statusCode());
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(204, member.get(path).statusCode());
+            assertEquals(403, member.write("PUT", path, Map.of("status", "WATCHED"), null).statusCode());
+            assertEquals(400, member.write("PUT", path,
+                    Map.of("status", "WATCHLIST", "watchedOn", "2025-01-02"), member.csrf()).statusCode());
+            assertEquals(404, member.write("PUT", "/api/me/movies/999", Map.of("status", "WATCHED"),
+                    member.csrf()).statusCode());
+            var watched = member.write("PUT", path, Map.of("status", "WATCHED", "watchedOn", "2025-01-02"), member.csrf());
+            assertEquals(200, watched.statusCode(), watched::body);
+            assertEquals("2025-01-02", json.readTree(watched.body()).path("watchedOn").stringValue());
+            var page = json.readTree(member.get("/api/me/movies?status=WATCHED").body());
+            assertEquals("Another film", page.path("items").get(0).path("title").stringValue());
+            assertTrue(json.readTree(member.get("/api/me/movies?status=WATCHLIST").body()).path("items").isEmpty());
+
+            var saved = member.write("PUT", path, Map.of("status", "WATCHLIST"), member.csrf());
+            assertEquals(200, saved.statusCode(), saved::body);
+            assertTrue(json.readTree(saved.body()).path("watchedOn").isNull());
+            assertEquals(204, member.write("DELETE", path, null, member.csrf()).statusCode());
+            assertEquals(204, member.get(path).statusCode());
+            assertEquals(204, member.write("DELETE", path, null, member.csrf()).statusCode());
+        }
+    }
+
+    @Test
+    void privateRecordOwnershipComesFromTheSessionEvenForAdministrators() throws Exception {
+        String path = "/api/me/movies/1";
+        try (var member = new Browser(); var administrator = new Browser()) {
+            var login = member.login("active@example.test", PASSWORD, member.csrf());
+            assertEquals(200, login.statusCode());
+            String ownerId = Long.toString(json.readTree(login.body()).path("id").longValue());
+            assertEquals(200, member.write("PUT", path, Map.of("status", "WATCHED", "watchedOn", "2025-01-02"),
+                    member.csrf()).statusCode());
+            assertEquals(200, administrator.login("administrator@example.test", PASSWORD, administrator.csrf()).statusCode());
+            assertEquals(204, administrator.get(path + "?userId=" + ownerId).statusCode());
+            assertTrue(json.readTree(administrator.get("/api/me/movies?userId=" + ownerId).body()).path("items").isEmpty());
+            assertEquals(204, administrator.write("DELETE", path, null, administrator.csrf()).statusCode());
+            assertEquals(200, administrator.write("PUT", path, Map.of("status", "WATCHLIST"),
+                    administrator.csrf()).statusCode());
+            assertEquals("WATCHLIST", json.readTree(administrator.get(path).body()).path("status").stringValue());
+            assertEquals("WATCHED", json.readTree(member.get(path).body()).path("status").stringValue());
+            assertEquals("2025-01-02", json.readTree(member.get(path).body()).path("watchedOn").stringValue());
+            assertEquals(204, member.write("DELETE", path, null, member.csrf()).statusCode());
+            assertEquals(200, administrator.get(path).statusCode());
+        }
+    }
+
     private static final class ResetInbox implements MailSender {
         private final LinkedBlockingQueue<SimpleMailMessage> messages = new LinkedBlockingQueue<>();
 
@@ -258,8 +310,17 @@ class MemberSessionTest {
         }
 
         HttpResponse<String> post(String path, Map<String, String> data, JsonNode csrf) throws Exception {
-            var request = request(path).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(data)));
+            return write("POST", path, data, csrf);
+        }
+
+        HttpResponse<String> write(String method, String path, Map<String, String> data, JsonNode csrf) throws Exception {
+            var request = request(path);
+            var body = HttpRequest.BodyPublishers.noBody();
+            if (data != null) {
+                request.header("Content-Type", "application/json");
+                body = HttpRequest.BodyPublishers.ofString(json.writeValueAsString(data));
+            }
+            request.method(method, body);
             if (csrf != null) request.header(csrf.path("headerName").stringValue(), csrf.path("token").stringValue());
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
