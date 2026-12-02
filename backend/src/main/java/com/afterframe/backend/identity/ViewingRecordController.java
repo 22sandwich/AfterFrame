@@ -1,5 +1,6 @@
 package com.afterframe.backend.identity;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import com.afterframe.backend.catalog.CatalogQueries;
@@ -23,12 +24,16 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-db & !wikidata-import")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class ViewingRecordController {
+    private static final BigDecimal HALF_STAR = new BigDecimal("0.5");
+    private static final int MAX_NOTE_LENGTH = 10_000;
     private final ViewingRecords records;
     private final CatalogQueries catalog;
+    private final FilmJournal journal;
 
-    ViewingRecordController(ViewingRecords records, CatalogQueries catalog) {
+    ViewingRecordController(ViewingRecords records, CatalogQueries catalog, FilmJournal journal) {
         this.records = records;
         this.catalog = catalog;
+        this.journal = journal;
     }
 
     @GetMapping("/movies")
@@ -84,9 +89,69 @@ class ViewingRecordController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/movies/{movieId}/journal")
+    ResponseEntity<FilmJournal.Entry> journal(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                             @PathVariable long movieId) {
+        validateMovieId(movieId);
+        return journal.get(member.id(), movieId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PutMapping("/movies/{movieId}/rating")
+    ResponseEntity<Void> saveRating(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                    @PathVariable long movieId, @RequestBody SaveRating request) {
+        validateMovieId(movieId);
+        BigDecimal rating = request.rating();
+        if (rating == null || rating.compareTo(HALF_STAR) < 0 || rating.compareTo(BigDecimal.valueOf(5)) > 0
+                || rating.remainder(HALF_STAR).signum() != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a rating from 0.5 to 5 in half-star steps.");
+        }
+        requireCatalogFilm(journal.saveRating(member.id(), movieId, rating.divide(HALF_STAR).intValueExact()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/movies/{movieId}/rating")
+    ResponseEntity<Void> clearRating(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                     @PathVariable long movieId) {
+        validateMovieId(movieId);
+        journal.clearRating(member.id(), movieId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/movies/{movieId}/note")
+    ResponseEntity<Void> saveNote(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                  @PathVariable long movieId, @RequestBody SaveNote request) {
+        validateMovieId(movieId);
+        String note = request.note();
+        if (note == null || note.isBlank() || note.indexOf(0) >= 0 || note.codePointCount(0, note.length()) > MAX_NOTE_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a note of 1 to 10,000 characters.");
+        }
+        requireCatalogFilm(journal.saveNote(member.id(), movieId, note));
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/movies/{movieId}/note")
+    ResponseEntity<Void> clearNote(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                   @PathVariable long movieId) {
+        validateMovieId(movieId);
+        journal.clearNote(member.id(), movieId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static void requireCatalogFilm(boolean saved) {
+        if (!saved) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This film is not in the catalog.");
+    }
+
     private static void validateMovieId(long movieId) {
         if (movieId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Film ID must be positive.");
     }
 
     record SaveRecord(ViewingRecords.Status status, LocalDate watchedOn) {}
+    record SaveRating(BigDecimal rating) {}
+    record SaveNote(String note) {
+        @Override
+        public String toString() {
+            return "SaveNote[redacted]";
+        }
+    }
 }

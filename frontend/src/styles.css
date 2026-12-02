@@ -71,20 +71,21 @@ a:hover { color: var(--accent); }
 .search-form label { display: grid; gap: 0.45rem; min-width: 0; }
 .search-form small { color: var(--muted); font-size: 0.82em; }
 
-button, input, select {
+button, input, select, textarea {
   min-height: 2.9rem;
   border-radius: 0.35rem;
   padding: 0.55rem 0.8rem;
   font: inherit;
 }
 
-input, select {
+input, select, textarea {
   width: 100%;
   border: 1px solid #906656;
   color: inherit;
   background: #261816;
 }
 
+textarea { resize: vertical; }
 input::placeholder { color: #b99788; }
 button {
   border: 1px solid transparent;

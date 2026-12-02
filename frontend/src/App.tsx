@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AdminInvitations } from './AdminInvitations'
 import { FilmViewingRecord, MyFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
+import { FilmJournal } from './FilmJournal'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 
@@ -214,6 +215,7 @@ function FilmPageView({ id }: { id: string }) {
           </dl>
           <Sources sources={sources} />
           <FilmViewingRecord movieId={id} />
+          <FilmJournal key={id} movieId={id} />
         </>
       )}
     </CatalogRequest>

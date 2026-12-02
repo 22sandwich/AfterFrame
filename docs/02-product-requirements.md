@@ -30,7 +30,7 @@ Core journeys:
 | FR-04 | P0 | Film details: title, year, director, available runtime/genres, and sources. | Film pages link to corresponding director pages. |
 | FR-05 | P0 | Director facts and all collected films directed by that person. | All/watched/watchlist views are correct and explicitly say the films are collected by AfterFrame. |
 | FR-06 | P0 | Personal watched/watchlist status and viewing date. | Records support creation, update, and deletion with consistent status-conflict rules. |
-| FR-07 | P0 | Personal ratings and private reviews/notes, with saving and editing. | Valid ratings; private reviews by default; only the owner can modify them. Rating scale is pending confirmation. |
+| FR-07 | P0 | Personal ratings and private reviews/notes, with saving and editing. | Ratings from 0.5 to 5 stars in half-star steps; only the owner can read or modify either field. |
 | FR-08 | P0 | Personalized candidates using ratings, notes, and director signals. | Return baseline candidates or an explicit no-result response without requiring Metatake. |
 | FR-09 | P0 | Metatake interpretations/Kindred Films enrichment, enabled after compliance clearance. | Missing data/errors do not block the main flow; show source attribution and backlinks. |
 | FR-10 | P0 | Spring AI natural-language recommendations: constraint parsing, read-tool calls, and explanations. | Exclude watched films; validate hard constraints; mark unknown features as uncertain. |
@@ -54,7 +54,8 @@ Core journeys:
 
 - Films are shared canonical objects; viewing status, ratings, and notes belong to the current account. Server-side identity constrains reads and writes.
 - Records default to private. v1.0 has no friend-viewing entry; any future public/shared notes require an explicit user choice.
-- A 0.5–5.0 scale in 0.5 increments is a proposal pending product confirmation, not an approved release rule.
+- The source baseline proposed 0.5–5.0 ratings in increments of 0.5. The owner [confirmed the half-star scale](00-handoff.md#01-confirmed-product-decisions) on 2026-12-02.
+- The film detail page allows members to save, edit, or clear a rating and a private note independently, with or without a viewing status.
 
 ### 4.2 Recommendations and explanations
 

@@ -268,6 +268,87 @@ class MemberSessionTest {
     }
 
     @Test
+    void ratingsAndNotesCanBeEditedAndClearedIndependentlyOfViewingStatus() throws Exception {
+        String film = "/api/me/movies/5";
+        String note = "A quiet ending.\nWorth revisiting.";
+        try (var member = new Browser()) {
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(204, member.get(film + "/journal").statusCode());
+            for (double invalid : new double[] {0.0, 3.2, 5.5}) {
+                assertEquals(400, member.write("PUT", film + "/rating", Map.of("rating", invalid),
+                        member.csrf()).statusCode());
+            }
+            assertEquals(400, member.write("PUT", film + "/rating", Map.of(), member.csrf()).statusCode());
+            for (String invalid : List.of("   ", "a".repeat(10_001))) {
+                assertEquals(400, member.write("PUT", film + "/note", Map.of("note", invalid),
+                        member.csrf()).statusCode());
+            }
+            assertEquals(404, member.write("PUT", "/api/me/movies/999/rating", Map.of("rating", 3.5),
+                    member.csrf()).statusCode());
+            assertEquals(404, member.write("PUT", "/api/me/movies/999/note", Map.of("note", note),
+                    member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", film + "/rating", Map.of("rating", 0.5), member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", film + "/note", Map.of("note", note), member.csrf()).statusCode());
+            assertEquals(204, member.get(film).statusCode());
+            var saved = json.readTree(member.get(film + "/journal").body());
+            assertEquals(0.5, saved.path("rating").doubleValue());
+            assertEquals(note, saved.path("note").stringValue());
+
+            saveStatus(member, 5, "WATCHED");
+            assertEquals(204, member.write("DELETE", film, null, member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", film + "/rating", Map.of("rating", 5), member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", film + "/note", Map.of("note", "Edited note"), member.csrf()).statusCode());
+            var edited = json.readTree(member.get(film + "/journal").body());
+            assertEquals(5.0, edited.path("rating").doubleValue());
+            assertEquals("Edited note", edited.path("note").stringValue());
+            assertEquals(204, member.write("DELETE", film + "/note", null, member.csrf()).statusCode());
+            var ratingOnly = json.readTree(member.get(film + "/journal").body());
+            assertTrue(ratingOnly.path("note").isNull());
+            assertEquals(5.0, ratingOnly.path("rating").doubleValue());
+            assertEquals(204, member.write("DELETE", film + "/rating", null, member.csrf()).statusCode());
+            assertEquals(204, member.write("DELETE", film + "/rating", null, member.csrf()).statusCode());
+            assertEquals(204, member.get(film + "/journal").statusCode());
+        }
+    }
+
+    @Test
+    void journalUsesTheSessionOwnerForBothFieldsAndKeepsThemOffThePublicCatalog() throws Exception {
+        String film = "/api/me/movies/6";
+        String note = "Private fixture note";
+        try (var guest = new Browser(); var member = new Browser(); var administrator = new Browser()) {
+            assertEquals(401, guest.get(film + "/journal").statusCode());
+            assertEquals(401, guest.write("PUT", film + "/rating", Map.of("rating", 3.5), guest.csrf()).statusCode());
+            var login = member.login("active@example.test", PASSWORD, member.csrf());
+            assertEquals(200, login.statusCode());
+            long memberId = json.readTree(login.body()).path("id").longValue();
+            assertEquals(403, member.write("PUT", film + "/note", Map.of("note", note), null).statusCode());
+            assertEquals(204, member.write("PUT", film + "/rating", Map.of("rating", 3.5), member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", film + "/note", Map.of("note", note), member.csrf()).statusCode());
+            assertEquals(200, administrator.login("administrator@example.test", PASSWORD, administrator.csrf()).statusCode());
+            assertEquals(204, administrator.get(film + "/journal?userId=" + memberId).statusCode());
+            assertEquals(204, administrator.write("DELETE", film + "/note?userId=" + memberId,
+                    null, administrator.csrf()).statusCode());
+            assertEquals(204, administrator.write("PUT", film + "/rating",
+                    Map.of("rating", 2, "userId", memberId), administrator.csrf()).statusCode());
+            assertEquals(2.0, json.readTree(administrator.get(film + "/journal").body()).path("rating").doubleValue());
+            var owner = member.get(film + "/journal");
+            assertTrue(owner.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var journal = json.readTree(owner.body());
+            assertEquals(3.5, journal.path("rating").doubleValue());
+            assertEquals(note, journal.path("note").stringValue());
+
+            var publicFilm = guest.get("/api/movies/6");
+            assertEquals(200, publicFilm.statusCode());
+            assertFalse(publicFilm.body().contains(note));
+            assertFalse(json.readTree(publicFilm.body()).path("movie").has("rating"));
+            assertEquals(204, member.write("DELETE", film + "/rating", null, member.csrf()).statusCode());
+            var noteOnly = json.readTree(member.get(film + "/journal").body());
+            assertTrue(noteOnly.path("rating").isNull());
+            assertEquals(note, noteOnly.path("note").stringValue());
+        }
+    }
+
+    @Test
     void directorFiltersUseOnlyTheCurrentMembersRecordsAndPreservePublicCatalog() throws Exception {
         String path = "/api/me/directors/1/movies";
         try (var guest = new Browser(); var member = new Browser(); var administrator = new Browser()) {
@@ -371,7 +452,7 @@ class MemberSessionTest {
             return write("POST", path, data, csrf);
         }
 
-        HttpResponse<String> write(String method, String path, Map<String, String> data, JsonNode csrf) throws Exception {
+        HttpResponse<String> write(String method, String path, Map<String, ?> data, JsonNode csrf) throws Exception {
             var request = request(path);
             var body = HttpRequest.BodyPublishers.noBody();
             if (data != null) {

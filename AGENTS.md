@@ -24,8 +24,8 @@ Continue independently on routine, reversible choices inside the authorized task
 - Preserve document/requirement IDs, priorities, version boundaries, and acceptance meaning when editing requirements. Update relevant links and the index when navigation or decision status changes.
 - Distinguish confirmed decisions, proposals, experimental values, draft contracts, and completed work. A requirement is not evidence of implementation or a passing test.
 - The source baseline is dated 2026-10-09 and marked for review. Later explicit user decisions take precedence; record their effect and provenance in the relevant documents rather than silently rewriting history.
-- Keep unresolved choices visible: authentication email delivery, rating scale, search languages/seed size, hosting, AI provider/model/budget/quotas, ranking weights, Metatake enablement, and privacy operations. The index contains the consolidated register.
-- Do not freeze examples into requirements: 0.5–5.0 ratings in 0.5 steps, 35/25/20/20 ranking weights, and a three-film v2.0 ranking threshold remain proposals or experiments.
+- Keep unresolved choices visible: authentication email delivery, search languages/seed size, hosting, AI provider/model/budget/quotas, ranking weights, Metatake enablement, and privacy operations. The index contains the consolidated register.
+- The owner confirmed 0.5–5.0 ratings in half-star steps. The 35/25/20/20 ranking weights and a three-film v2.0 ranking threshold remain proposals or experiments.
 - Record new product scope as a proposal until confirmed. Surface document conflicts before implementing behavior that depends on resolving them.
 
 ## Language
