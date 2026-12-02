@@ -61,7 +61,7 @@ The redemption operation takes a previously verified email and an encoded passwo
 
 ### M2 email verification and registration
 
-The [registration API](03-architecture-and-data.md#m2-invitation-registration-api) sends a single-use verification token to the supplied email and consumes it when account creation and invitation redemption succeed. Integration tests use a test inbox and PostgreSQL to exercise registration, expiry and revocation, token replacement, and replay prevention. The trial rollout still needs SMTP configuration and browser acceptance.
+The [registration API](03-architecture-and-data.md#m2-invitation-registration-api) sends a single-use verification token to the supplied email and consumes it when account creation and invitation redemption succeed. Integration tests use a test inbox and PostgreSQL to exercise registration, expiry and revocation, token replacement, and replay prevention. The trial rollout still needs a deployed SMTP configuration.
 
 ### M2 member sessions
 
@@ -90,6 +90,19 @@ The director page adds **All**, **Watched**, and **Watchlist** views for signed-
 ### M2 private ratings and notes
 
 The English film detail page and [journal API](03-architecture-and-data.md#m2-private-ratings-and-notes-api) support FR-07. Integration tests cover half-star validation, independent save/edit/clear operations, and isolation from guests and other accounts, including administrators. These checks apply to the rating and note portions of AT-02 and AT-05.
+
+### M2 local acceptance record
+
+Local verification on 2026-12-02 used the [M2 implementation through PR #23](https://github.com/22sandwich/AfterFrame/pull/23) at `2e4cbdd`. The build passed 30 backend tests without skips and bundled the frontend. The [browser walkthrough](local-development.md#verify-the-member-journey) used Edge, the packaged backend, disposable PostgreSQL, and a loopback SMTP inbox.
+
+| Exit criterion | Evidence |
+| --- | --- |
+| Invitation registration and single use (AT-01) | The administrator issued an invitation in the browser. A new member verified their email, registered, and signed in. The administrator history showed the invitation as redeemed. PostgreSQL integration tests cover missing, expired, revoked, reused, and concurrently redeemed invitations and assert that concurrent redemption creates only one account. |
+| Account isolation (AT-02) | The new member could not open the administrator invitation manager. An administrator viewing the same film did not see the member's rating or note. HTTP integration tests also cover owner-only writes and guest denial. |
+| Personal status, rating, and note CRUD (AT-05) | The new member saved a viewing date, a 3.5-star rating, and a note. Signed-in views reflected the saved status, including the director's Watched filter (AT-04). Integration tests cover updates and independent removal of the three fields. |
+| Password recovery (FR-02) | The new member followed the reset email in the same browser. The old session and password were rejected. Signing in with the new password restored access to the existing records. |
+
+The packaged backend reported healthy in standalone and database modes. The V6-to-V7 upgrade preserved existing viewing data, and restarting recorded V7 only once. The [acceptance PR](https://github.com/22sandwich/AfterFrame/pull/24) and [main branch CI](https://github.com/22sandwich/AfterFrame/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) track integration separately. Production mail delivery, hosted frontend configuration, and public request throttling remain trial rollout work.
 
 ## 02 Definition of Done for each feature
 

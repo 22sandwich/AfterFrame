@@ -207,6 +207,16 @@ try {
 
 The command exits after the operation and refuses to create another administrator or promote an existing account. Start the backend with `local-db` for normal use. Sign in with the administrator account and choose [Invitations](http://127.0.0.1:5173/admin/invitations). Copy the code immediately after creation and share it privately with the intended recipient. The history shows status and expiry.
 
+## Verify the member journey
+
+Use a disposable local database, a test SMTP inbox, and test accounts. Load a catalog film with a director, then start the [frontend](#run-the-frontend) and [backend with PostgreSQL](#connect-the-backend-to-postgresql). Enable [registration mail](#configure-registration-email) and [password reset](#configure-password-reset).
+
+1. Sign in as the [local administrator](#bootstrap-the-first-administrator). Open **Invitations**, create an invitation, copy the code, and sign out.
+2. Open **Use an invitation** from the sign-in page. Submit the code and a test email address, enter the verification token from the inbox, and create the member account. Sign in and confirm the member cannot access `/admin/invitations`.
+3. Open the film detail page, save **Watched** with a date, rate the film **3.5 / 5 stars**, and save a private note. Verify the film appears under **My films** and the director's **Watched** filter.
+4. Request a password reset for the verified address and follow the link from the test inbox. Change the password while the member session is active. Verify the old session and password can no longer access private records, then sign in with the new password and check that the date, rating, and note persist.
+5. Sign in as the administrator again. Verify the invitation is **Redeemed** and the member's rating and note are absent from the administrator's view of the same film.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
