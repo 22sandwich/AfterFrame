@@ -4,7 +4,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 
 ## Current work and language
 
-- **Current stage:** M2 member records. The [English catalog](04-delivery-and-acceptance.md#m1-english-catalog-pages) is on `main`. The [first M2 slice](04-delivery-and-acceptance.md#first-m2-slice) establishes account and invitation storage.
+- **Current stage:** M2 member records. The [English catalog](04-delivery-and-acceptance.md#m1-english-catalog-pages) is on `main`. The [M2 delivery notes](04-delivery-and-acceptance.md#first-m2-slice) cover account and invitation storage and the internal invitation service.
 - **Published baseline:** six English Markdown requirements documents, this reading index, the repository-level [AGENTS.md](../AGENTS.md), English Issue forms, the PR template, a root [README](../README.md), and a minimal [.gitignore](../.gitignore) were published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). These are documentation and collaboration guidance; no application code, scaffold, schema migration, integration, or deployment is included.
 - **Confirmed after the source baseline:** the user requested an English-first product and English repository copy in this chat on 2026-11-09. Product UI, repository description, README, Issue/PR templates, and `AGENTS.md` use English. Conversation guidance may remain Chinese.
 - **Separate open question:** English UI priority does not settle film-search language coverage. Preserve FR-03's Chinese/English/original-title baseline until that scope is explicitly finalized; Japanese support remains pending.
