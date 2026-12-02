@@ -1,0 +1,111 @@
+package com.afterframe.backend.identity;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+@Testcontainers(disabledWithoutDocker = true)
+class IdentitySchemaTest {
+    @Container
+    private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
+            "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42");
+    private static JdbcTemplate jdbc;
+    private static long issuer;
+    private static long member;
+
+    @BeforeAll
+    static void upgradeCatalogDatabase() {
+        var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        jdbc = new JdbcTemplate(dataSource);
+        Flyway.configure().dataSource(dataSource).target("2").load().migrate();
+        jdbc.update("INSERT INTO movies (title, year) VALUES ('Migration fixture', 2001)");
+
+        var flyway = Flyway.configure().dataSource(dataSource).load();
+        assertEquals(1, flyway.migrate().migrationsExecuted);
+        assertEquals(0, flyway.migrate().migrationsExecuted);
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM users", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM invitations", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM movies WHERE title = 'Migration fixture'", Long.class));
+
+        issuer = jdbc.queryForObject("""
+                INSERT INTO users (email, password_hash, email_verified_at, role)
+                VALUES ('issuer@example.test', 'fixture-hash', CURRENT_TIMESTAMP, 'ADMIN')
+                RETURNING id
+                """, Long.class);
+        member = jdbc.queryForObject("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES ('member@example.test', 'fixture-hash', CURRENT_TIMESTAMP)
+                RETURNING id
+                """, Long.class);
+    }
+
+    @Test
+    void requiresVerifiedEmailAndRejectsCaseVariantOfExistingAccount() {
+        assertEquals("MEMBER", jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, member));
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES ('Member@Example.Test', 'fixture-hash', CURRENT_TIMESTAMP)
+                """));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO users (email, password_hash)
+                VALUES ('unverified@example.test', 'fixture-hash')
+                """));
+    }
+
+    @Test
+    void requiresUniqueFixedLengthInvitationDigests() {
+        insertInvitation("10");
+        assertThrows(DuplicateKeyException.class, () -> insertInvitation("10"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO invitations (code_hash, created_by, expires_at)
+                VALUES (decode('10', 'hex'), ?, CURRENT_TIMESTAMP + INTERVAL '1 day')
+                """, issuer));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO invitations (code_hash, created_by, expires_at)
+                VALUES (decode(repeat('11', 32), 'hex'), ?, CURRENT_TIMESTAMP)
+                """, issuer));
+    }
+
+    @Test
+    void recordsRedemptionOnlyWithAnAccountAndAValidTimestamp() {
+        long id = insertInvitation("20");
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                UPDATE invitations SET used_at = created_at WHERE id = ?
+                """, id));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                UPDATE invitations SET used_at = expires_at, used_by = ? WHERE id = ?
+                """, member, id));
+
+        long revoked = insertInvitation("21");
+        jdbc.update("UPDATE invitations SET revoked_at = created_at WHERE id = ?", revoked);
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                UPDATE invitations SET used_at = created_at, used_by = ? WHERE id = ?
+                """, member, revoked));
+
+        assertEquals(1, jdbc.update("""
+                UPDATE invitations SET used_at = created_at, used_by = ? WHERE id = ?
+                """, member, id));
+        long second = insertInvitation("22");
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update("""
+                UPDATE invitations SET used_at = created_at, used_by = ? WHERE id = ?
+                """, member, second));
+    }
+
+    private long insertInvitation(String digestByte) {
+        return jdbc.queryForObject("""
+                INSERT INTO invitations (code_hash, created_by, expires_at)
+                VALUES (decode(repeat(?, 32), 'hex'), ?, CURRENT_TIMESTAMP + INTERVAL '1 day')
+                RETURNING id
+                """, Long.class, digestByte, issuer);
+    }
+}

@@ -4,7 +4,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 
 ## Current work and language
 
-- **Current stage:** M1 film catalog. The [M0 acceptance record](04-delivery-and-acceptance.md#m0-acceptance-record) documents the foundation. The [first M1 slice](04-delivery-and-acceptance.md#first-m1-slice) establishes catalog persistence.
+- **Current stage:** M2 member records. The [English catalog](04-delivery-and-acceptance.md#m1-english-catalog-pages) is on `main`. The [first M2 slice](04-delivery-and-acceptance.md#first-m2-slice) establishes account and invitation storage.
 - **Published baseline:** six English Markdown requirements documents, this reading index, the repository-level [AGENTS.md](../AGENTS.md), English Issue forms, the PR template, a root [README](../README.md), and a minimal [.gitignore](../.gitignore) were published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). These are documentation and collaboration guidance; no application code, scaffold, schema migration, integration, or deployment is included.
 - **Confirmed after the source baseline:** the user requested an English-first product and English repository copy in this chat on 2026-11-09. Product UI, repository description, README, Issue/PR templates, and `AGENTS.md` use English. Conversation guidance may remain Chinese.
 - **Separate open question:** English UI priority does not settle film-search language coverage. Preserve FR-03's Chinese/English/original-title baseline until that scope is explicitly finalized; Japanese support remains pending.
@@ -65,7 +65,7 @@ For a new task, read AF-00 and the relevant task route below. AF-01 owns purpose
 | --- | --- | --- |
 | Recover context or assess a scope change | [AF-00 decisions](00-handoff.md#01-confirmed-product-decisions), [AF-01 scope](01-project-charter.md#03-version-scope-and-non-goals) | Distinguish v1.0 from v2.0; label added scope as a proposal. |
 | Repository, environment, module conventions, scaffold, CI | [AF-04 milestones](04-delivery-and-acceptance.md#01-delivery-strategy), [AF-03 baseline](03-architecture-and-data.md#01-architecture-and-technology-baseline) | M0; current documentation slice does not authorize all remaining M0 work at once. |
-| Invitations, authentication, account isolation | [AF-02 requirements](02-product-requirements.md#02-v10-functional-requirements), [AF-03 security](03-architecture-and-data.md#05-draft-apis-and-security) | M2; FR-01, FR-02, FR-12; AT-01, AT-02. Authentication/recovery choice pending. |
+| Invitations, authentication, account isolation | [AF-00 decision](00-handoff.md#01-confirmed-product-decisions), [AF-02 requirements](02-product-requirements.md#02-v10-functional-requirements), [AF-03 security](03-architecture-and-data.md#05-draft-apis-and-security) | M2, FR-01, FR-02, FR-12, AT-01, AT-02. Email/password and verified email recovery confirmed. |
 | Film search, canonical identity, director pages | [AF-02 requirements](02-product-requirements.md#02-v10-functional-requirements), [AF-03 normalization](03-architecture-and-data.md#31-wikidata-and-film-normalization), [catalog API](03-architecture-and-data.md#m1-catalog-read-api) | M1; FR-03–FR-05; AT-03, AT-04. Director pages show collected films, not a guaranteed complete filmography. |
 | Watched/watchlist, ratings, notes | [AF-02 privacy](02-product-requirements.md#41-personal-records-and-privacy), [AF-03 model](03-architecture-and-data.md#02-v10-logical-domain-model) | M2; FR-06, FR-07; AT-02, AT-05. Rating scale pending; private by default. |
 | Baseline recommendation candidates and ranking | [AF-02 recommendation rules](02-product-requirements.md#42-recommendations-and-explanations), [AF-03 engine](03-architecture-and-data.md#04-recommendation-engine-and-agent) | M3; FR-08; AT-06, AT-07. Exclude watched; validate hard constraints; weights experimental. |
@@ -85,7 +85,7 @@ This register consolidates source questions for navigation; linked documents ret
 | Decision | Current status | Read before dependent work |
 | --- | --- | --- |
 | Product/repository language | English-first confirmed by the user after the source baseline. | Current work and language above. |
-| Authentication and recovery | Email/password versus invited OAuth pending; full recovery flow must be designed. | [AF-00 §04](00-handoff.md#04-open-decisions), [AF-04 §05](04-delivery-and-acceptance.md#05-risks-and-open-decisions) |
+| Authentication email delivery | Provider and verification and reset token lifetimes pending. | [AF-00 §04](00-handoff.md#04-open-decisions), [AF-04 §05](04-delivery-and-acceptance.md#05-risks-and-open-decisions) |
 | Rating scale/precision | 0.5–5.0 in 0.5 increments is a proposal. | [AF-02 §4.1](02-product-requirements.md#41-personal-records-and-privacy) |
 | Search languages and seed catalog size | Source assumes available Chinese/English/original titles; final coverage, Japanese support, seed size pending. | [AF-00 §04](00-handoff.md#04-open-decisions), [FR-03](02-product-requirements.md#02-v10-functional-requirements) |
 | Hosting | Neon / Railway / Cloudflare Pages are candidates only. | [AF-00 §02](00-handoff.md#02-current-approach-and-flexibility) |
