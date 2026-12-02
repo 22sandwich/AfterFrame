@@ -4,6 +4,7 @@ import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestController
 @RequestMapping("/api/auth/register")
 @Profile("local-db & !wikidata-import")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnProperty(name = "afterframe.registration.enabled", havingValue = "true")
 class RegistrationController {
     private final EmailRegistration registration;
@@ -107,5 +109,5 @@ class RegistrationController {
     }
 }
 
-@RestControllerAdvice(assignableTypes = RegistrationController.class)
-class RegistrationErrors extends ResponseEntityExceptionHandler {}
+@RestControllerAdvice(assignableTypes = {RegistrationController.class, MemberSessionController.class})
+class IdentityErrors extends ResponseEntityExceptionHandler {}

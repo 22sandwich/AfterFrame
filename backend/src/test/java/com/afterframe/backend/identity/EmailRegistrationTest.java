@@ -1,5 +1,6 @@
 package com.afterframe.backend.identity;
 
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +19,7 @@ import org.springframework.boot.web.server.servlet.context.ServletWebServerAppli
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -38,10 +40,11 @@ class EmailRegistrationTest {
     private static final String PASSWORD = "fixture long password";
     private static final String FROM = "afterframe@example.test";
     private static final JsonMapper json = JsonMapper.builder().build();
-    private static final HttpClient http = HttpClient.newHttpClient();
+    private static final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
     private static ServletWebServerApplicationContext context;
     private static JdbcTemplate jdbc;
     private static String registrationUrl;
+    private static String csrfUrl;
     private static InvitationService invitations;
     private static RecordingMailer mailer;
     private static long adminId;
@@ -58,6 +61,7 @@ class EmailRegistrationTest {
                 "--spring.datasource.url=" + postgres.getJdbcUrl(), "--spring.datasource.username=" + postgres.getUsername(),
                 "--spring.datasource.password=" + postgres.getPassword());
         registrationUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth/register";
+        csrfUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth/csrf";
         jdbc = context.getBean(JdbcTemplate.class);
         invitations = context.getBean(InvitationService.class);
         mailer = context.getBean(RecordingMailer.class);
@@ -86,7 +90,7 @@ class EmailRegistrationTest {
         assertFalse(exists(address));
         assertEquals(201, register(token, PASSWORD));
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, address);
-        assertTrue(EmailRegistration.passwordEncoder().matches(PASSWORD, hash));
+        assertTrue(context.getBean(PasswordEncoder.class).matches(PASSWORD, hash));
         assertTrue(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM invitations i JOIN users u ON u.id = i.used_by
                          WHERE i.id = ? AND u.email = ? AND u.email_verified_at IS NOT NULL)
@@ -153,8 +157,13 @@ class EmailRegistrationTest {
     }
 
     private static int post(String suffix, Map<String, String> body) throws Exception {
+        var tokenResponse = http.send(HttpRequest.newBuilder(URI.create(csrfUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, tokenResponse.statusCode());
+        var csrf = json.readTree(tokenResponse.body());
         var request = HttpRequest.newBuilder(URI.create(registrationUrl + suffix)).timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
+                .header(csrf.path("headerName").stringValue(), csrf.path("token").stringValue())
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
         return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
