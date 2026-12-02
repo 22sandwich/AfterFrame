@@ -107,6 +107,7 @@ button:disabled { cursor: wait; opacity: 0.75; }
 .account-form label { display: grid; gap: 0.45rem; width: 100%; }
 .account-form p { margin: 0; color: var(--muted); }
 .account-links { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; }
+.account-links a[aria-current="page"] { color: var(--accent); text-decoration-thickness: 2px; }
 
 .account-nav {
   display: flex;
@@ -178,6 +179,7 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   gap: 0.4rem 1rem;
   font-size: 0.95rem;
 }
+.film-status { grid-column: 1 / -1; color: var(--accent); }
 
 .facts {
   display: grid;

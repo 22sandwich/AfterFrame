@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("local-db & !wikidata-import")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-class CatalogQueries {
+public class CatalogQueries {
     private final JdbcClient jdbc;
 
     CatalogQueries(JdbcClient jdbc) {
@@ -60,14 +60,41 @@ class CatalogQueries {
     }
 
     Optional<DirectorDetails> director(long id, int page, int size) {
+        return directorById(id).map(director -> new DirectorDetails(new DirectorLink(director.id(), director.name()),
+                sources(director.wikidataQid()), collectedFilms(id, page, size)));
+    }
+
+    public Optional<MemberDirectorDetails> memberDirector(long owner, long id, String status, int page, int size) {
+        return directorById(id).map(director -> {
+            var rows = jdbc.sql("""
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes, r.status
+                    FROM movie_directors md JOIN movies m ON m.id = md.movie_id
+                    LEFT JOIN user_movies r ON r.movie_id = m.id AND r.user_id = :owner
+                    WHERE md.director_id = :directorId AND (:status IS NULL OR r.status = :status)
+                    ORDER BY m.year DESC NULLS LAST, lower(m.title), m.id
+                    LIMIT :limit OFFSET :offset
+                    """)
+                    .param("owner", owner)
+                    .param("directorId", id)
+                    .param("status", status, Types.VARCHAR)
+                    .param("limit", size + 1)
+                    .param("offset", (long) page * size)
+                    .query((row, index) -> new MemberFilm(readFilm(row, index), row.getString("status"))).list();
+            var films = filmPage(rows.stream().map(MemberFilm::film).toList(), page, size);
+            var statuses = rows.stream().limit(size).filter(row -> row.status() != null)
+                    .collect(Collectors.toMap(row -> row.film().id(), MemberFilm::status));
+            return new MemberDirectorDetails(new DirectorLink(director.id(), director.name()),
+                    sources(director.wikidataQid()), films, statuses);
+        });
+    }
+
+    private Optional<Director> directorById(long id) {
         return jdbc.sql("""
                 SELECT id, wikidata_qid, display_name FROM directors WHERE id = :id
                 """)
                 .param("id", id)
                 .query((result, row) -> new Director(result.getLong("id"), result.getString("display_name"),
-                        result.getString("wikidata_qid"))).optional()
-                .map(director -> new DirectorDetails(new DirectorLink(director.id(), director.name()),
-                        sources(director.wikidataQid()), collectedFilms(id, page, size)));
+                        result.getString("wikidata_qid"))).optional();
     }
 
     private FilmPage collectedFilms(long directorId, int page, int size) {
@@ -136,6 +163,7 @@ class CatalogQueries {
                         Integer runtimeMinutes) {}
     private record Director(long id, String name, String wikidataQid) {}
     private record FilmDirector(long movieId, DirectorLink director) {}
+    private record MemberFilm(Film film, String status) {}
 
     record DirectorLink(long id, String name) {}
     record FilmSummary(long id, String title, String originalTitle, Integer year, Integer runtimeMinutes,
@@ -143,6 +171,8 @@ class CatalogQueries {
     record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
     record DirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms) {}
+    public record MemberDirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms,
+                                        Map<Long, String> viewingStatuses) {}
     record Source(String provider, String itemId, String url, String rightsHolder, String license,
                   String licenseUrl, OffsetDateTime retrievedAt) {}
 }

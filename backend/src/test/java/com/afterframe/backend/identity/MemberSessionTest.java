@@ -71,9 +71,17 @@ class MemberSessionTest {
                 """, hash, hash, hash, hash);
         jdbc.update("INSERT INTO movies (title, year) VALUES ('Public film', 2010), ('Another film', 2015)");
         jdbc.update("""
+                INSERT INTO movies (title, year) VALUES
+                    ('Director newest', 2024), ('Director older', 2018), ('Director unmarked', 2009), ('Different director film', 2025)
+                """);
+        jdbc.update("INSERT INTO directors (display_name) VALUES ('Fixture director'), ('Other director')");
+        jdbc.update("INSERT INTO movie_directors VALUES (3, 1), (4, 1), (5, 1), (6, 2)");
+        jdbc.update("""
                 INSERT INTO users (email, password_hash, email_verified_at, role)
-                VALUES ('administrator@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
-                """, hash);
+                VALUES ('administrator@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN'),
+                    ('director-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER'),
+                    ('director-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
+                """, hash, hash, hash);
     }
 
     @AfterAll
@@ -257,6 +265,56 @@ class MemberSessionTest {
             assertEquals(204, member.write("DELETE", path, null, member.csrf()).statusCode());
             assertEquals(200, administrator.get(path).statusCode());
         }
+    }
+
+    @Test
+    void directorFiltersUseOnlyTheCurrentMembersRecordsAndPreservePublicCatalog() throws Exception {
+        String path = "/api/me/directors/1/movies";
+        try (var guest = new Browser(); var member = new Browser(); var administrator = new Browser()) {
+            var publicPage = guest.get("/api/directors/1/movies");
+            assertEquals(200, publicPage.statusCode());
+            assertEquals(3, json.readTree(publicPage.body()).path("collectedFilms").path("items").size());
+            assertFalse(json.readTree(publicPage.body()).has("viewingStatuses"));
+            assertEquals(401, guest.get(path).statusCode());
+
+            assertEquals(200, member.login("director-viewer@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(200, administrator.login("director-admin@example.test", PASSWORD, administrator.csrf()).statusCode());
+            saveStatus(member, 3, "WATCHLIST");
+            saveStatus(member, 4, "WATCHED");
+            saveStatus(member, 6, "WATCHED");
+            saveStatus(administrator, 3, "WATCHED");
+
+            var all = json.readTree(member.get(path).body());
+            assertEquals(3, all.path("collectedFilms").path("items").size());
+            assertEquals("WATCHLIST", all.path("viewingStatuses").path("3").stringValue());
+            assertEquals("WATCHED", all.path("viewingStatuses").path("4").stringValue());
+            assertFalse(all.path("viewingStatuses").has("5"));
+            var firstPage = json.readTree(member.get(path + "?size=1").body());
+            assertTrue(firstPage.path("collectedFilms").path("hasMore").booleanValue());
+            assertFalse(firstPage.path("viewingStatuses").has("4"));
+
+            assertSingleDirectorFilm(member, path + "?status=WATCHED&size=1", 4);
+            assertSingleDirectorFilm(member, path + "?status=WATCHLIST", 3);
+            assertSingleDirectorFilm(administrator, path + "?status=WATCHED", 3);
+            var empty = json.readTree(administrator.get(path + "?status=WATCHLIST").body());
+            assertTrue(empty.path("collectedFilms").path("items").isEmpty());
+            assertEquals(404, member.get("/api/me/directors/999/movies").statusCode());
+            assertFalse(json.readTree(member.get("/api/directors/1/movies").body()).has("viewingStatuses"));
+        }
+    }
+
+    private static void saveStatus(Browser browser, long id, String status) throws Exception {
+        assertEquals(200, browser.write("PUT", "/api/me/movies/" + id, Map.of("status", status),
+                browser.csrf()).statusCode());
+    }
+
+    private static void assertSingleDirectorFilm(Browser browser, String path, long movieId) throws Exception {
+        var response = browser.get(path);
+        assertEquals(200, response.statusCode());
+        var films = json.readTree(response.body()).path("collectedFilms");
+        assertEquals(1, films.path("items").size());
+        assertEquals(movieId, films.path("items").get(0).path("id").longValue());
+        assertFalse(films.path("hasMore").booleanValue());
     }
 
     private static final class ResetInbox implements MailSender {
