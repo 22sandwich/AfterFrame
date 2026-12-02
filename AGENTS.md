@@ -24,7 +24,7 @@ Continue independently on routine, reversible choices inside the authorized task
 - Preserve document/requirement IDs, priorities, version boundaries, and acceptance meaning when editing requirements. Update relevant links and the index when navigation or decision status changes.
 - Distinguish confirmed decisions, proposals, experimental values, draft contracts, and completed work. A requirement is not evidence of implementation or a passing test.
 - The source baseline is dated 2026-10-09 and marked for review. Later explicit user decisions take precedence; record their effect and provenance in the relevant documents rather than silently rewriting history.
-- Keep unresolved choices visible: authentication/recovery, rating scale, search languages/seed size, hosting, AI provider/model/budget/quotas, ranking weights, Metatake enablement, and privacy operations. The index contains the consolidated register.
+- Keep unresolved choices visible: authentication email delivery, rating scale, search languages/seed size, hosting, AI provider/model/budget/quotas, ranking weights, Metatake enablement, and privacy operations. The index contains the consolidated register.
 - Do not freeze examples into requirements: 0.5–5.0 ratings in 0.5 steps, 35/25/20/20 ranking weights, and a three-film v2.0 ranking threshold remain proposals or experiments.
 - Record new product scope as a proposal until confirmed. Surface document conflicts before implementing behavior that depends on resolving them.
 
@@ -37,7 +37,7 @@ Continue independently on routine, reversible choices inside the authorized task
 
 ## Milestones and implementation boundaries
 
-- Current stage: M1 film catalog. The first slice establishes the catalog schema with Flyway. Read the [delivery plan](docs/04-delivery-and-acceptance.md#first-m1-slice) for scope and [local development](docs/local-development.md) for setup and verification.
+- Current stage: M2 member records. The first slice establishes account and invitation storage with Flyway. Read the [delivery plan](docs/04-delivery-and-acceptance.md#first-m2-slice) for scope and [local development](docs/local-development.md) for setup and verification.
 - Full M0 includes repository setup, environment configuration, module conventions, Spring Boot/React foundations, and CI. Documentation and collaboration configuration alone do not complete it; reproducible builds, secrets separation, and health checks remain exit criteria.
 - Do not start later milestones merely because they appear in the roadmap. Implement only the requested task and necessary prerequisites within its agreed scope.
 - v1.0 excludes friends, Movie Match, director film-rating rankings, payments, public registration/social feeds, production MovieLens, RAG, and multiple product agents. Do not add v2.0 tables, placeholder navigation, or speculative infrastructure.

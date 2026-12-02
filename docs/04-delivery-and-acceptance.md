@@ -49,6 +49,12 @@ The [local frontend](local-development.md#run-the-frontend) connects search, fil
 
 Local browser verification used a production frontend build, the packaged API, and disposable PostgreSQL fixtures. It covered same-title films, the year filter, a Chinese title alias, source links, unknown facts, the director's collected films, empty results, missing records, and recovery after a backend restart.
 
+### First M2 slice
+
+Flyway V3 establishes verified email accounts and stored invitation digests for FR-01 and FR-02. The schema enforces case-insensitive email uniqueness and consistent invitation timestamps and redemption references. The migration creates no staff accounts or invitations.
+
+The registration service must verify the email before creating an account, authorize administrators to issue invitations, and atomically consume an eligible invitation with account creation. AT-01 still requires testing the registration transaction under concurrent redemption. AT-02 requires authenticated member records and ownership checks.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
@@ -91,9 +97,9 @@ The following rights descriptions preserve the 2026-10-09 baseline and have not 
 | --- | --- | --- |
 | Low reusable-poster coverage | High | Sample 30 films across eras; record reusable-image hit rate; complete a default image-free design. |
 | Metatake coverage/API stability | Medium | Validate familiar-film samples, errors, call limits; retain independent fallback. |
-| Undecided identity/recovery flow | High | Select email/password or invited OAuth; implement complete registration/account recovery. |
+| Email verification and account recovery delivery | High | Implement the confirmed email/password flow, choose a mail provider, and complete verification and password reset testing. |
 | AI quality, cost, spoilers | High | Fixed samples, quota caps, evidence, tool limits, manual UAT. |
 | Privacy and operations | High | Privacy notice, retention, deletion, backup/recovery strategy. |
 | Unvalidated recommendation performance | Medium | Compare baseline against Metatake enrichment before launch; record user feedback. |
 
-Pending approval: authentication, rating precision, default supported languages, AI model/budget, Metatake enablement conditions, hosting provider, and v2.0 ranking sample threshold. Keep designs replaceable until decided. English-first UI has since been confirmed; search-language coverage is still separate and pending.
+Pending approval: authentication email delivery, rating precision, default supported languages, AI model/budget, Metatake enablement conditions, hosting provider, and v2.0 ranking sample threshold. Keep designs replaceable until decided. English-first UI is confirmed. Search-language coverage remains a separate decision.

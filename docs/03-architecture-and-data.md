@@ -24,8 +24,8 @@ External adapters: `WikidataProvider`, `MetatakeClient`, `PosterProvider`. The A
 
 | Entity/table | Logical fields | Constraints and relationships |
 | --- | --- | --- |
-| `users` | `id`, `email/login_key`, `role`, `status`, `created_at` | Unique email/login identifier; password versus OAuth remains pending. |
-| `invitations` | `id`, `code_hash`, `expires_at`, `used_at`, `used_by`, `revoked_at` | Store hashes; single-use; redemption and account creation share one transaction. |
+| `users` | `id`, `email`, `password_hash`, `email_verified_at`, `role`, `status`, `created_at` | Finalized accounts require a verified email and a password hash. Email uniqueness is case-insensitive. |
+| `invitations` | `id`, `code_hash`, `created_by`, `created_at`, `expires_at`, `used_at`, `used_by`, `revoked_at` | Store unique SHA-256 digests of high-entropy codes. Redemption and account creation share one transaction. |
 | `movies` | `id`, `wikidata_qid`, `title`, `original_title`, `year`, `runtime` | Internal primary key; Wikidata QID unique when present. |
 | `movie_external_ids` | `movie_id`, `provider`, `external_id` | Composite uniqueness; changing providers must not contaminate the internal key. |
 | `directors` | `id`, `wikidata_qid`, `display_name` | Wikidata QID unique when present. |
@@ -80,7 +80,7 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 | Draft endpoint | Purpose or access |
 | --- | --- |
 | `POST /api/auth/register` | Invitation registration; visitor-accessible with strict rate limiting. |
-| `POST /api/auth/login`, `POST /api/auth/logout` | Session establishment/destruction; finalize after authentication choice. The source abbreviates the second route as `logout`. |
+| `POST /api/auth/login`, `POST /api/auth/logout` | Establish an email/password session or end it. The source abbreviates the second route as `logout`. |
 | `GET /api/movies?query=` | Film search; return only permitted data. |
 | `GET /api/movies/{id}` | Film facts, director links, image authorization status. |
 | `GET /api/directors/{id}/movies` | All collected films by the director with the current member's viewing status. |
