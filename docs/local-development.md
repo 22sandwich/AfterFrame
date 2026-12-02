@@ -171,6 +171,12 @@ Invoke-RestMethod "http://127.0.0.1:8080/api/directors/$($film.movie.directors[0
 
 See the [API contract](03-architecture-and-data.md#m1-catalog-read-api) for the year filter, pagination, and error responses. With Docker running, backend `clean verify` also runs the catalog HTTP tests against a disposable PostgreSQL instance. These tests use local fixtures and skip when Docker is unavailable.
 
+## Configure registration email
+
+Registration is opt-in in the `local-db` web profile. Start a test SMTP inbox or supply a dedicated SMTP provider. Set `AFTERFRAME_REGISTRATION_ENABLED=true`, `AFTERFRAME_REGISTRATION_FROM`, `SPRING_MAIL_HOST`, and `SPRING_MAIL_PORT` in the backend launch environment. Configure SMTP authentication and TLS as required by the provider. `AFTERFRAME_REGISTRATION_VERIFICATION_LIFETIME` accepts an ISO 8601 duration such as `PT30M`. Keep mail credentials in the backend environment.
+
+Once an administrator has issued an invitation, send the code and recipient address to `POST /api/auth/register/verify-email`. Use the token from that inbox with a password at `POST /api/auth/register`. See the [request fields and outcomes](03-architecture-and-data.md#m2-invitation-registration-api). The administrator UI, login, and password reset are separate work.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
