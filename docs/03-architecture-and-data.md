@@ -26,6 +26,7 @@ External adapters: `WikidataProvider`, `MetatakeClient`, `PosterProvider`. The A
 | --- | --- | --- |
 | `users` | `id`, `email`, `password_hash`, `email_verified_at`, `role`, `status`, `created_at` | Finalized accounts require a verified email and a password hash. Email uniqueness is case-insensitive. |
 | `invitations` | `id`, `code_hash`, `created_by`, `created_at`, `expires_at`, `used_at`, `used_by`, `revoked_at` | Store unique SHA-256 digests of high-entropy codes. Redemption and account creation share one transaction. |
+| `registration_verifications` | `invitation_id`, `email`, `token_hash`, `requested_at`, `expires_at` | At most one pending verification per invitation. The token digest is unique, and account creation consumes it in the same transaction. |
 | `movies` | `id`, `wikidata_qid`, `title`, `original_title`, `year`, `runtime` | Internal primary key; Wikidata QID unique when present. |
 | `movie_external_ids` | `movie_id`, `provider`, `external_id` | Composite uniqueness; changing providers must not contaminate the internal key. |
 | `directors` | `id`, `wikidata_qid`, `display_name` | Wikidata QID unique when present. |
@@ -92,6 +93,17 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 - Session cookies use `Secure`, `HttpOnly`, and `SameSite`. Cookie-based authentication requires CSRF protection. Use HTTPS, a CORS allowlist, and login/registration/Agent rate limits.
 - Database credentials and LLM keys remain server-side; redact logs. Automated tests cover registration, invitations, permissions, deletion, and budget overruns.
 - CI runs unit tests, database integration tests, migration validation, and builds. Deployment retains rollback and recoverable backups.
+
+### M2 invitation registration API
+
+These endpoints are opt-in in the local database web profile. [Local configuration](local-development.md#configure-registration-email) describes SMTP setup. The service checks the invitation in both steps, and only the token recipient can finish registration.
+
+| Route | JSON request | Outcome |
+| --- | --- | --- |
+| `POST /api/auth/register/verify-email` | `invitationCode`, `email` | Returns 202 for an eligible, unavailable, or recently used invitation code. An eligible request sends a token. Invalid email returns 400. Mail delivery failure returns 503. |
+| `POST /api/auth/register` | `verificationToken`, `password` | Creates a member account and returns 201. A password outside 15–128 characters or an invalid token returns 400. An existing account for the verified address returns 409. |
+
+Each invitation allows at most one send attempt per minute. An accepted resend replaces the previous token. Tokens expire at the earlier of the configured verification lifetime or the invitation expiry. The local default is 30 minutes. Passwords use versioned PBKDF2-HMAC-SHA-256 hashes. Registration returns no session. Deployment still needs request throttling at the public boundary and cleanup of expired verification records.
 
 ### M1 catalog read API
 

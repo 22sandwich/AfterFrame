@@ -1,27 +1,19 @@
 package com.afterframe.backend.identity;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Base64;
-import java.util.regex.Pattern;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Profile("local-db & !wikidata-import")
 class InvitationService {
-    private static final int CODE_BYTES = 32;
-    private static final Pattern CODE = Pattern.compile("[A-Za-z0-9_-]{43}");
-    private final SecureRandom random = new SecureRandom();
     private final JdbcClient jdbc;
 
     InvitationService(JdbcClient jdbc) {
@@ -31,9 +23,7 @@ class InvitationService {
     @Transactional
     IssuedInvitation issue(long administratorId, Instant expiresAt) {
         requireActiveAdministrator(administratorId);
-        byte[] entropy = new byte[CODE_BYTES];
-        random.nextBytes(entropy);
-        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+        String code = IdentityToken.generate();
         long id = jdbc.sql("""
                 INSERT INTO invitations (created_by, code_hash, created_at, expires_at)
                 SELECT :issuer, :digest, statement_timestamp(), :expiresAt
@@ -41,7 +31,7 @@ class InvitationService {
                 RETURNING id
                 """)
                 .param("issuer", administratorId)
-                .param("digest", digest(code))
+                .param("digest", IdentityToken.digest(code))
                 .param("expiresAt", utc(expiresAt))
                 .query(Long.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("Invitation expiry must be in the future."));
@@ -63,22 +53,19 @@ class InvitationService {
     // Only the registration flow may call this with an already verified address and encoded password.
     @Transactional
     long registerVerifiedAccount(String code, String verifiedEmail, Instant verifiedAt, String passwordHash) {
-        if (code == null || !CODE.matcher(code).matches()) {
-            throw new InvalidInvitationException();
-        }
+        return createAccount(lockActiveInvitation(code), verifiedEmail, verifiedAt, passwordHash);
+    }
+
+    @Transactional
+    long registerVerifiedAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash) {
+        lockActiveInvitation(invitationId);
+        return createAccount(invitationId, verifiedEmail, verifiedAt, passwordHash);
+    }
+
+    private long createAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash) {
         if (verifiedEmail.isBlank() || passwordHash.isBlank()) {
             throw new IllegalArgumentException("Verified email and encoded password are required.");
         }
-
-        long invitationId = jdbc.sql("""
-                SELECT id FROM invitations
-                WHERE code_hash = :digest AND used_at IS NULL AND revoked_at IS NULL
-                  AND expires_at > statement_timestamp()
-                FOR UPDATE
-                """)
-                .param("digest", digest(code))
-                .query(Long.class).optional().orElseThrow(InvalidInvitationException::new);
-
         long userId;
         try {
             userId = jdbc.sql("""
@@ -109,6 +96,30 @@ class InvitationService {
         return userId;
     }
 
+    // Both lookups require a caller transaction so that the lock survives the query.
+    @Transactional(propagation = Propagation.MANDATORY)
+    long lockActiveInvitation(String code) {
+        if (!IdentityToken.wellFormed(code)) {
+            throw new InvalidInvitationException();
+        }
+        return jdbc.sql("""
+                SELECT id FROM invitations WHERE code_hash = :digest AND used_at IS NULL
+                  AND revoked_at IS NULL AND expires_at > statement_timestamp() FOR UPDATE
+                """)
+                .param("digest", IdentityToken.digest(code))
+                .query(Long.class).optional().orElseThrow(InvalidInvitationException::new);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void lockActiveInvitation(long invitationId) {
+        jdbc.sql("""
+                SELECT id FROM invitations WHERE id = :id AND used_at IS NULL
+                  AND revoked_at IS NULL AND expires_at > statement_timestamp() FOR UPDATE
+                """)
+                .param("id", invitationId)
+                .query(Long.class).optional().orElseThrow(InvalidInvitationException::new);
+    }
+
     private void requireActiveAdministrator(long userId) {
         jdbc.sql("""
                 SELECT id FROM users
@@ -121,14 +132,6 @@ class InvitationService {
 
     private static OffsetDateTime utc(Instant instant) {
         return instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private static byte[] digest(String code) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(code.getBytes(StandardCharsets.US_ASCII));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable.", exception);
-        }
     }
 
     record IssuedInvitation(long id, String code, Instant expiresAt) {

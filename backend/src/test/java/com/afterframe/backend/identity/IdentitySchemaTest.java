@@ -30,7 +30,7 @@ class IdentitySchemaTest {
         Flyway.configure().dataSource(dataSource).target("2").load().migrate();
         jdbc.update("INSERT INTO movies (title, year) VALUES ('Migration fixture', 2001)");
 
-        var flyway = Flyway.configure().dataSource(dataSource).load();
+        var flyway = Flyway.configure().dataSource(dataSource).target("3").load();
         assertEquals(1, flyway.migrate().migrationsExecuted);
         assertEquals(0, flyway.migrate().migrationsExecuted);
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM users", Long.class));

@@ -57,7 +57,11 @@ Flyway V3 establishes verified email accounts and stored invitation digests for 
 
 The internal service issues and revokes invitations for active administrators. It returns a randomly generated code at issuance and stores its digest. A caller supplies the expiry. Revocation applies to unused, unexpired invitations.
 
-The redemption operation takes a previously verified email and an encoded password from the trusted registration flow. It locks the invitation, creates the member account, and records use in a single transaction. PostgreSQL integration tests cover the transaction cases from AT-01, including concurrent redemption, reused and revoked codes, and rollback after a write fails. Full AT-01 acceptance requires the email verification and registration endpoints. AT-02 requires authenticated member records and ownership checks.
+The redemption operation takes a previously verified email and an encoded password from the trusted registration flow. It locks the invitation, creates the member account, and records use in a single transaction. PostgreSQL integration tests cover concurrent redemption, reused and revoked codes, and rollback after a write fails. AT-02 requires authenticated member records and ownership checks.
+
+### M2 email verification and registration
+
+The [registration API](03-architecture-and-data.md#m2-invitation-registration-api) sends a single-use verification token to the supplied email and consumes it when account creation and invitation redemption succeed. Integration tests use a test inbox and PostgreSQL to exercise registration, expiry and revocation, token replacement, and replay prevention. The trial rollout still needs SMTP configuration and browser acceptance.
 
 ## 02 Definition of Done for each feature
 
