@@ -87,6 +87,7 @@ class RegistrationController {
 }
 
 @RestControllerAdvice(assignableTypes = {
-    RegistrationController.class, MemberSessionController.class, PasswordRecoveryController.class
+    RegistrationController.class, MemberSessionController.class, PasswordRecoveryController.class,
+    AdminInvitationController.class
 })
 class IdentityErrors extends ResponseEntityExceptionHandler {}

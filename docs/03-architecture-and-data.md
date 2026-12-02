@@ -130,6 +130,18 @@ Both POST requests require the same session cookie and CSRF header as registrati
 
 Each account allows at most one reset email per minute. An accepted resend replaces the previous token. The local validity default is 30 minutes. The link uses the configured frontend origin and carries its token in the URL fragment. The page clears the fragment and submits the token in the confirmation body. A password change does not create a session. Existing sessions are rejected on their next request when their credential version no longer matches.
 
+### M2 administrator invitation API
+
+The service checks the authenticated account's current administrator role for all invitation operations. Issuance and revocation require CSRF protection. The [local administrator setup](local-development.md#bootstrap-the-first-administrator) documents the one-off first-account command.
+
+| Route | Outcome |
+| --- | --- |
+| `GET /api/admin/invitations` | Lists invitation IDs, timestamps, and current status. Pages contain up to 25 items. Pass the response's `nextBeforeId` as `beforeId` to load older entries. |
+| `POST /api/admin/invitations` | Accepts positive whole-number `expiresInHours`. Returns 201 with `id`, `code`, and `expiresAt`. The code is returned only in this response. |
+| `POST /api/admin/invitations/{id}/revoke` | Returns 204 when an active invitation is revoked and 409 when the invitation is unavailable or inactive. |
+
+Guest requests to the list return 401. Signed-in members without administrator permission receive 403. Application audit entries record issuance and revocation with numeric invitation and administrator IDs. The database calculates status as active, redeemed, revoked, or expired.
+
 ### M1 catalog read API
 
 The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.

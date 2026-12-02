@@ -9,7 +9,7 @@ public class AfterFrameBackendApplication {
 
     public static void main(String[] args) {
         var context = SpringApplication.run(AfterFrameBackendApplication.class, args);
-        if (context.getEnvironment().matchesProfiles("wikidata-import")) {
+        if (context.getEnvironment().matchesProfiles("wikidata-import | bootstrap-admin")) {
             context.close();
         }
     }

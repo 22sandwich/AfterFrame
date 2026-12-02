@@ -36,9 +36,10 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
       {member === null && <a href="/sign-in">Sign in</a>}
       {member && (
         <>
+          {member.role === 'ADMIN' && <a href="/admin/invitations">Invitations</a>}
           <span className="account-email">{member.email}</span>
           <button type="button" disabled={pending} onClick={() => void run(async () => {
-            await postIdentity('/logout')
+            await postIdentity('/api/auth/logout')
             window.location.assign('/')
           })}>{pending ? 'Signing out…' : 'Sign out'}</button>
         </>
@@ -55,7 +56,7 @@ export function SignIn({ accountCreated }: { accountCreated: boolean }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     void run(async () => {
-      await postIdentity('/login', { email: field(form, 'email').trim(), password: field(form, 'password') })
+      await postIdentity('/api/auth/login', { email: field(form, 'email').trim(), password: field(form, 'password') })
       window.location.assign('/')
     })
   }
@@ -89,7 +90,7 @@ export function Register() {
     const details = { email: field(form, 'email').trim(), invitationCode: field(form, 'invitationCode').trim() }
     setInvitation(details)
     void run(async () => {
-      await postIdentity('/register/verify-email', details)
+      await postIdentity('/api/auth/register/verify-email', details)
       setTokenRequested(true)
     })
   }
@@ -103,7 +104,7 @@ export function Register() {
       return
     }
     void run(async () => {
-      await postIdentity('/register', { verificationToken: field(form, 'verificationToken').trim(), password })
+      await postIdentity('/api/auth/register', { verificationToken: field(form, 'verificationToken').trim(), password })
       window.location.assign('/sign-in?registered=1')
     })
   }

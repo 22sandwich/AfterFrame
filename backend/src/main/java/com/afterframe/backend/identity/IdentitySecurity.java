@@ -1,7 +1,6 @@
 package com.afterframe.backend.identity;
 
 import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -20,9 +19,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
@@ -54,6 +51,7 @@ class IdentitySecurity {
                                 "/api/auth/register/verify-email", "/api/auth/logout",
                                 "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
+                        .requestMatchers("/api/admin/invitations", "/api/admin/invitations/{id}/revoke").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .requestCache(AbstractHttpConfigurer::disable)
@@ -110,14 +108,6 @@ class IdentitySecurity {
                 .optional().orElseThrow(() -> new UsernameNotFoundException("Account not found.")));
         provider.setPasswordEncoder(passwords);
         return new ProviderManager(provider);
-    }
-
-    @Bean
-    @Profile("local-db & !wikidata-import")
-    PasswordEncoder memberPasswords() {
-        String id = "afterframe-pbkdf2-v1";
-        return new DelegatingPasswordEncoder(id, Map.of(id, new Pbkdf2PasswordEncoder("", 16, 600_000,
-                Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256)));
     }
 
     static final class MemberPrincipal extends User {

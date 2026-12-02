@@ -38,8 +38,8 @@ function PasswordResetForm({ token }: { token: string | null }) {
     }
 
     void run(async () => {
-      if (token) await postIdentity('/password-reset/confirm', { token, password })
-      else await postIdentity('/password-reset/request', { email: field(form, 'email').trim() })
+      if (token) await postIdentity('/api/auth/password-reset/confirm', { token, password })
+      else await postIdentity('/api/auth/password-reset/request', { email: field(form, 'email').trim() })
       setDone(true)
     })
   }
