@@ -265,7 +265,7 @@ try {
 }
 ```
 
-Keep the frontend running, sign in again, and look for **Ask for films (GPT-6 Luna)** on [Recommendations](http://127.0.0.1:5173/recommendations). Try **Find a film I haven't watched that fits within an hour and a half**. This live mode sends the entered request to OpenAI and uses the existing member filters for the results. Start with the `local-db` profile alone for the simulator.
+Keep the frontend running, sign in again, and look for **Ask for films (GPT-6 Luna)** on [Recommendations](http://127.0.0.1:5173/recommendations). Try **Find a film I haven't watched that fits within an hour and a half** and confirm the filter reads **90**. Compare with a request for a film **under 90 minutes**, which should set **89**. This live mode sends the entered request to OpenAI and uses the existing member filters for the results. Start with the `local-db` profile alone for the simulator.
 
 ## Source references
 

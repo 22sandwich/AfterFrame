@@ -29,11 +29,15 @@ class OpenAiRecommendationInterpreterTest {
             try (exchange) {
                 request.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 int call = calls.incrementAndGet();
-                int status = call == 4 ? 429 : 200;
+                int status = call == 8 ? 429 : 200;
                 String content = switch (call) {
-                    case 1 -> "{\"maxRuntimeMinutes\":120}";
-                    case 2 -> "{\"maxRuntimeMinutes\":null}";
-                    default -> "{\"maxRuntimeMinutes\":-5}";
+                    case 1 -> "{\"runtimeMinutes\":120,\"boundaryPhrase\":\"within\"}";
+                    case 2 -> "{\"runtimeMinutes\":90,\"boundaryPhrase\":\"以内\"}";
+                    case 3 -> "{\"runtimeMinutes\":90,\"boundaryPhrase\":\"少于\"}";
+                    case 4 -> "{\"runtimeMinutes\":90.5,\"boundaryPhrase\":\"under\"}";
+                    case 5 -> "{\"runtimeMinutes\":null,\"boundaryPhrase\":null}";
+                    case 6 -> "{\"runtimeMinutes\":90,\"boundaryPhrase\":\"under\"}";
+                    default -> "{\"runtimeMinutes\":-5,\"boundaryPhrase\":\"within\"}";
                 };
                 String reply = status == 429 ? "{\"error\":{\"message\":\"test quota\"}}" : """
                         {"id":"fixture","object":"chat.completion","created":1,"model":"gpt-6-luna",
@@ -60,12 +64,18 @@ class OpenAiRecommendationInterpreterTest {
             assertTrue(sent.path("messages").get(1).path("content").toString().contains(prompt));
             assertTrue(sent.path("response_format").path("json_schema").path("strict").booleanValue());
             assertFalse(sent.has("tools"));
+            assertEquals(90, interpreter.interpret("我想看一部没看过的电影，一个半小时以内。"));
+            assertEquals(89, interpreter.interpret("推荐一部少于一个半小时的未看电影"));
+            assertEquals(90, interpreter.interpret("Find a film under 90.5 minutes"));
             assertNull(interpreter.interpret("Only comedies"));
             assertEquals(HttpStatus.BAD_GATEWAY,
+                    assertThrows(ResponseStatusException.class,
+                            () -> interpreter.interpret("找一部一个半小时以内的电影")).getStatusCode());
+            assertEquals(HttpStatus.BAD_GATEWAY,
                     assertThrows(ResponseStatusException.class, () -> interpreter.interpret(prompt)).getStatusCode());
             assertEquals(HttpStatus.BAD_GATEWAY,
                     assertThrows(ResponseStatusException.class, () -> interpreter.interpret(prompt)).getStatusCode());
-            assertEquals(4, calls.get());
+            assertEquals(8, calls.get());
         } finally {
             server.stop(0);
         }
