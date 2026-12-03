@@ -18,6 +18,16 @@ This is a technical source-admission checklist, not legal advice. License descri
 
 API reference retained from the source: [Metatake API](https://metatake.net/api).
 
+### Metatake admission review
+
+Reviewed 2026-12-03 for M4, FR-09, and AT-07. The [API documentation](https://metatake.net/api) describes unauthenticated, read-only search and film-detail endpoints. The detail endpoint includes Kindred Films, readings, and TakeScore. The [terms effective 2026-08-09](https://metatake.net/terms) identify Metatake's original criticism as CC BY-NC 4.0, and the API documentation calls for credit to Metatake and a backlink. Preserve any applicable AI authorship disclosure when displaying excerpts.
+
+**Live integration stays disabled pending clarification.** The terms instruct automated clients to follow [robots.txt](https://metatake.net/robots.txt), which currently disallows `/api/` for the generic user-agent. The API documentation invites programmatic use, so the applicable access rule for AfterFrame's server-side client remains unclear. The [publisher's policy update](https://metatake.net/updates) also describes limits based on how much of the catalog is collected. This review leaves the client's traffic limits, permitted cache duration, and live endpoint behavior unverified.
+
+Before enabling FR-09, confirm with Metatake which access path and user-agent to use for on-demand lookups, the traffic and caching rules, and whether short attributed excerpts may be displayed or sent to AfterFrame's hosted model for an individual recommendation. [Metatake's licensing contact](https://metatake.net/partners) is the published route for data-use questions. Confirm scope by field because the publisher identifies TMDB as a source for film metadata and images. AfterFrame's catalog and poster permissions remain governed by their own source records. [Metatake's source disclosure](https://metatake.net/about)
+
+The [local recommendation acceptance record](04-delivery-and-acceptance.md#m3-local-acceptance-record) covers the independent AT-07 path with catalog-based recommendations and text covers. Verify no-match and provider-error recovery against an approved integration when it is available.
+
 ## 02 Engineering constraints and asset lifecycle
 
 1. **Register:** on ingestion record `source`, `canonical_url`, `rights_holder`, `license`, `license_url`, `retrieved_at`, and `review_state`.
