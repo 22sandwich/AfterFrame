@@ -45,6 +45,7 @@ Suggested indexes: `movies(wikidata_qid)`, `movie_external_ids(provider, externa
 ### 3.1 Wikidata and film normalization
 
 - Use Wikidata QID as an external identity and `movies.id` as the internal key. Read directors from P57 and optional IMDb IDs from P345.
+- Store available English, Chinese, and Spanish labels and aliases as searchable title variants alongside the original-title claims. For Chinese and Spanish, keep regional language tags supplied by Wikidata. Leave absent variants empty.
 - Disambiguate using multilingual aliases, release year, and director. Multiple candidates or low confidence require manual confirmation or an explicit message, never a forced merge.
 - Support batch preloading and on-demand caching; respect query-service traffic/timeouts and retain sources and update times.
 

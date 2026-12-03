@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,6 +38,7 @@ class WikidataFilmTest {
                 new WikidataFilm.TitleVariant("en", "Alternate title"),
                 new WikidataFilm.TitleVariant("fr", "Titre"))));
         assertEquals(List.of("Q15", "Q18"), film.directors());
+        assertFalse(film.variants().stream().anyMatch(variant -> variant.language().equals("es")));
         assertNull(film.year());
         assertNull(film.runtime());
     }
@@ -45,7 +47,8 @@ class WikidataFilmTest {
     void usesTheWikidataDefaultLabelWhenTheEnglishLabelIsAbsent() {
         var item = json.readTree("""
                 {
-                  "labels":{"mul":{"value":"Default title"},"zh":{"value":"片名"}},
+                  "labels":{"mul":{"value":"Default title"},"zh":{"value":"片名"},"es":{"value":"Parásitos"}},
+                  "aliases":{"es":[{"value":"Parásito"}],"es-419":[{"value":"Parásitos de prueba"}]},
                   "claims":{
                     "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
                     "P1476":[
@@ -58,6 +61,9 @@ class WikidataFilmTest {
         var film = WikidataFilm.from("Q42", item);
         assertEquals("Default title", film.title());
         assertTrue(film.variants().contains(new WikidataFilm.TitleVariant("zh", "片名")));
+        assertTrue(film.variants().containsAll(List.of(new WikidataFilm.TitleVariant("es", "Parásitos"),
+                new WikidataFilm.TitleVariant("es", "Parásito"),
+                new WikidataFilm.TitleVariant("es-419", "Parásitos de prueba"))));
     }
 
     @Test

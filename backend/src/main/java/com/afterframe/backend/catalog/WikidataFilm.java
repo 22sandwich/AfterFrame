@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -20,19 +21,7 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
             throw new IllegalArgumentException(qid + " has no direct Wikidata instance-of claim for film (Q11424).");
         }
         Set<TitleVariant> variants = new LinkedHashSet<>();
-        addTitle(variants, "en", label(item, "en"));
-        item.path("labels").properties().forEach(entry -> {
-            if (isChinese(entry.getKey())) {
-                addTitle(variants, entry.getKey(), entry.getValue().path("value").stringValue(""));
-            }
-        });
-        item.path("aliases").properties().forEach(entry -> {
-            if (entry.getKey().equals("en") || isChinese(entry.getKey())) {
-                for (JsonNode alias : entry.getValue()) {
-                    addTitle(variants, entry.getKey(), alias.path("value").stringValue(""));
-                }
-            }
-        });
+        addLocalizedVariants(item, variants, language -> language.equals("en") || isChinese(language));
         List<String> originals = values(item, "P1476").map(value -> {
             String original = value.path("text").stringValue("").strip();
             addTitle(variants, value.path("language").stringValue("und"), original);
@@ -44,6 +33,7 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
         if (title == null) {
             throw new IllegalArgumentException("No usable title found for Wikidata film " + qid + ".");
         }
+        addLocalizedVariants(item, variants, language -> language.equals("es") || language.startsWith("es-"));
         Integer year = values(item, "P577").map(WikidataFilm::year).filter(value -> value != null)
                 .min(Integer::compareTo).orElse(null);
         List<Integer> runtimes = values(item, "P2047").map(WikidataFilm::minutes).filter(value -> value != null)
@@ -79,6 +69,17 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
 
     private static boolean isChinese(String language) {
         return language.equals("zh") || language.startsWith("zh-");
+    }
+
+    private static void addLocalizedVariants(JsonNode item, Set<TitleVariant> variants, Predicate<String> acceptsLanguage) {
+        item.path("labels").properties().stream().filter(entry -> acceptsLanguage.test(entry.getKey()))
+                .forEach(entry -> addTitle(variants, entry.getKey(), entry.getValue().path("value").stringValue("")));
+        item.path("aliases").properties().stream().filter(entry -> acceptsLanguage.test(entry.getKey()))
+                .forEach(entry -> {
+                    for (JsonNode alias : entry.getValue()) {
+                        addTitle(variants, entry.getKey(), alias.path("value").stringValue(""));
+                    }
+                });
     }
 
     private static void addTitle(Set<TitleVariant> variants, String language, String value) {
