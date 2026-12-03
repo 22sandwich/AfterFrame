@@ -168,6 +168,18 @@ This exercises the application boundary for untrusted model output using fixture
 
 On 2026-12-03, Edge ran the production frontend and packaged backend against disposable PostgreSQL and GPT-6 Luna. The test first applied a 120-minute limit manually, then submitted “Recommend unwatched comedies within 90 minutes.” The page displayed the supported-request guidance and re-enabled the form. The active limit stayed at 120, and **Dunkirk** and **Kill Bill: Volume 1** remained in the same order with their existing reasons. The account used one model attempt. This covers the unsupported-genre case of FR-10 using a fixture account and one real model request.
 
+### Proposed trial model limits
+
+For the first invite-only trial, start with five model attempts per account per UTC day, including the operator account. Set `AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT=5` on the trial backend when enabling the `openai` profile. Attempts that reach the provider count even when the provider returns an error or the request uses an unsupported condition. Manual runtime filtering remains available. The trial values are proposed and the deployment configuration remains pending.
+
+Use a dedicated AfterFrame trial project with a proposed **USD 1 monthly spend alert** and **USD 5 monthly hard spend limit** at project level. The alert gives the operator time to check usage. The hard limit returns upstream HTTP 429 once enforced, and spending can exceed the setting while enforcement propagates. Verify the project's actual settings before enabling the profile. Review any spending above the alert against the project usage and model settings. [OpenAI spend-limit guide](https://developers.openai.com/api/docs/guides/spend-limits)
+
+With ten invited friends and one operator, five attempts every day for a 31-day month gives up to 1,705 model attempts in this scenario. Using 2,000 uncached input tokens per request as an estimate and the current 128-token output ceiling, the projected model usage is about **USD 0.45** at standard rates as checked on 2026-12-03. This estimate covers the current runtime interpreter only. The input assumption should be compared with observed usage during the trial. [GPT-6 Luna pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+To pause live calls, restart the backend with `local-db` and omit the `openai` profile, following the [local setup notes](local-development.md#try-gpt-6-luna). The simulator and manual filters remain available. Recheck costs and fallback if the request payload or model changes.
+
+On 2026-12-03, Edge verified the proposed daily value using the production frontend build, packaged backend, disposable PostgreSQL, and a loopback provider. The first account used five attempts, including a simulated provider spend-limit response that produced manual-filter guidance and preserved the existing results. The sixth attempt showed the application quota message and did not reach the provider. Manual filtering still worked, a second account retained its own allowance, and the simulator worked after restarting without the `openai` profile. No live billing settings were used for this check.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
