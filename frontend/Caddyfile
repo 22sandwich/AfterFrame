@@ -1,0 +1,34 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+{$AFTERFRAME_WEB_ADDRESS:http://:8080} {
+	root * /srv
+	encode zstd gzip
+
+	@api path /api /api/*
+	handle @api {
+		header >Cache-Control "no-store"
+		reverse_proxy {$AFTERFRAME_BACKEND_UPSTREAM:api:8080}
+	}
+
+	handle /healthz {
+		respond "OK" 200
+	}
+
+	@actuator path /actuator /actuator/*
+	handle @actuator {
+		respond 404
+	}
+
+	handle /assets/* {
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
