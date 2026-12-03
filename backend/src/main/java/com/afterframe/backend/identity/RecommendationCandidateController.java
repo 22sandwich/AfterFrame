@@ -33,7 +33,7 @@ class RecommendationCandidateController {
     }
 
     @GetMapping("/api/me/recommendations/candidates")
-    CatalogQueries.FilmPage candidates(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+    CatalogQueries.RecommendationPage candidates(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                        @RequestParam(required = false) String maxRuntimeMinutes,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "25") int size) {
