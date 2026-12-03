@@ -90,14 +90,30 @@ public class CatalogQueries {
 
     public FilmPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
         var films = jdbc.sql("""
+                WITH director_ratings AS (
+                    SELECT md.director_id, sum(r.half_stars) AS total, count(*) AS samples
+                    FROM movie_ratings r JOIN movie_directors md ON md.movie_id = r.movie_id
+                    WHERE r.user_id = :owner
+                    GROUP BY md.director_id
+                )
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
                 FROM movies m
+                LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = m.id
+                LEFT JOIN LATERAL (
+                    -- Use ratings of other films by each candidate director.
+                    SELECT max(
+                        (dr.total - coalesce(own.half_stars, 0))::numeric /
+                        nullif(dr.samples - CASE WHEN own.half_stars IS NULL THEN 0 ELSE 1 END, 0)
+                    ) AS score
+                    FROM movie_directors md JOIN director_ratings dr ON dr.director_id = md.director_id
+                    WHERE md.movie_id = m.id
+                ) preference ON true
                 WHERE NOT EXISTS (
                     SELECT 1 FROM user_movies r
                     WHERE r.user_id = :owner AND r.movie_id = m.id AND r.status = 'WATCHED'
                 )
                   AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
-                ORDER BY m.id
+                ORDER BY coalesce(preference.score, 5.5) DESC, m.id
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("owner", owner)

@@ -178,9 +178,13 @@ Writes require CSRF protection. Invalid IDs or input return 400, saving an unkno
 
 `GET /api/me/recommendations/candidates` requires a member session and uses its owner ID. It excludes the member's Watched films before pagination. Watchlist films remain eligible. The optional `maxRuntimeMinutes` query parameter is a positive whole number. When set, a film must have a known runtime at or below that limit. Omitting the parameter permits unknown runtimes.
 
-The response uses the catalog film page shape with `items`, `page`, `size`, and `hasMore`. It contains film facts and director links. Candidates are ordered by internal film ID for stable pagination. The page is zero-based and defaults to 0. Size defaults to 25 and accepts values from 1 to 100. An empty page returns 200 with `items: []` and `hasMore: false`. Invalid parameters return 400 and guests receive 401. Private responses disallow caching.
+The response uses the catalog film page shape with `items`, `page`, `size`, and `hasMore`. It contains film facts and director links. The page is zero-based and defaults to 0. Size defaults to 25 and accepts values from 1 to 100. An empty page returns 200 with `items: []` and `hasMore: false`. Invalid parameters return 400 and guests receive 401. Private responses disallow caching.
 
-The query uses only the local catalog and the current member's viewing status. The endpoint supplies eligible candidates for subsequent preference ranking.
+#### M3 baseline ranking
+
+Eligible films are sorted before pagination using the current member's ratings of other films. For each candidate director, average the member's ratings of that director's other films. For a film with several directors, use the highest available average. A film with no rating evidence uses the scale midpoint (2.75 stars) for ordering. Equal scores are sorted by internal film ID. The API returns film facts and director links and keeps ratings and preference scores on the server.
+
+This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open.
 
 ### M1 catalog read API
 

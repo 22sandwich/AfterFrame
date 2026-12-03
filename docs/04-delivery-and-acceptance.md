@@ -106,7 +106,11 @@ The packaged backend reported healthy in standalone and database modes. The V6-t
 
 ### First M3 slice
 
-The [candidate eligibility API](03-architecture-and-data.md#m3-candidate-eligibility-api) filters the local catalog against the signed-in member's watched films and an optional maximum runtime. This covers the watched and runtime checks from AT-06 and the local candidate fallback portion of FR-08. Fixed PostgreSQL fixtures exercise the 120-minute boundary, unknown runtimes, empty results, pagination, and two accounts with different viewing histories. Preference signals, ranking, recommendation cards, and the remaining acceptance checks follow in later slices.
+The [candidate eligibility API](03-architecture-and-data.md#m3-candidate-eligibility-api) filters the local catalog against the signed-in member's watched films and an optional maximum runtime. This covers the watched and runtime checks from AT-06 and the local candidate fallback portion of FR-08. Fixed PostgreSQL fixtures exercise the 120-minute boundary, unknown runtimes, empty results, pagination, and two accounts with different viewing histories.
+
+### M3 baseline ranking
+
+The same API now [ranks eligible films](03-architecture-and-data.md#m3-baseline-ranking) from the current member's ratings and shared directors for FR-08. PostgreSQL checks cover averaging, multiple directors, films without rating evidence, eligibility before pagination, and account isolation. Notes as a preference signal, recommendation cards, and the remaining acceptance checks are later work.
 
 ## 02 Definition of Done for each feature
 
