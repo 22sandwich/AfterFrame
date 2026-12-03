@@ -152,7 +152,13 @@ On 2026-12-03, the [implementation through PR #34](https://github.com/22sandwich
 - **FR-12 / AT-08 (over-quota case).** With a daily limit of two, two attempts reached the test server and the third displayed the quota message without reaching it. The manual runtime filter still worked, and the second account could submit its own request.
 - **Build and database checks.** All 38 backend tests passed, the frontend production build succeeded, and the packaged backend reported healthy in standalone and database modes. Flyway upgraded V7 to V8, and a restart preserved the catalog and per-account usage counts. The simulator continued to work with the first account's live allowance exhausted.
 
-On 2026-12-03, a separate smoke test sent one real GPT-6 Luna request from the same packaged implementation. The browser applied the 120-minute filter, ranked **Dunkirk** first, and displayed both the runtime and director rating reasons. The local HTTP test server supplied the over-quota evidence above. External enrichment, deployment limits, and the remaining AT-08 scenarios still need verification.
+On 2026-12-03, a separate smoke test sent one real GPT-6 Luna request from the same packaged implementation. The browser applied the 120-minute filter, ranked **Dunkirk** first, and displayed both the runtime and director rating reasons. The local HTTP test server supplied the over-quota evidence above.
+
+#### AT-08 provider timeout
+
+The backend regression test holds the provider response open and verifies HTTP 502 recovery guidance after a single request. In the browser check, a local provider delayed the response for a 90-minute request by 12 seconds. The page kept its applied 120-minute filter and results, displayed the retry and manual-filter guidance, and re-enabled the request form. The failed request consumed one of the test account's two daily attempts, and manual filtering remained available after the quota was exhausted. This check used a disposable database and made no paid model requests.
+
+The AT-08 prompt-injection scenario, external enrichment, and rollout limits remain open.
 
 ## 02 Definition of Done for each feature
 
