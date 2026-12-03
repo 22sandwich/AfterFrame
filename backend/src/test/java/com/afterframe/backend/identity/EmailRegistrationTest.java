@@ -1,28 +1,31 @@
 package com.afterframe.backend.identity;
 
+import java.io.IOException;
 import java.net.CookieManager;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.afterframe.backend.AfterFrameBackendApplication;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.MailSender;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -39,32 +42,55 @@ class EmailRegistrationTest {
             "postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42");
     private static final String PASSWORD = "new-pass";
     private static final String FROM = "afterframe@example.test";
+    private static final String REJECTED_RECIPIENT = "rejected-delivery@example.test";
+    private static final String PROVIDER_ERROR = "Fixture provider detail";
     private static final JsonMapper json = JsonMapper.builder().build();
     private static final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    private static final Map<String, JsonNode> messages = new ConcurrentHashMap<>();
+    private static HttpServer provider;
     private static ServletWebServerApplicationContext context;
     private static JdbcTemplate jdbc;
-    private static String registrationUrl;
-    private static String csrfUrl;
+    private static String authUrl;
     private static InvitationService invitations;
-    private static RecordingMailer mailer;
     private static long adminId;
 
     @BeforeAll
-    static void startApplication() {
+    static void startApplication() throws IOException {
+        provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/emails", exchange -> {
+            try (exchange) {
+                if (!"POST".equals(exchange.getRequestMethod())
+                        || !"Bearer fixture-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                        || !"application/json".equals(exchange.getRequestHeaders().getFirst("Content-Type"))) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+                var message = json.readTree(exchange.getRequestBody());
+                String recipient = message.path("to").path(0).stringValue();
+                messages.put(recipient, message);
+                boolean reject = REJECTED_RECIPIENT.equals(recipient);
+                byte[] response = (reject ? "{\"message\":\"" + PROVIDER_ERROR + "\"}" : "{\"id\":\"fixture\"}")
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(reject ? 429 : 200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        provider.start();
         var application = new SpringApplication(AfterFrameBackendApplication.class);
-        application.addInitializers(context -> context.getBeanFactory()
-                .registerSingleton("recordingMailer", new RecordingMailer()));
         application.setRegisterShutdownHook(false);
         context = (ServletWebServerApplicationContext) application.run("--server.port=0",
                 "--spring.profiles.active=local-db", "--afterframe.registration.enabled=true",
                 "--afterframe.registration.from=" + FROM,
+                "--afterframe.password-reset.enabled=true",
+                "--afterframe.password-reset.frontend-origin=https://trial.example.test",
+                "--afterframe.mail.resend.enabled=true", "--AFTERFRAME_RESEND_API_KEY=fixture-key",
+                "--afterframe.mail.resend.endpoint=http://127.0.0.1:" + provider.getAddress().getPort() + "/emails",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(), "--spring.datasource.username=" + postgres.getUsername(),
                 "--spring.datasource.password=" + postgres.getPassword());
-        registrationUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth/register";
-        csrfUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth/csrf";
+        authUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth";
         jdbc = context.getBean(JdbcTemplate.class);
         invitations = context.getBean(InvitationService.class);
-        mailer = context.getBean(RecordingMailer.class);
         adminId = jdbc.queryForObject("""
                 INSERT INTO users (email, password_hash, email_verified_at, role)
                 VALUES ('admin@example.test', 'fixture-hash', CURRENT_TIMESTAMP, 'ADMIN') RETURNING id
@@ -75,6 +101,7 @@ class EmailRegistrationTest {
     static void stopApplication() {
         http.close();
         if (context != null) context.close();
+        if (provider != null) provider.stop(0);
     }
 
     @Test
@@ -127,7 +154,7 @@ class EmailRegistrationTest {
         String second = "second@example.test";
         assertEquals(202, request(invitation.code(), first));
         assertEquals(202, request(invitation.code(), second));
-        assertNull(mailer.messages.get(second));
+        assertNull(messages.get(second));
         jdbc.update("UPDATE registration_verifications SET requested_at = requested_at - INTERVAL '61 seconds' "
                 + "WHERE invitation_id = ?", invitation.id());
         assertEquals(202, request(invitation.code(), second));
@@ -140,8 +167,50 @@ class EmailRegistrationTest {
     void invalidInvitationDoesNotSendMail() throws Exception {
         String address = "invalid-invite@example.test";
         assertEquals(202, request(IdentityToken.generate(), address));
-        assertNull(mailer.messages.get(address));
+        assertNull(messages.get(address));
         assertEquals(400, request(IdentityToken.generate(), "invalid\r\n@example.test"));
+    }
+
+    @Test
+    void doesNotExposeProviderErrorsWhenVerificationDeliveryIsRejected() throws Exception {
+        var invitation = issue();
+        var response = post("/register/verify-email",
+                Map.of("invitationCode", invitation.code(), "email", REJECTED_RECIPIENT));
+        assertNotNull(messages.get(REJECTED_RECIPIENT));
+        assertEquals(503, response.statusCode());
+        assertTrue(response.body().contains("Verification email could not be sent."));
+        assertFalse(response.body().contains(PROVIDER_ERROR));
+        assertFalse(exists(REJECTED_RECIPIENT));
+    }
+
+    @Test
+    void sendsAResetLinkThroughResendAndAcceptsItOnce() throws Exception {
+        String address = "resend-reset@example.test";
+        assertEquals(202, request(issue().code(), address));
+        assertEquals(201, register(tokenSentTo(address), PASSWORD));
+        messages.remove(address);
+
+        var response = post("/password-reset/request", Map.of("email", address));
+        assertEquals(202, response.statusCode());
+        assertTrue(response.body().isEmpty());
+        JsonNode mail = null;
+        for (int i = 0; mail == null && i < 100; i++) {
+            Thread.sleep(50);
+            mail = messages.get(address);
+        }
+        assertNotNull(mail);
+        assertEquals(FROM, mail.path("from").stringValue());
+        assertEquals("Reset your AfterFrame password", mail.path("subject").stringValue());
+        URI link = mail.path("text").stringValue().lines().filter(line -> line.startsWith("https://"))
+                .map(URI::create).findFirst().orElseThrow();
+        assertEquals("https://trial.example.test/reset-password", link.toString().split("#", 2)[0]);
+        assertTrue(link.getFragment().startsWith("token="));
+        String token = link.getFragment().substring("token=".length());
+        var reset = Map.of("token", token, "password", "resend-new-pass");
+        assertEquals(204, post("/password-reset/confirm", reset).statusCode());
+        assertEquals(400, post("/password-reset/confirm", reset).statusCode());
+        assertEquals(200, post("/login", Map.of("email", address, "password", "resend-new-pass")).statusCode());
+        assertEquals(204, post("/logout", Map.of()).statusCode());
     }
 
     private static InvitationService.IssuedInvitation issue() {
@@ -149,23 +218,23 @@ class EmailRegistrationTest {
     }
 
     private static int request(String invite, String email) throws Exception {
-        return post("/verify-email", Map.of("invitationCode", invite, "email", email));
+        return post("/register/verify-email", Map.of("invitationCode", invite, "email", email)).statusCode();
     }
 
     private static int register(String token, String password) throws Exception {
-        return post("", Map.of("verificationToken", token, "password", password));
+        return post("/register", Map.of("verificationToken", token, "password", password)).statusCode();
     }
 
-    private static int post(String suffix, Map<String, String> body) throws Exception {
-        var tokenResponse = http.send(HttpRequest.newBuilder(URI.create(csrfUrl)).GET().build(),
+    private static HttpResponse<String> post(String suffix, Map<String, String> body) throws Exception {
+        var tokenResponse = http.send(HttpRequest.newBuilder(URI.create(authUrl + "/csrf")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, tokenResponse.statusCode());
         var csrf = json.readTree(tokenResponse.body());
-        var request = HttpRequest.newBuilder(URI.create(registrationUrl + suffix)).timeout(Duration.ofSeconds(10))
+        var request = HttpRequest.newBuilder(URI.create(authUrl + suffix)).timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .header(csrf.path("headerName").stringValue(), csrf.path("token").stringValue())
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build();
-        return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        return http.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static boolean exists(String address) {
@@ -173,23 +242,10 @@ class EmailRegistrationTest {
     }
 
     private static String tokenSentTo(String address) {
-        SimpleMailMessage message = mailer.messages.get(address);
+        JsonNode message = messages.get(address);
         assertNotNull(message);
-        assertEquals(FROM, message.getFrom());
-        return message.getText().lines().filter(IdentityToken::wellFormed).findFirst().orElseThrow();
-    }
-
-    static class RecordingMailer implements MailSender {
-        private final Map<String, SimpleMailMessage> messages = new ConcurrentHashMap<>();
-
-        @Override
-        public void send(SimpleMailMessage message) {
-            messages.put(message.getTo()[0], new SimpleMailMessage(message));
-        }
-
-        @Override
-        public void send(SimpleMailMessage... messages) {
-            for (SimpleMailMessage message : messages) send(message);
-        }
+        assertEquals(FROM, message.path("from").stringValue());
+        assertEquals("Verify your email for AfterFrame", message.path("subject").stringValue());
+        return message.path("text").stringValue().lines().filter(IdentityToken::wellFormed).findFirst().orElseThrow();
     }
 }

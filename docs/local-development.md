@@ -103,6 +103,30 @@ To browse the catalog, [import a few films](#import-films-from-wikidata) and lea
 
 Both Vite servers forward same-origin `/api/` requests to `http://127.0.0.1:8080` by default. If the backend uses a different port, set `AFTERFRAME_API_ORIGIN` before starting Vite. Production hosting will need to route `/api/` to the backend and serve the frontend entry point on direct film and director links.
 
+## Run the same-origin trial containers
+
+Use [compose.trial.yaml](../compose.trial.yaml) to rehearse the hosted layout with a separate local database and Caddy serving HTTPS on loopback. Set `AFTERFRAME_TRIAL_DB_PASSWORD` in the current shell before starting the containers. Keep the same password when restarting an existing trial volume. Use `AFTERFRAME_TRIAL_PORT` to override the default host port of `8443`.
+
+```powershell
+docker compose -f compose.trial.yaml config --quiet
+docker compose -f compose.trial.yaml up -d --build
+docker compose -f compose.trial.yaml ps
+```
+
+This trial stack starts with an empty catalog and database. Use fixture accounts and films for deployment rehearsals. Caddy issues a local certificate. Export its public root certificate and provide it to a client for this environment only.
+
+```powershell
+$trialCertificate = Join-Path $env:TEMP 'afterframe-trial-root.crt'
+docker compose -f compose.trial.yaml exec -T web cat /data/caddy/pki/authorities/local/root.crt |
+    Set-Content -LiteralPath $trialCertificate -Encoding ascii
+curl.exe --cacert $trialCertificate https://localhost:8443/healthz
+docker compose -f compose.trial.yaml exec -T web wget -qO- http://api:8080/actuator/health
+```
+
+The HTTPS endpoint is the only published port. It serves frontend links and assets, forwards `/api/` on the same origin, and rejects public Actuator requests. The web health endpoint checks Caddy. The private Actuator request also checks the backend and database. To stop the rehearsal while preserving its data, run `docker compose -f compose.trial.yaml down`.
+
+For a hosted rehearsal, build the API from [backend/Dockerfile](../backend/Dockerfile) and the web service from [frontend/Dockerfile](../frontend/Dockerfile) with their respective directories as build roots. Use the host's public HTTPS termination in front of Caddy. Its default listener is HTTP port `8080`. Set `AFTERFRAME_BACKEND_UPSTREAM` to the private API address, such as `api.railway.internal:8080` for a service named `api`. Give the API one private replica. The container binds to `::` to accept private-network traffic. Configure `SPRING_PROFILES_ACTIVE=local-db`, the PostgreSQL JDBC settings, and `AFTERFRAME_SESSION_COOKIE_SECURE=true`. The hosted route, request throttling, and trial settings still need staging verification. [Railway Docker builds](https://docs.railway.com/builds/dockerfiles) · [Railway private networking](https://docs.railway.com/networking/private-networking)
+
 With the `local-db` backend running, use [Sign in](http://127.0.0.1:5173/sign-in) for an existing member. To create a test account, configure [registration email](#configure-registration-email), then choose **Use an invitation** and copy the token from the test inbox. The site header shows the signed-in member and provides **Sign out**.
 
 After signing in, open a film and use **My viewing record** to save it as **Watched** or **Watchlist**. **My films** in the header shows your saved films and status filters.
@@ -185,9 +209,15 @@ Keep the same HTTP client cookie jar through the flow. Fetch `GET /api/auth/csrf
 
 ## Configure password reset
 
-Start the frontend and use the same SMTP settings as for registration. In the backend launch environment, set `AFTERFRAME_PASSWORD_RESET_ENABLED=true`. The sender defaults to `AFTERFRAME_REGISTRATION_FROM` and can be set separately with `AFTERFRAME_PASSWORD_RESET_FROM`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the frontend origin if it differs from `http://127.0.0.1:5173`. Use HTTPS outside loopback. The optional `AFTERFRAME_PASSWORD_RESET_LIFETIME` uses an ISO 8601 duration such as `PT30M`.
+Start the frontend and use the same mail transport as for registration. In the backend launch environment, set `AFTERFRAME_PASSWORD_RESET_ENABLED=true`. The sender defaults to `AFTERFRAME_REGISTRATION_FROM` and can be set separately with `AFTERFRAME_PASSWORD_RESET_FROM`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the frontend origin if it differs from `http://127.0.0.1:5173`. Use HTTPS outside loopback. The optional `AFTERFRAME_PASSWORD_RESET_LIFETIME` uses an ISO 8601 duration such as `PT30M`.
 
 Open [the local password reset page](http://127.0.0.1:5173/reset-password), submit an active member's verified address, and open the link from the test inbox. The [API contract](03-architecture-and-data.md#m2-password-reset-api) describes the status codes and CSRF requirement.
+
+### Use Resend for account email
+
+In environments without outbound SMTP, set `AFTERFRAME_MAIL_RESEND_ENABLED=true` and supply `AFTERFRAME_RESEND_API_KEY` through the backend secret store or launch environment. Enable registration and password reset with the existing settings above. Set their sender addresses on a verified Resend domain, and set the password reset frontend origin to the deployed HTTPS address.
+
+Both flows send plain-text email through the [Resend HTTPS endpoint](https://resend.com/docs/api-reference/emails/send-email). If delivery fails, verification offers a retry and password reset keeps its generic accepted response. Leave Resend disabled for local SMTP. The backend integration tests use a loopback HTTP fixture with disposable PostgreSQL, so they exercise the Resend transport without a real key or mail delivery.
 
 ## Bootstrap the first administrator
 
