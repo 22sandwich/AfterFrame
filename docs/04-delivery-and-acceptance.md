@@ -180,6 +180,17 @@ To pause live calls, restart the backend with `local-db` and omit the `openai` p
 
 On 2026-12-03, Edge verified the proposed daily value using the production frontend build, packaged backend, disposable PostgreSQL, and a loopback provider. The first account used five attempts, including a simulated provider spend-limit response that produced manual-filter guidance and preserved the existing results. The sixth attempt showed the application quota message and did not reach the provider. Manual filtering still worked, a second account retained its own allowance, and the simulator worked after restarting without the `openai` profile. No live billing settings were used for this check.
 
+### Pre-trial homepage, onboarding, and ranking scope
+
+On 2026-12-03, the owner confirmed three additions before opening the M5 invited trial to 5–10 friends. The checks below define the first delivery slices. The catalog size and ranking rule are proposed starting points.
+
+| Slice | First delivery and acceptance |
+| --- | --- |
+| Homepage film cards (FR-03, FR-11, AT-07) | Keep search prominent and show up to six catalog films on the unfiltered homepage, ordered by release year descending with unknown years last and film ID as the tie-breaker. A sparse catalog shows the available films. Each card links to film details and falls back to a text cover. Use licensed posters only after individual verification and attribution. Signed-in members see up to three recently updated Watched entries from their own records and can open Recommendations. Guests see the public cards. A search shows results in place of the browse and recent sections. |
+| Trial seed (FR-03, FR-04) | Propose 24 distinct films for the first trial seed, including at least six with a confirmed title, release year, and linked director. Review the seed before inviting participants. The development sample can exercise the homepage layout now. Poster availability is tracked separately under [AF-05](05-data-sources-and-compliance.md#02-engineering-constraints-and-asset-lifecycle). |
+| Skippable onboarding (FR-01, FR-06, FR-07, AT-02, AT-05) | Show the optional flow after the first successful sign-in of a newly registered member. Offer catalog search and suggest selecting three to five films. A film has at most one status. Watched supports an optional 0.5–5.0 rating in half-star steps. Watchlist records interest. Verify that finishing saves only the explicit choices, declared errors allow a retry, and skipping changes no viewing records. Completion and skip are account-specific and suppress the prompt on later sign-ins. Existing members proceed directly to their normal destination. |
+| Watchlist ranking experiment (FR-08, AT-06) | Apply watched exclusion and hard runtime limits first. For equal baseline rating scores, prefer a film sharing a director with another film on that member's Watchlist. A tie still resolves by film ID. For example, adding **Inception** to Watchlist may move eligible **Dunkirk** ahead of a tied eligible film by a different director. Adding it under another account has no effect. Verify that the watched, over-limit, and unknown-runtime cases remain excluded when applicable. Show a watchlist-based reason only when the signal affected ranking. |
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

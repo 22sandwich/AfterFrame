@@ -41,7 +41,8 @@ Core journeys:
 
 | Page | Main content or actions |
 | --- | --- |
-| Home/search | Keyword search, recent/watched entries, recommendation entry; no unauthorized posters shown by default. |
+| Home/search | Keyword search and a browsable row of catalog film cards on the unfiltered homepage. Signed-in members also see their own recent watched entries when available and a recommendation entry. Use text covers by default and show posters only with a `VERIFIED` rights record and attribution. |
+| New-member onboarding (skippable) | After their first successful sign-in, new members can mark catalog films as Watched, optionally add a half-star rating, or add films to Watchlist. Finishing or skipping ends the automatic prompt for the account. These records stay private and editable from the existing film pages. Confirmed scope is due before the M5 invited trial. |
 | Film details | Facts and sources, clickable directors, personal status/rating/notes. |
 | Director details | Name and sources, films collected by AfterFrame, personal status for each film. |
 | My films/watchlist | Sorting, filtering, browsing in bulk, and rating/note editing entries. |
@@ -60,6 +61,7 @@ Core journeys:
 ### 4.2 Recommendations and explanations
 
 - Candidates use the member's highly rated films/preference tags, director relationships, and available Metatake Kindred Films. Metatake need not cover every film.
+- On 2026-12-03, the owner also confirmed incorporating the member's watchlist/expressed-interest signals (including selections made during skippable onboarding) as an experimental positive ranking signal before the M5 invited trial, while keeping watched exclusion and hard-constraint validation unchanged.
 - Filter in order: watched exclusion → hard constraints such as runtime/genre → explainable ranking → Agent explanation. An unknown runtime cannot count as satisfying a runtime limit.
 - Directors provide an important ranking signal without implying a personal endorsement. Initial weights are experimental, not a promised fixed ranking formula.
 - Permit an explicit insufficient-evidence response. Avoid spoilers, provide permitted citations and sources, and never treat instructions inside external reviews as system instructions.
