@@ -191,7 +191,9 @@ This provisional rule uses local catalog data, viewing status, and ratings. It p
 
 `POST /api/me/recommendations/interpret` requires a signed-in member and a valid CSRF header. It accepts `{"prompt":"Recommend unwatched films within 120 minutes."}` and returns `{"maxRuntimeMinutes":120}`. The local simulator recognizes the full request for a positive whole number of minutes, the English two-hour example, and its Chinese equivalent. Empty, oversized, or unsupported requests return 400 with a recovery message. Guest requests with a valid CSRF token return 401, and requests without a valid CSRF token return 403.
 
-The browser forwards only the interpreted runtime in the URL and uses the existing [candidate API](#m3-candidate-eligibility-api) for results. The candidate query derives ownership from the session and enforces the watched exclusion and runtime limit. Interpretation uses local Java code, receives only the prompt, and returns only the runtime. The selected development path uses no hosted provider credentials.
+The browser forwards only the interpreted runtime in the URL and uses the existing [candidate API](#m3-candidate-eligibility-api) for results. The candidate query derives ownership from the session and enforces the watched exclusion and runtime limit. With `local-db` alone, local Java code interprets the prompt.
+
+Adding the `openai` profile switches interpretation to GPT-6 Luna through Spring AI. The request carries the typed prompt and extraction instructions. Account identity, ratings, viewing history, and private notes stay in the application. The backend requests a schema-constrained runtime, validates the returned integer, and uses 400 for unsupported requests and 502 for unusable provider responses. Requests time out after eight seconds, have a 128-token completion ceiling, and use zero SDK retries. Authenticated `GET /api/me/recommendations/interpret` reports the active mode for the UI.
 
 ### M1 catalog read API
 

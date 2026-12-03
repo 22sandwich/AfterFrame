@@ -15,7 +15,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Personal records | Watched/watchlist status, ratings, viewing dates, and reviews/notes. Data is private by default and isolated by account. |
 | Rating scale | On 2026-12-02, the owner chose option A in the project chat: 0.5 to 5 stars in half-star increments. |
 | Recommendations | Prioritize personal ratings, notes, and director signals. Metatake supplies available interpretations and related candidates; Spring AI provides natural-language interaction and sourced explanations. |
-| M4 development model | On 2026-12-03, the owner chose to start natural-language recommendation testing with a simulated model. The provider, model, and live test budget remain open. |
+| M4 development model | On 2026-12-03, the owner chose to start testing with a simulated model and then selected OpenAI GPT-6 Luna for the first live runtime interpretation test. The live test budget and rollout quotas remain open. |
 | v1.0 exclusions | No friends, two-person recommendations, director film-rating rankings, payments, public registration, or production MovieLens integration. |
 | v2.0 | Friend requests/relationships, Movie Match, and rankings by average ratings of a director's films. Navigation visibility and visibility to other users are separate controls. |
 

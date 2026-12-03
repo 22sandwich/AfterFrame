@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.afterframe.backend.catalog.CatalogQueries;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -24,9 +25,11 @@ class RecommendationCandidateController {
     private static final Pattern TWO_HOURS_PROMPT = Pattern.compile(
             "(?:recommend unwatched films within two hours[.!?]?|推荐两小时以内、我没看过的电影[。！？]?)");
     private final CatalogQueries catalog;
+    private final OpenAiRecommendationInterpreter openAi;
 
-    RecommendationCandidateController(CatalogQueries catalog) {
+    RecommendationCandidateController(CatalogQueries catalog, ObjectProvider<OpenAiRecommendationInterpreter> mode) {
         this.catalog = catalog;
+        this.openAi = mode.getIfAvailable();
     }
 
     @GetMapping("/api/me/recommendations/candidates")
@@ -47,6 +50,14 @@ class RecommendationCandidateController {
         if (prompt == null || prompt.isBlank() || prompt.length() > 300) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a request of 1 to 300 characters.");
         }
+        if (openAi != null) {
+            Integer runtime = openAi.interpret(prompt.strip());
+            if (runtime == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Ask for unwatched films with a maximum runtime, such as within two hours.");
+            }
+            return new InterpretedConstraints(runtime);
+        }
         String normalized = prompt.strip().toLowerCase(Locale.ROOT);
         if (TWO_HOURS_PROMPT.matcher(normalized).matches()) {
             return new InterpretedConstraints(120);
@@ -57,6 +68,11 @@ class RecommendationCandidateController {
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "The simulator could not read that request. Try: Recommend unwatched films within 120 minutes.");
+    }
+
+    @GetMapping("/api/me/recommendations/interpret")
+    InterpreterMode mode() {
+        return new InterpreterMode(openAi == null ? "simulation" : "openai");
     }
 
     private static Integer parseRuntimeLimit(String value) {
@@ -78,4 +94,6 @@ class RecommendationCandidateController {
     record RecommendationRequest(String prompt) {}
 
     record InterpretedConstraints(int maxRuntimeMinutes) {}
+
+    record InterpreterMode(String mode) {}
 }

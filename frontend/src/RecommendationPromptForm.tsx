@@ -1,8 +1,10 @@
 import type { FormEvent } from 'react'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
+import { usePrivateRecord } from './ViewingRecords'
 
 export function RecommendationPromptForm() {
   const { pending, error, run } = useIdentityAction()
+  const mode = usePrivateRecord<{ mode: 'simulation' | 'openai' }>('/api/me/recommendations/interpret')
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -19,7 +21,9 @@ export function RecommendationPromptForm() {
     <form className="recommendation-prompt" onSubmit={submit}>
       <div className="recommendation-prompt-controls">
         <label>
-          <span>Ask for films <small>(simulation)</small></span>
+          <span>Ask for films {mode.status === 'ready' && mode.data && (
+            <small>({mode.data.mode === 'openai' ? 'GPT-6 Luna' : 'simulation'})</small>
+          )}</span>
           <input name="prompt" type="text" required maxLength={300} disabled={pending}
             aria-describedby="recommendation-prompt-example" />
         </label>

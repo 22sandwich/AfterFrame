@@ -248,6 +248,25 @@ Sign in and open [Recommendations](http://127.0.0.1:5173/recommendations). Under
 
 Use **Recommend unwatched films within 100 minutes** to verify the empty state, or append **only comedies** to the 120-minute request to see the unsupported-request message. The simulator also accepts **Recommend unwatched films within two hours** and **推荐两小时以内、我没看过的电影**. The manual runtime filter remains available.
 
+## Try GPT-6 Luna
+
+Create a project key in the [OpenAI API dashboard](https://platform.openai.com/api-keys), enable API billing for that project, and stop the old backend before rebuilding. From `backend/`, use the following PowerShell commands. Enter the key at the masked prompt.
+
+```powershell
+.\mvnw.cmd -B -ntp -DskipTests package
+if ($LASTEXITCODE -ne 0) { throw 'Backend build failed.' }
+$key = Read-Host 'OpenAI API key' -AsSecureString
+$env:OPENAI_API_KEY = [pscredential]::new('openai', $key).GetNetworkCredential().Password
+try {
+    java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,openai
+} finally {
+    Remove-Item Env:OPENAI_API_KEY
+    Remove-Variable key
+}
+```
+
+Keep the frontend running, sign in again, and look for **Ask for films (GPT-6 Luna)** on [Recommendations](http://127.0.0.1:5173/recommendations). Try **Find a film I haven't watched that fits within an hour and a half**. This live mode sends the entered request to OpenAI and uses the existing member filters for the results. Start with the `local-db` profile alone for the simulator.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
