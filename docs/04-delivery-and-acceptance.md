@@ -180,6 +180,26 @@ To pause live calls, restart the backend with `local-db` and omit the `openai` p
 
 On 2026-12-03, Edge verified the proposed daily value using the production frontend build, packaged backend, disposable PostgreSQL, and a loopback provider. The first account used five attempts, including a simulated provider spend-limit response that produced manual-filter guidance and preserved the existing results. The sixth attempt showed the application quota message and did not reach the provider. Manual filtering still worked, a second account retained its own allowance, and the simulator worked after restarting without the `openai` profile. No live billing settings were used for this check.
 
+### Readiness for the invited trial
+
+The local acceptance records support the core journey on development data. Before inviting participants, verify the following against the trial environment.
+
+| Area | Pending work and evidence |
+| --- | --- |
+| Hosting and HTTPS (AT-09) | Choose hosting, deploy the frontend, backend, and database, then verify HTTPS, secure session cookies, monitoring, and a redeployment. |
+| Invitations and account recovery (AT-01) | Configure the trial mail provider and public request throttling. Exercise invitation redemption, verification, sign-in, and password reset against the trial URLs. |
+| Database recovery and privacy (AT-02 / AT-09) | Restore a backup into a separate database and verify the core journey, including isolation between accounts, against the restored data. Finalize the privacy notice, retention, and deletion procedure. |
+| Recommendations (AT-06 / AT-07 / AT-08) | Confirm the trial model mode and apply the [proposed limits](#proposed-trial-model-limits) if live calls are enabled. [Metatake access](05-data-sources-and-compliance.md#metatake-admission-review) is pending provider clarification; any trial with baseline recommendations and text covers needs an explicit scope decision. Confirm how the trial presents source attribution and unavailable fields. |
+| Invited-user acceptance | After operational checks pass, have 5–10 invited participants complete the core journey and record outcomes before closing M5. |
+
+The next operational dependency is choosing the trial hosting and mail configuration so HTTPS, invitation delivery, and recovery can be verified together.
+
+### Spoiler-free baseline acceptance
+
+On 2026-12-03, Edge verified AT-06 using the production frontend build, packaged backend, local simulator, and disposable PostgreSQL populated with the eight-film development sample. An account added a synthetic spoiler to its private note for **Dunkirk**, then requested unwatched films within two hours. **Dunkirk** showed the 120-minute fit and a reason based on ratings of another Christopher Nolan film. The candidate response contained the film's catalog summary and structured director evidence. The synthetic spoiler was absent from the response and from both accounts' recommendation pages.
+
+After the first account marked **Dunkirk** watched, the film disappeared from its recommendation results. The second account still saw it and both accounts used text covers. This verifies the local spoiler-avoidance and AT-07 fallback paths. External review excerpts and any recommendations based on them remain outside this check.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
