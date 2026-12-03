@@ -24,6 +24,7 @@ type DirectorEvidence = { directorId: number; ratedFilmCount: number }
 type RecommendationPage = FilmPage & {
   maxRuntimeMinutes?: number | null
   directorEvidence?: Readonly<Partial<Record<number, DirectorEvidence>>>
+  watchlistEvidence?: Readonly<Partial<Record<number, number>>>
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
@@ -160,10 +161,11 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
   )
 }
 
-function RecommendationCard({ film, evidence, runtimeLimit }: {
-  film: Film; evidence?: DirectorEvidence; runtimeLimit: number | null
+function RecommendationCard({ film, evidence, watchlistDirectorId, runtimeLimit }: {
+  film: Film; evidence?: DirectorEvidence; watchlistDirectorId?: number; runtimeLimit: number | null
 }) {
   const director = film.directors.find(item => item.id === evidence?.directorId)
+  const watchlistDirector = film.directors.find(item => item.id === watchlistDirectorId)
   const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
   return (
     <FilmCard film={film}>
@@ -173,7 +175,11 @@ function RecommendationCard({ film, evidence, runtimeLimit }: {
           <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
             <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
         )}
-        {!fitsRuntime && !director && <p>Unwatched in your records.</p>}
+        {watchlistDirector && (
+          <p>Moved up because another film by <a href={`/directors/${watchlistDirector.id}`}>{watchlistDirector.name}</a>{' '}
+            is on your watchlist.</p>
+        )}
+        {!fitsRuntime && !director && !watchlistDirector && <p>Unwatched in your records.</p>}
       </div>
     </FilmCard>
   )
@@ -225,6 +231,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
             <ul className="recommendation-grid">
               {result.items.map(film => (
                 <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
+                  watchlistDirectorId={result.watchlistEvidence?.[film.id]}
                   runtimeLimit={appliedLimit} />
               ))}
             </ul>

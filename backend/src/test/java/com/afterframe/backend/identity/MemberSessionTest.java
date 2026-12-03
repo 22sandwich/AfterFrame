@@ -773,6 +773,71 @@ class MemberSessionTest {
                 browser.csrf()).statusCode());
     }
 
+    @Test
+    void watchlistOnlyBreaksEqualScoresForEligibleFilmsAndReportsActualMoves() throws Exception {
+        long shared = 901;
+        long otherDirector = 902;
+        jdbc.update("INSERT INTO directors (id, display_name) OVERRIDING SYSTEM VALUE VALUES (?, ?), (?, ?)",
+                shared, "Watchlist fixture director", otherDirector, "Watchlist fixture rival");
+        String viewer = "watchlist-fixture-viewer@example.test";
+        String other = "watchlist-fixture-other@example.test";
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP), (?, ?, CURRENT_TIMESTAMP)
+                """, viewer, hash, other, hash);
+        try (var member = new Browser(); var another = new Browser()) {
+            long early = watchlistFixtureFilm(901, "early", 20, shared);
+            long rival = watchlistFixtureFilm(902, "rival", 20, otherDirector);
+            long promoted = watchlistFixtureFilm(903, "promoted", 20, shared);
+            long seed = watchlistFixtureFilm(904, "seed", 20, shared);
+            watchlistFixtureFilm(905, "over limit", 21, shared);
+            watchlistFixtureFilm(906, "unknown runtime", null, shared);
+            long watched = watchlistFixtureFilm(907, "watched", 20, shared);
+            long ratingSource = watchlistFixtureFilm(908, "rating source", 21, otherDirector);
+            assertEquals(200, member.login(viewer, PASSWORD, member.csrf()).statusCode());
+            assertEquals(200, another.login(other, PASSWORD, another.csrf()).statusCode());
+            saveStatus(member, watched, "WATCHED");
+            saveStatus(another, watched, "WATCHED");
+            String path = "/api/me/recommendations/candidates?maxRuntimeMinutes=20";
+            assertEquals(List.of(early, rival, promoted, seed), candidateIds(candidatePage(member, path)));
+
+            saveStatus(member, seed, "WATCHLIST");
+            var page = candidatePage(member, path);
+            assertEquals(List.of(early, promoted, rival, seed), candidateIds(page));
+            var reason = page.path("watchlistEvidence");
+            assertEquals(1, reason.size());
+            assertEquals(shared, reason.path(Long.toString(promoted)).longValue());
+            assertEquals(List.of(promoted), candidateIds(candidatePage(member, path + "&page=1&size=1")));
+            assertEquals(List.of(early, rival, promoted, seed), candidateIds(candidatePage(another, path)));
+            assertTrue(candidatePage(another, path).path("watchlistEvidence").isEmpty());
+
+            saveRating(member, ratingSource, 5);
+            var rated = candidatePage(member, path);
+            assertEquals(List.of(rival, early, promoted, seed), candidateIds(rated));
+            assertTrue(rated.path("watchlistEvidence").isEmpty());
+        } finally {
+            jdbc.update("DELETE FROM user_movies WHERE movie_id BETWEEN 901 AND 908");
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id BETWEEN 901 AND 908");
+            jdbc.update("DELETE FROM users WHERE email IN (?, ?)", viewer, other);
+            jdbc.update("DELETE FROM movies WHERE title LIKE 'Watchlist fixture %'");
+            jdbc.update("DELETE FROM directors WHERE id IN (?, ?)", shared, otherDirector);
+        }
+    }
+
+    private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
+        jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
+                id, "Watchlist fixture " + label, runtime);
+        jdbc.update("INSERT INTO movie_directors (movie_id, director_id) VALUES (?, ?)", id, director);
+        return id;
+    }
+
+    private static List<Long> candidateIds(JsonNode page) {
+        var ids = new ArrayList<Long>();
+        page.path("items").forEach(item -> ids.add(item.path("id").longValue()));
+        return ids;
+    }
+
     private static JsonNode candidatePage(Browser browser, String path) throws Exception {
         var response = browser.get(path);
         assertEquals(200, response.statusCode(), response::body);

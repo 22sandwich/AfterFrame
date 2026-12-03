@@ -188,13 +188,15 @@ The response uses the catalog film page shape with `items`, `page`, `size`, and 
 
 Eligible films are sorted before pagination using the current member's ratings of other films. For each candidate director, average the member's ratings of that director's other films. For a film with several directors, use the highest available average. A film with no rating evidence uses the scale midpoint (2.75 stars) for ordering. Equal scores are sorted by internal film ID. The API returns film facts and director links and keeps ratings and preference scores on the server.
 
-This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. On 2026-12-03, the owner confirmed adding a watchlist signal before the M5 invited trial. The [first experiment](04-delivery-and-acceptance.md#pre-trial-homepage-onboarding-and-ranking-scope) proposes breaking equal rating-based scores by whether a candidate shares a director with another film on the current member's Watchlist. The existing film-ID order resolves further ties. The signal is an experiment alongside the existing rule. The broader 35/25/20/20 hypothesis and this extension remain open for implementation and evaluation.
+This provisional rule uses local catalog data, viewing status, and ratings. The [pre-trial experiment](04-delivery-and-acceptance.md#pre-trial-homepage-onboarding-and-ranking-scope) breaks equal rating-based scores by whether a candidate shares a director with another film on the current member's Watchlist. Film ID resolves further ties. The existing rating-based score remains the primary sort key. The broader 35/25/20/20 hypothesis remains open.
 
 #### M4 recommendation evidence
 
 The candidate page also returns `maxRuntimeMinutes` (null when no limit is active) and a `directorEvidence` map for the current page. Each entry maps a film ID to the director ID and count of other films whose ratings support that candidate's above-midpoint preference score. A tie between directors uses the lower director ID. Evidence comes from the same query and member session that determine the ranking. Rating values and preference scores stay on the server.
 
-Cards verify the film's known runtime against the active limit and link to the director when there is rating evidence. If an older candidate response omits the applied limit, the page checks the returned runtime against the limit submitted with the query. A card with neither signal labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+Cards verify the film's known runtime against the active limit and link to the director when there is rating evidence. If an older candidate response omits the applied limit, the page checks the returned runtime against the limit submitted with the query. A card without more specific evidence labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+
+The recommendation page also returns `watchlistEvidence`, a map from a displayed film ID to a matching director ID. An entry appears only when that candidate moves ahead of an eligible film with the same baseline score and a lower film ID. This comparison happens before pagination. The card says that another film by the linked director is on the member's Watchlist. Only the director ID is used in the response.
 
 ### M4 simulated recommendation requests
 
