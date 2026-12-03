@@ -152,7 +152,7 @@ On 2026-12-03, the [implementation through PR #34](https://github.com/22sandwich
 - **FR-12 / AT-08 (over-quota case).** With a daily limit of two, two attempts reached the test server and the third displayed the quota message without reaching it. The manual runtime filter still worked, and the second account could submit its own request.
 - **Build and database checks.** All 38 backend tests passed, the frontend production build succeeded, and the packaged backend reported healthy in standalone and database modes. Flyway upgraded V7 to V8, and a restart preserved the catalog and per-account usage counts. The simulator continued to work with the first account's live allowance exhausted.
 
-The real GPT-6 Luna request evidence remains the owner check from PR #31. This run covered the combined application behavior through the local HTTP test server. External enrichment, deployment limits, and the remaining AT-08 scenarios still need verification.
+On 2026-12-03, a separate smoke test sent one real GPT-6 Luna request from the same packaged implementation. The browser applied the 120-minute filter, ranked **Dunkirk** first, and displayed both the runtime and director rating reasons. The local HTTP test server supplied the over-quota evidence above. External enrichment, deployment limits, and the remaining AT-08 scenarios still need verification.
 
 ## 02 Definition of Done for each feature
 
