@@ -101,8 +101,8 @@ class InvitationService {
         long userId;
         try {
             userId = jdbc.sql("""
-                    INSERT INTO users (email, email_verified_at, password_hash)
-                    VALUES (:email, :verifiedAt, :passwordHash)
+                    INSERT INTO users (email, email_verified_at, password_hash, onboarding_pending)
+                    VALUES (:email, :verifiedAt, :passwordHash, true)
                     RETURNING id
                     """)
                     .param("email", verifiedEmail.strip())

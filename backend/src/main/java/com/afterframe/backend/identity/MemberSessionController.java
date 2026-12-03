@@ -1,5 +1,7 @@
 package com.afterframe.backend.identity;
 
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -16,9 +18,11 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -29,12 +33,14 @@ class MemberSessionController {
     private final AuthenticationManager authentication;
     private final SessionAuthenticationStrategy sessions;
     private final SecurityContextRepository contexts;
+    private final MemberOnboarding onboarding;
 
     MemberSessionController(AuthenticationManager authentication, SessionAuthenticationStrategy sessions,
-                            SecurityContextRepository contexts) {
+                            SecurityContextRepository contexts, MemberOnboarding onboarding) {
         this.authentication = authentication;
         this.sessions = sessions;
         this.contexts = contexts;
+        this.onboarding = onboarding;
     }
 
     @GetMapping("/csrf")
@@ -66,14 +72,22 @@ class MemberSessionController {
 
     @GetMapping("/session")
     SessionView session(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal principal) {
-        return new SessionView(principal.id(), principal.getUsername(), principal.role());
+        return new SessionView(principal.id(), principal.getUsername(), principal.role(), onboarding.pending(principal.id()));
+    }
+
+    @PutMapping("/onboarding")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void completeOnboarding(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal principal,
+                            @RequestBody OnboardingRequest request) {
+        onboarding.complete(principal.id(), request.selections());
     }
 
     private static ResponseStatusException signInRejected() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The email or password is incorrect.");
     }
 
-    record SessionView(long id, String email, String role) {}
+    record SessionView(long id, String email, String role, boolean onboardingPending) {}
+    record OnboardingRequest(List<MemberOnboarding.Selection> selections) {}
     record CsrfView(String headerName, String token) {}
 
     record LoginRequest(String email, String password) {

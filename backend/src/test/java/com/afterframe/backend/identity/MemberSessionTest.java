@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +109,63 @@ class MemberSessionTest {
     @AfterAll
     static void stop() {
         if (context != null) context.close();
+    }
+
+    @Test
+    void completesOrSkipsOnboardingOncePerNewAccount() throws Exception {
+        var invitations = context.getBean(InvitationService.class);
+        long administrator = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'",
+                Long.class);
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        String first = "onboarding-first@example.test";
+        String second = "onboarding-second@example.test";
+        for (String address : List.of(first, second)) {
+            Instant now = Instant.now();
+            var invitation = invitations.issue(administrator, now.plusSeconds(3600));
+            invitations.registerVerifiedAccount(invitation.code(), address, now, hash);
+            jdbc.update("DELETE FROM invitations WHERE id = ?", invitation.id());
+        }
+        String path = "/api/auth/onboarding";
+        String session = "/api/auth/session";
+        String movie = "/api/me/movies/1";
+        var watched = Map.of("movieId", 1, "status", "WATCHED", "rating", 4.5);
+        var watchlist = Map.of("movieId", 2, "status", "WATCHLIST");
+        var chosen = Map.of("selections", List.of(watched, watchlist));
+        try (var a = new Browser(); var b = new Browser(); var guest = new Browser()) {
+            assertEquals(401, guest.write("PUT", path, chosen, guest.csrf()).statusCode());
+            var login = a.login(first, PASSWORD, a.csrf());
+            assertEquals(200, login.statusCode());
+            assertTrue(json.readTree(login.body()).path("onboardingPending").booleanValue());
+            assertEquals(200, b.login(second, PASSWORD, b.csrf()).statusCode());
+            assertEquals(403, a.write("PUT", path, chosen, null).statusCode());
+
+            assertEquals(404, a.write("PUT", path, Map.of("selections",
+                    List.of(watched, Map.of("movieId", 999, "status", "WATCHLIST"))), a.csrf()).statusCode());
+            assertEquals(204, a.get(movie).statusCode());
+            assertEquals(204, a.get(movie + "/journal").statusCode());
+            assertTrue(json.readTree(a.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(400, a.write("PUT", path, Map.of("selections",
+                    List.of(watched, watched)), a.csrf()).statusCode());
+
+            assertEquals(204, a.write("PUT", path, chosen, a.csrf()).statusCode());
+            assertEquals("WATCHED", json.readTree(a.get(movie).body()).path("status").stringValue());
+            assertEquals(4.5, json.readTree(a.get(movie + "/journal").body()).path("rating").doubleValue());
+            assertEquals("WATCHLIST", json.readTree(a.get("/api/me/movies/2").body()).path("status").stringValue());
+            assertFalse(json.readTree(a.get(session).body()).path("onboardingPending").booleanValue());
+            assertTrue(json.readTree(b.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(204, b.write("PUT", path, Map.of("selections", List.of()), b.csrf()).statusCode());
+            assertFalse(json.readTree(b.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(204, b.get(movie).statusCode());
+            assertEquals(204, b.get(movie + "/journal").statusCode());
+        }
+        try (var returning = new Browser()) {
+            var login = returning.login(first, PASSWORD, returning.csrf());
+            assertEquals(200, login.statusCode());
+            assertFalse(json.readTree(login.body()).path("onboardingPending").booleanValue());
+            assertEquals(204, returning.write("PUT", path, Map.of("selections",
+                    List.of(Map.of("movieId", 1, "status", "WATCHLIST"))), returning.csrf()).statusCode());
+            assertEquals("WATCHED", json.readTree(returning.get(movie).body()).path("status").stringValue());
+        }
     }
 
     @Test
