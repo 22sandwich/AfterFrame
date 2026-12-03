@@ -201,6 +201,12 @@ The browser forwards only the interpreted runtime in the URL and uses the existi
 
 Adding the `openai` profile switches interpretation to GPT-6 Luna through Spring AI. The request carries the typed prompt and extraction instructions. Account identity, ratings, viewing history, and private notes stay in the application. The model extracts the stated duration and quotes the phrase defining the boundary. The backend checks that the phrase occurs in the request and computes the whole-minute limit. An inclusive 90-minute bound keeps 90, and a strictly shorter bound yields 89. Unsupported requests return 400, and unusable provider responses return 502. Requests time out after eight seconds, have a 128-token completion ceiling, and use zero SDK retries. Authenticated `GET /api/me/recommendations/interpret` reports the active mode for the UI.
 
+#### M4 live-model request quota
+
+Set `AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT` to a positive integer to cap live requests per signed-in member and UTC calendar day. The default, zero, leaves the cap disabled. The server checks basic request validity and then reserves quota in PostgreSQL before it calls the model. Concurrent requests share the same counter. Attempts count once dispatched, including provider errors and unsupported replies. Flyway V8 stores the latest day and count per member.
+
+When the cap is reached, the endpoint returns 429 with the UTC reset time and points the member to the manual runtime filter. Manual filtering and simulation use their existing paths. The application counts requests and the provider tracks spending separately.
+
 ### M1 catalog read API
 
 The `local-db` web profile serves the read-only catalog over loopback. The M1 implementation returns stored catalog facts and source records, with no member data or image assets.

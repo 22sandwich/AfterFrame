@@ -10,6 +10,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -20,9 +23,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -33,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -556,6 +562,48 @@ class MemberSessionTest {
                 assertEquals(400, member.post(path, Map.of("prompt", prompt), member.csrf()).statusCode());
             }
         }
+    }
+
+    @Test
+    void concurrentOpenAiQuotaReservationsRespectTheLimitAndResetForTheNextUtcDay() throws Exception {
+        long member = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-viewer@example.test'", Long.class);
+        long other = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-admin@example.test'", Long.class);
+        var client = JdbcClient.create(jdbc);
+        new OpenAiRequestQuota(client, 0).reserve(member);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM openai_request_usage WHERE user_id = ?",
+                Integer.class, member));
+        jdbc.update("""
+                INSERT INTO openai_request_usage (user_id, usage_day, request_count)
+                VALUES (?, (statement_timestamp() AT TIME ZONE 'UTC')::date - 1, 99)
+                """, member);
+        var quota = new OpenAiRequestQuota(client, 2);
+        var start = new CyclicBarrier(4);
+        Callable<Integer> reserve = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            try {
+                quota.reserve(member);
+                return 200;
+            } catch (ResponseStatusException failure) {
+                return failure.getStatusCode().value();
+            }
+        };
+        try (var threads = Executors.newFixedThreadPool(4)) {
+            var results = threads.invokeAll(List.of(reserve, reserve, reserve, reserve), 10, TimeUnit.SECONDS);
+            var statuses = new ArrayList<Integer>();
+            for (var result : results) {
+                statuses.add(result.get());
+            }
+            statuses.sort(Integer::compare);
+            assertEquals(List.of(200, 200, 429, 429), statuses);
+        }
+        var reached = assertThrows(ResponseStatusException.class, () -> quota.reserve(member));
+        assertEquals(429, reached.getStatusCode().value());
+        assertTrue(reached.getReason().contains("00:00 UTC"));
+        quota.reserve(other);
+        assertEquals(2, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",
+                Integer.class, member));
+        assertEquals(1, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",
+                Integer.class, other));
     }
 
     private static void saveRating(Browser browser, long id, double rating) throws Exception {

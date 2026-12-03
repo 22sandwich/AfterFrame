@@ -26,10 +26,13 @@ class RecommendationCandidateController {
             "(?:recommend unwatched films within two hours[.!?]?|推荐两小时以内、我没看过的电影[。！？]?)");
     private final CatalogQueries catalog;
     private final OpenAiRecommendationInterpreter openAi;
+    private final OpenAiRequestQuota quota;
 
-    RecommendationCandidateController(CatalogQueries catalog, ObjectProvider<OpenAiRecommendationInterpreter> mode) {
+    RecommendationCandidateController(CatalogQueries catalog, ObjectProvider<OpenAiRecommendationInterpreter> mode,
+                                      OpenAiRequestQuota quota) {
         this.catalog = catalog;
         this.openAi = mode.getIfAvailable();
+        this.quota = quota;
     }
 
     @GetMapping("/api/me/recommendations/candidates")
@@ -45,12 +48,14 @@ class RecommendationCandidateController {
     }
 
     @PostMapping("/api/me/recommendations/interpret")
-    InterpretedConstraints interpret(@RequestBody RecommendationRequest request) {
+    InterpretedConstraints interpret(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                    @RequestBody RecommendationRequest request) {
         String prompt = request.prompt();
         if (prompt == null || prompt.isBlank() || prompt.length() > 300) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a request of 1 to 300 characters.");
         }
         if (openAi != null) {
+            quota.reserve(member.id());
             Integer runtime = openAi.interpret(prompt.strip());
             if (runtime == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
