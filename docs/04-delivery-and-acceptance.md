@@ -120,6 +120,18 @@ The [member recommendation page](local-development.md#try-baseline-recommendatio
 
 On 2026-12-03, the [M3 development sample](local-development.md#m3-development-sample) expanded a local database from two films to eight, with three directors. The import preserved both original film IDs and attached Wikidata source records to all eight films. The packaged API returned **The Dark Knight** from an English title search and five collected films for Christopher Nolan. **Dunkirk** and **Kill Bill: Volume 1** have known runtimes within 120 minutes and give the manual recommendation walkthrough two different director signals. Fixed fixtures remain the acceptance checks for rating isolation and missing runtimes.
 
+### M3 local acceptance record
+
+On 2026-12-03, the [M3 implementation through PR #28](https://github.com/22sandwich/AfterFrame/pull/28) at `092f3d9` passed the baseline recommendation walkthrough in Edge with the production frontend build, packaged backend, and a disposable PostgreSQL copy of the eight-film catalog. The database copy contained only catalog tables and two new test accounts.
+
+| Check | Evidence |
+| --- | --- |
+| Preferences and cold start (FR-08) | With a 120-minute limit, a new account saw **Kill Bill: Volume 1** before **Dunkirk**. Rating **Inception** five stars and **Pulp Fiction** one star reversed the order. An account with opposite ratings saw **Kill Bill: Volume 1** first. |
+| Runtime and watched exclusion (AT-06) | The 120-minute filter returned the two short films. Marking **Dunkirk** Watched removed it only for that account. A 100-minute limit showed an empty state, and clearing the filter preserved the watched exclusion. Fixed PostgreSQL tests cover the exact 120-minute boundary and unknown runtimes. |
+| Local fallback (AT-07) | The same flow rendered linked text-cover cards using the catalog and existing member records. Guests received a sign-in prompt. |
+
+The packaged backend reported healthy in standalone and database modes, 34 backend tests passed, and the frontend build passed for this implementation. The recommendation PR stack was pending integration at local acceptance. Using private notes as a preference signal and verifying the later AI and external enrichment scenarios remain open.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

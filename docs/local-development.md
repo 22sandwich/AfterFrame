@@ -233,6 +233,15 @@ java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=
 
 With the original sample, rate **Inception** and **Pulp Fiction** using a test account, then compare **Dunkirk** and **Kill Bill: Volume 1** at a 120-minute limit. The two pairs provide separate director signals. The formal release seed list remains open.
 
+### Repeat the M3 acceptance checks
+
+Use a disposable database with the eight-film sample and two fresh member accounts. Start the [backend with PostgreSQL](#connect-the-backend-to-postgresql) and [frontend](#run-the-frontend).
+
+1. Open **Recommendations** as a guest and check for the sign-in prompt. Sign in to the first test account, set **Maximum runtime (minutes)** to **120**, and check that **Dunkirk** and **Kill Bill: Volume 1** both appear.
+2. Rate **Inception** five stars and **Pulp Fiction** one star. Return to the filtered recommendations and confirm **Dunkirk** ranks first. Follow its card and mark the film **Watched**. Confirm that it disappears and **Kill Bill: Volume 1** remains.
+3. Set the limit to **100** and check the empty state. Choose **Clear filter** and confirm that other films return while **Dunkirk** stays excluded.
+4. Switch to the second account and reverse the two ratings. With the **120** limit, confirm that **Kill Bill: Volume 1** ranks first and **Dunkirk** appears again.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
