@@ -193,7 +193,11 @@ On 2026-12-03, the owner confirmed three additions before opening the M5 invited
 
 The first homepage slice was verified locally with an empty database and the eight-film development sample. Edge showed six public text-cover cards, search results in place of the homepage rows, and recent watched entries only for the account that saved them. Film links and the existing recommendation reasons remained usable.
 
-The onboarding slice passed the local first-sign-in walkthrough with two new accounts and an existing account carried through Flyway V8 to V9. A new member saved watched, rating, and watchlist choices together. A second member skipped without saving a draft selection. Both returned to the homepage on later sign-ins. The API regression checks cover transaction rollback for unavailable films, guest and CSRF rejection, duplicate choices, and safe retries. The trial seed, individually verified posters, and watchlist ranking experiment remain pending.
+The onboarding slice passed the local first-sign-in walkthrough with two new accounts and an existing account carried through Flyway V8 to V9. A new member saved watched, rating, and watchlist choices together. A second member skipped without saving a draft selection. Both returned to the homepage on later sign-ins. The API regression checks cover transaction rollback for unavailable films, guest and CSRF rejection, duplicate choices, and safe retries.
+
+The watchlist ranking experiment passed local checks for FR-08 and AT-06. Adding Inception to a test account's watchlist moved Dunkirk from second to first within the 120-minute limit and displayed the shared-director reason. A separate account retained the original order. Backend tests cover watched-film and runtime exclusions, baseline score precedence, and reasons across pages. All 43 backend tests and the frontend build passed, and the recommendation flow was verified in Edge against the packaged backend and PostgreSQL.
+
+The trial seed review, individually verified posters, and the invited trial remain pending.
 
 ## 02 Definition of Done for each feature
 
