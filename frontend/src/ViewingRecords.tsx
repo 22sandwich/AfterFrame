@@ -63,6 +63,26 @@ export function FilmViewingRecord({ movieId }: { movieId: string }) {
   )
 }
 
+export function RecentWatchedFilms() {
+  const state = usePrivateRecord<FilmPage>('/api/me/movies?status=WATCHED')
+  if (state.status !== 'ready' || !state.data?.items.length) return null
+
+  return (
+    <section className="catalog-section" aria-labelledby="recently-watched">
+      <h2 id="recently-watched">Recently watched</h2>
+      <ul className="film-list">
+        {state.data.items.slice(0, 3).map(({ record, title, year }) => (
+          <li key={record.movieId}>
+            <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
+            <p className="film-meta">{year ?? 'Year unknown'}</p>
+          </li>
+        ))}
+      </ul>
+      <p><a href="/my-films?status=WATCHED">View watched films</a></p>
+    </section>
+  )
+}
+
 function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord | null }) {
   const [record, setRecord] = useState(initial)
   const [status, setStatus] = useState<ViewingStatus>(initial?.status ?? 'WATCHLIST')

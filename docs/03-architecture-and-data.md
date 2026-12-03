@@ -117,10 +117,13 @@ The local database web profile supports server-side member sessions. The film an
 | --- | --- |
 | `GET /api/auth/csrf` | Returns `headerName` and `token` for the session. Send that header on login, registration, and logout POST requests. A missing or invalid token returns 403. |
 | `POST /api/auth/login` | Accepts `email` and `password`. Returns the member's `id`, `email`, and `role`, rotates the session ID, and clears the previous CSRF token. Invalid credentials or a disabled account return 401. |
-| `GET /api/auth/session` | Returns the current member's `id`, `email`, and `role`. A missing or expired session returns 401. |
+| `GET /api/auth/session` | Returns the current member's `id`, `email`, `role`, and `onboardingPending`. Login returns the same shape. A missing or expired session returns 401. |
+| `PUT /api/auth/onboarding` | Complete the optional first-sign-in flow with `{"selections":[{"movieId":1,"status":"WATCHED","rating":4.5}]}`, or skip with an empty selection list. Requires the current member session and CSRF token. Returns 204 on completion, skip, or a replay after completion. |
 | `POST /api/auth/logout` | Invalidates the current session, clears the session cookie, and returns 204. |
 
 Fetch a fresh CSRF token after signing in or out. Sessions expire after 30 minutes of inactivity and are kept in the local application process. The `AFSESSION` cookie uses `HttpOnly` and `SameSite=Lax`. Loopback HTTP uses the development cookie setting. HTTPS deployments must enable the secure cookie setting and configure request throttling at the public boundary.
+
+Flyway V9 gives existing accounts a completed onboarding state. Accounts created through a verified invitation start pending. The server clears that flag and saves the selections in the same transaction. A duplicate selection or invalid rating produces 400, and an unavailable film produces 404. A failed save lets the member retry without partial records. The pending flag is durable per account.
 
 ### M2 password reset API
 
@@ -185,13 +188,15 @@ The response uses the catalog film page shape with `items`, `page`, `size`, and 
 
 Eligible films are sorted before pagination using the current member's ratings of other films. For each candidate director, average the member's ratings of that director's other films. For a film with several directors, use the highest available average. A film with no rating evidence uses the scale midpoint (2.75 stars) for ordering. Equal scores are sorted by internal film ID. The API returns film facts and director links and keeps ratings and preference scores on the server.
 
-This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open.
+This provisional rule uses local catalog data, viewing status, and ratings. The [pre-trial experiment](04-delivery-and-acceptance.md#pre-trial-homepage-onboarding-and-ranking-scope) breaks equal rating-based scores by whether a candidate shares a director with another film on the current member's Watchlist. Film ID resolves further ties. The existing rating-based score remains the primary sort key. The broader 35/25/20/20 hypothesis remains open.
 
 #### M4 recommendation evidence
 
 The candidate page also returns `maxRuntimeMinutes` (null when no limit is active) and a `directorEvidence` map for the current page. Each entry maps a film ID to the director ID and count of other films whose ratings support that candidate's above-midpoint preference score. A tie between directors uses the lower director ID. Evidence comes from the same query and member session that determine the ranking. Rating values and preference scores stay on the server.
 
-Cards verify the film's known runtime against the active limit and link to the director when there is rating evidence. If an older candidate response omits the applied limit, the page checks the returned runtime against the limit submitted with the query. A card with neither signal labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+Cards verify the film's known runtime against the active limit and link to the director when there is rating evidence. If an older candidate response omits the applied limit, the page checks the returned runtime against the limit submitted with the query. A card without more specific evidence labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+
+The recommendation page also returns `watchlistEvidence`, a map from a displayed film ID to a matching director ID. An entry appears only when that candidate moves ahead of an eligible film with the same baseline score and a lower film ID. This comparison happens before pagination. The card says that another film by the linked director is on the member's Watchlist. Only the director ID is used in the response.
 
 ### M4 simulated recommendation requests
 
@@ -214,6 +219,7 @@ The `local-db` web profile serves the read-only catalog over loopback. The M1 im
 | Route | Request and response |
 | --- | --- |
 | `GET /api/movies?query=title` | Require a trimmed search term of 1–120 characters. Match a case-insensitive literal substring of the title, original title, or any stored title variant. An optional positive `year` filters by exact year. Return a film page. |
+| `GET /api/movies/browse` | Pre-trial homepage read. Return the first six catalog films by release year descending, with unknown years last and film ID breaking ties. Use the film page shape and public catalog fields only. |
 | `GET /api/movies/{id}` | Return `movie` and `sources` for the positive internal film ID. |
 | `GET /api/directors/{id}/movies` | Return `director`, `sources`, and `collectedFilms` for the positive internal director ID. `collectedFilms` is a film page of titles collected by AfterFrame. |
 

@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +109,63 @@ class MemberSessionTest {
     @AfterAll
     static void stop() {
         if (context != null) context.close();
+    }
+
+    @Test
+    void completesOrSkipsOnboardingOncePerNewAccount() throws Exception {
+        var invitations = context.getBean(InvitationService.class);
+        long administrator = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'",
+                Long.class);
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        String first = "onboarding-first@example.test";
+        String second = "onboarding-second@example.test";
+        for (String address : List.of(first, second)) {
+            Instant now = Instant.now();
+            var invitation = invitations.issue(administrator, now.plusSeconds(3600));
+            invitations.registerVerifiedAccount(invitation.code(), address, now, hash);
+            jdbc.update("DELETE FROM invitations WHERE id = ?", invitation.id());
+        }
+        String path = "/api/auth/onboarding";
+        String session = "/api/auth/session";
+        String movie = "/api/me/movies/1";
+        var watched = Map.of("movieId", 1, "status", "WATCHED", "rating", 4.5);
+        var watchlist = Map.of("movieId", 2, "status", "WATCHLIST");
+        var chosen = Map.of("selections", List.of(watched, watchlist));
+        try (var a = new Browser(); var b = new Browser(); var guest = new Browser()) {
+            assertEquals(401, guest.write("PUT", path, chosen, guest.csrf()).statusCode());
+            var login = a.login(first, PASSWORD, a.csrf());
+            assertEquals(200, login.statusCode());
+            assertTrue(json.readTree(login.body()).path("onboardingPending").booleanValue());
+            assertEquals(200, b.login(second, PASSWORD, b.csrf()).statusCode());
+            assertEquals(403, a.write("PUT", path, chosen, null).statusCode());
+
+            assertEquals(404, a.write("PUT", path, Map.of("selections",
+                    List.of(watched, Map.of("movieId", 999, "status", "WATCHLIST"))), a.csrf()).statusCode());
+            assertEquals(204, a.get(movie).statusCode());
+            assertEquals(204, a.get(movie + "/journal").statusCode());
+            assertTrue(json.readTree(a.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(400, a.write("PUT", path, Map.of("selections",
+                    List.of(watched, watched)), a.csrf()).statusCode());
+
+            assertEquals(204, a.write("PUT", path, chosen, a.csrf()).statusCode());
+            assertEquals("WATCHED", json.readTree(a.get(movie).body()).path("status").stringValue());
+            assertEquals(4.5, json.readTree(a.get(movie + "/journal").body()).path("rating").doubleValue());
+            assertEquals("WATCHLIST", json.readTree(a.get("/api/me/movies/2").body()).path("status").stringValue());
+            assertFalse(json.readTree(a.get(session).body()).path("onboardingPending").booleanValue());
+            assertTrue(json.readTree(b.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(204, b.write("PUT", path, Map.of("selections", List.of()), b.csrf()).statusCode());
+            assertFalse(json.readTree(b.get(session).body()).path("onboardingPending").booleanValue());
+            assertEquals(204, b.get(movie).statusCode());
+            assertEquals(204, b.get(movie + "/journal").statusCode());
+        }
+        try (var returning = new Browser()) {
+            var login = returning.login(first, PASSWORD, returning.csrf());
+            assertEquals(200, login.statusCode());
+            assertFalse(json.readTree(login.body()).path("onboardingPending").booleanValue());
+            assertEquals(204, returning.write("PUT", path, Map.of("selections",
+                    List.of(Map.of("movieId", 1, "status", "WATCHLIST"))), returning.csrf()).statusCode());
+            assertEquals("WATCHED", json.readTree(returning.get(movie).body()).path("status").stringValue());
+        }
     }
 
     @Test
@@ -713,6 +771,71 @@ class MemberSessionTest {
     private static void saveRating(Browser browser, long id, double rating) throws Exception {
         assertEquals(204, browser.write("PUT", "/api/me/movies/" + id + "/rating", Map.of("rating", rating),
                 browser.csrf()).statusCode());
+    }
+
+    @Test
+    void watchlistOnlyBreaksEqualScoresForEligibleFilmsAndReportsActualMoves() throws Exception {
+        long shared = 901;
+        long otherDirector = 902;
+        jdbc.update("INSERT INTO directors (id, display_name) OVERRIDING SYSTEM VALUE VALUES (?, ?), (?, ?)",
+                shared, "Watchlist fixture director", otherDirector, "Watchlist fixture rival");
+        String viewer = "watchlist-fixture-viewer@example.test";
+        String other = "watchlist-fixture-other@example.test";
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP), (?, ?, CURRENT_TIMESTAMP)
+                """, viewer, hash, other, hash);
+        try (var member = new Browser(); var another = new Browser()) {
+            long early = watchlistFixtureFilm(901, "early", 20, shared);
+            long rival = watchlistFixtureFilm(902, "rival", 20, otherDirector);
+            long promoted = watchlistFixtureFilm(903, "promoted", 20, shared);
+            long seed = watchlistFixtureFilm(904, "seed", 20, shared);
+            watchlistFixtureFilm(905, "over limit", 21, shared);
+            watchlistFixtureFilm(906, "unknown runtime", null, shared);
+            long watched = watchlistFixtureFilm(907, "watched", 20, shared);
+            long ratingSource = watchlistFixtureFilm(908, "rating source", 21, otherDirector);
+            assertEquals(200, member.login(viewer, PASSWORD, member.csrf()).statusCode());
+            assertEquals(200, another.login(other, PASSWORD, another.csrf()).statusCode());
+            saveStatus(member, watched, "WATCHED");
+            saveStatus(another, watched, "WATCHED");
+            String path = "/api/me/recommendations/candidates?maxRuntimeMinutes=20";
+            assertEquals(List.of(early, rival, promoted, seed), candidateIds(candidatePage(member, path)));
+
+            saveStatus(member, seed, "WATCHLIST");
+            var page = candidatePage(member, path);
+            assertEquals(List.of(early, promoted, rival, seed), candidateIds(page));
+            var reason = page.path("watchlistEvidence");
+            assertEquals(1, reason.size());
+            assertEquals(shared, reason.path(Long.toString(promoted)).longValue());
+            assertEquals(List.of(promoted), candidateIds(candidatePage(member, path + "&page=1&size=1")));
+            assertEquals(List.of(early, rival, promoted, seed), candidateIds(candidatePage(another, path)));
+            assertTrue(candidatePage(another, path).path("watchlistEvidence").isEmpty());
+
+            saveRating(member, ratingSource, 5);
+            var rated = candidatePage(member, path);
+            assertEquals(List.of(rival, early, promoted, seed), candidateIds(rated));
+            assertTrue(rated.path("watchlistEvidence").isEmpty());
+        } finally {
+            jdbc.update("DELETE FROM user_movies WHERE movie_id BETWEEN 901 AND 908");
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id BETWEEN 901 AND 908");
+            jdbc.update("DELETE FROM users WHERE email IN (?, ?)", viewer, other);
+            jdbc.update("DELETE FROM movies WHERE title LIKE 'Watchlist fixture %'");
+            jdbc.update("DELETE FROM directors WHERE id IN (?, ?)", shared, otherDirector);
+        }
+    }
+
+    private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
+        jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
+                id, "Watchlist fixture " + label, runtime);
+        jdbc.update("INSERT INTO movie_directors (movie_id, director_id) VALUES (?, ?)", id, director);
+        return id;
+    }
+
+    private static List<Long> candidateIds(JsonNode page) {
+        var ids = new ArrayList<Long>();
+        page.path("items").forEach(item -> ids.add(item.path("id").longValue()));
+        return ids;
     }
 
     private static JsonNode candidatePage(Browser browser, String path) throws Exception {

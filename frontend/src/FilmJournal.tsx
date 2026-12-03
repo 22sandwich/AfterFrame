@@ -4,7 +4,7 @@ import { useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
 
 type Journal = { rating: number | null; note: string | null }
-const ratings = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+export const ratings = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
 
 export function FilmJournal({ movieId }: { movieId: string }) {
   const path = `/api/me/movies/${movieId}`

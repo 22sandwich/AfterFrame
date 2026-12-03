@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AdminInvitations } from './AdminInvitations'
-import { FilmViewingRecord, MyFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
-import { FilmJournal } from './FilmJournal'
+import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
+import { FilmJournal, ratings } from './FilmJournal'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 import { RecommendationPromptForm } from './RecommendationPromptForm'
+import { field, useIdentityAction, writeWithCsrf } from './identity'
+import type { Member } from './identity'
 
 type Director = { id: number; name: string }
 type Film = {
@@ -22,6 +24,7 @@ type DirectorEvidence = { directorId: number; ratedFilmCount: number }
 type RecommendationPage = FilmPage & {
   maxRuntimeMinutes?: number | null
   directorEvidence?: Readonly<Partial<Record<number, DirectorEvidence>>>
+  watchlistEvidence?: Readonly<Partial<Record<number, number>>>
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
@@ -143,27 +146,42 @@ function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses 
   )
 }
 
-function RecommendationCard({ film, evidence, runtimeLimit }: {
-  film: Film; evidence?: DirectorEvidence; runtimeLimit: number | null
+function FilmCard({ film, heading: Heading = 'h2', children }: {
+  film: Film; heading?: 'h2' | 'h3'; children?: ReactNode
 }) {
-  const director = film.directors.find(item => item.id === evidence?.directorId)
-  const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
   return (
     <li className="recommendation-card">
-      <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
+      <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
       <div className="recommendation-details">
         <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
         <p><DirectorLinks directors={film.directors} /></p>
-        <div className="recommendation-reason">
-          {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
-          {director && evidence && (
-            <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
-              <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
-          )}
-          {!fitsRuntime && !director && <p>Unwatched in your records.</p>}
-        </div>
+        {children}
       </div>
     </li>
+  )
+}
+
+function RecommendationCard({ film, evidence, watchlistDirectorId, runtimeLimit }: {
+  film: Film; evidence?: DirectorEvidence; watchlistDirectorId?: number; runtimeLimit: number | null
+}) {
+  const director = film.directors.find(item => item.id === evidence?.directorId)
+  const watchlistDirector = film.directors.find(item => item.id === watchlistDirectorId)
+  const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
+  return (
+    <FilmCard film={film}>
+      <div className="recommendation-reason">
+        {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
+        {director && evidence && (
+          <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
+            <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
+        )}
+        {watchlistDirector && (
+          <p>Moved up because another film by <a href={`/directors/${watchlistDirector.id}`}>{watchlistDirector.name}</a>{' '}
+            is on your watchlist.</p>
+        )}
+        {!fitsRuntime && !director && !watchlistDirector && <p>Unwatched in your records.</p>}
+      </div>
+    </FilmCard>
   )
 }
 
@@ -213,6 +231,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
             <ul className="recommendation-grid">
               {result.items.map(film => (
                 <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
+                  watchlistDirectorId={result.watchlistEvidence?.[film.id]}
                   runtimeLimit={appliedLimit} />
               ))}
             </ul>
@@ -283,8 +302,134 @@ function SearchPage({ params }: { params: URLSearchParams }) {
             )}
           </CatalogRequest>
         </section>
-      ) : params.has('query') && <p className="notice" role="alert">Enter a film title to search.</p>}
+      ) : params.has('query') ? (
+        <p className="notice" role="alert">Enter a film title to search.</p>
+      ) : (
+        <>
+          <section className="catalog-section" aria-labelledby="browse-films">
+            <h2 id="browse-films">Browse films</h2>
+            <CatalogRequest<FilmPage> endpoint="/api/movies/browse">
+              {data => data.items.length ? (
+                <ul className="recommendation-grid">
+                  {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
+                </ul>
+              ) : <p className="notice" role="status">The catalog has no films yet.</p>}
+            </CatalogRequest>
+          </section>
+          <RecentWatchedFilms />
+        </>
+      )}
     </>
+  )
+}
+
+type OnboardingSelection = { movieId: number; title: string; status: ViewingStatus; rating: number | null }
+
+function OnboardingPage() {
+  const member = usePrivateRecord<Member>('/api/auth/session')
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<OnboardingSelection[]>([])
+  const { pending, error, run } = useIdentityAction()
+
+  if (member.status === 'loading') return <p className="notice" role="status">Loading your account…</p>
+  if (member.status === 'guest') return <p className="notice"><a href="/sign-in">Sign in</a> to choose films.</p>
+  if (member.status === 'error') return <p className="notice" role="alert">Your account could not be loaded.</p>
+  if (member.status !== 'ready' || !member.data?.onboardingPending) {
+    return <p className="notice"><a href="/">Go to the film catalog</a></p>
+  }
+
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setQuery(field(new FormData(event.currentTarget), 'query').trim())
+  }
+
+  function select(film: Film, status: ViewingStatus | null) {
+    setSelected(previous => {
+      const retained = previous.filter(item => item.movieId !== film.id)
+      return status ? [...retained, { movieId: film.id, title: film.title, status, rating: null }] : retained
+    })
+  }
+
+  function finish(selections: OnboardingSelection[]) {
+    void run(async () => {
+      await writeWithCsrf('/api/auth/onboarding', 'PUT', {
+        selections: selections.map(({ movieId, status, rating }) => ({ movieId, status, rating })),
+      })
+      window.location.assign('/')
+    })
+  }
+
+  const endpoint = query ? `/api/movies?${new URLSearchParams({ query, size: '12' })}` : '/api/movies/browse'
+  return (
+    <section className="hero">
+      <h1>Start with a few films</h1>
+      <p>Choose three to five films you’ve watched or want to watch. You can skip this step.</p>
+      <form className="account-form" onSubmit={search}>
+        <label>Film title<input name="query" type="search" required maxLength={120} disabled={pending} /></label>
+        <button disabled={pending}>Search</button>
+      </form>
+      <section className="catalog-section" aria-label={query ? 'Search results' : 'Films to choose from'}>
+        <h2>{query ? 'Search results' : 'Browse films'}</h2>
+        <CatalogRequest<FilmPage> key={endpoint} endpoint={endpoint}>
+          {data => data.items.length ? (
+            <ul className="film-list">
+              {data.items.map(film => {
+                const choice = selected.find(item => item.movieId === film.id)
+                return (
+                  <li key={film.id}>
+                    <div><h3>{film.title}</h3><p>{film.year ?? 'Year unknown'}</p></div>
+                    <div className="onboarding-controls">
+                      <label>Status
+                        <select aria-label={`Status for ${film.title}`} value={choice?.status ?? ''} disabled={pending}
+                          onChange={event => select(film, viewingStatus(event.currentTarget.value))}>
+                          <option value="">Select status</option>
+                          <option value="WATCHED">Watched</option>
+                          <option value="WATCHLIST">Want to watch</option>
+                        </select>
+                      </label>
+                      {choice?.status === 'WATCHED' && (
+                        <label>Rating (optional)
+                          <select aria-label={`Rating for ${film.title}`} value={choice.rating ?? ''} disabled={pending}
+                            onChange={event => {
+                              const rating = event.currentTarget.value
+                              setSelected(previous => previous.map(item => item.movieId === film.id
+                                ? { ...item, rating: rating ? Number(rating) : null } : item))
+                            }}>
+                            <option value="">No rating</option>
+                            {ratings.map(rating => <option key={rating} value={rating}>{rating} / 5 stars</option>)}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="notice" role="status">{query ? 'No films match your search.' : 'The catalog has no films yet.'}</p>}
+        </CatalogRequest>
+      </section>
+      {selected.length > 0 && (
+        <section className="catalog-section" aria-labelledby="onboarding-selections">
+          <h2 id="onboarding-selections">Your selections ({selected.length})</h2>
+          <ul className="film-list">
+            {selected.map(item => (
+              <li key={item.movieId}>
+                <div><h3>{item.title}</h3><p>{statusLabels[item.status]}{item.rating !== null && ` · ${item.rating} / 5`}</p></div>
+                <button type="button" className="text-button" disabled={pending} aria-label={`Remove ${item.title}`}
+                  onClick={() => setSelected(previous => previous.filter(selection => selection.movieId !== item.movieId))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="account-links">
+        <button type="button" disabled={pending || !selected.length} onClick={() => finish(selected)}>Save and continue</button>
+        <button type="button" className="text-button" disabled={pending} onClick={() => finish([])}>Skip for now</button>
+      </div>
+      {error && <p className="notice" role="alert">{error}</p>}
+    </section>
   )
 }
 
@@ -363,6 +508,7 @@ export function App() {
   if (pathname === '/') page = <SearchPage params={params} />
   else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'} />
   else if (pathname === '/register') page = <Register />
+  else if (pathname === '/onboarding') page = <OnboardingPage />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/admin/invitations') page = <AdminInvitations beforeId={params.get('beforeId')} />
   else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />

@@ -1,11 +1,15 @@
 package com.afterframe.backend.identity;
 
+import java.math.BigDecimal;
+
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 final class IdentityInput {
+    private static final BigDecimal HALF_STAR = new BigDecimal("0.5");
+
     private IdentityInput() {}
 
     static String email(String input) {
@@ -31,5 +35,13 @@ final class IdentityInput {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must contain 8 to 128 characters.");
         }
         return password;
+    }
+
+    static int ratingHalfStars(BigDecimal rating) {
+        if (rating == null || rating.compareTo(HALF_STAR) < 0 || rating.compareTo(BigDecimal.valueOf(5)) > 0
+                || rating.remainder(HALF_STAR).signum() != 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a rating from 0.5 to 5 in half-star steps.");
+        }
+        return rating.divide(HALF_STAR).intValueExact();
     }
 }

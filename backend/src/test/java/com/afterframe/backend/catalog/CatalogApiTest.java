@@ -74,6 +74,36 @@ class CatalogApiTest {
     }
 
     @Test
+    void browsesAtMostSixPublicFilmsWithStableOrdering() throws Exception {
+        var smallCatalog = get("/api/movies/browse", 200);
+        assertEquals(3, smallCatalog.path("items").size());
+        assertEquals(2, smallCatalog.path("items").get(0).path("id").intValue());
+        assertEquals(1, smallCatalog.path("items").get(1).path("id").intValue());
+        assertTrue(smallCatalog.path("items").get(2).path("year").isNull());
+        assertFalse(smallCatalog.path("hasMore").booleanValue());
+
+        var jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("""
+                INSERT INTO movies (title, year) VALUES
+                    ('Homepage fixture A', 2024), ('Homepage fixture B', 2024),
+                    ('Homepage fixture C', 2001), ('Homepage fixture D', 2000)
+                """);
+        try {
+            var browse = get("/api/movies/browse", 200);
+            var items = browse.path("items");
+            assertEquals(6, items.size());
+            assertEquals(2, items.get(0).path("id").intValue());
+            assertEquals("Homepage fixture A", items.get(1).path("title").stringValue());
+            assertEquals("Homepage fixture B", items.get(2).path("title").stringValue());
+            assertEquals(1, items.get(5).path("id").intValue());
+            assertTrue(browse.path("hasMore").booleanValue());
+        } finally {
+            jdbc.update("DELETE FROM movies WHERE title IN (?, ?, ?, ?)",
+                    "Homepage fixture A", "Homepage fixture B", "Homepage fixture C", "Homepage fixture D");
+        }
+    }
+
+    @Test
     void findsDistinctSameTitleFilmsAndPaginates() throws Exception {
         JsonNode firstPage = get("/api/movies?query=%20shared%20title%20&size=1", 200);
         assertTrue(firstPage.path("hasMore").booleanValue());

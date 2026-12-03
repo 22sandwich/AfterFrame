@@ -192,13 +192,32 @@ The local acceptance records support the core journey on development data. Befor
 | Recommendations (AT-06 / AT-07 / AT-08) | Confirm the trial model mode and apply the [proposed limits](#proposed-trial-model-limits) if live calls are enabled. [Metatake access](05-data-sources-and-compliance.md#metatake-admission-review) is pending provider clarification; any trial with baseline recommendations and text covers needs an explicit scope decision. Confirm how the trial presents source attribution and unavailable fields. |
 | Invited-user acceptance | After operational checks pass, have 5–10 invited participants complete the core journey and record outcomes before closing M5. |
 
-The next operational dependency is choosing the trial hosting and mail configuration so HTTPS, invitation delivery, and recovery can be verified together.
+Confirm the [proposed trial hosting and mail configuration](#proposed-hosting-and-mail-for-the-invited-trial) before verifying HTTPS, invitation delivery, and recovery together in staging.
 
 ### Spoiler-free baseline acceptance
 
 On 2026-12-03, Edge verified AT-06 using the production frontend build, packaged backend, local simulator, and disposable PostgreSQL populated with the eight-film development sample. An account added a synthetic spoiler to its private note for **Dunkirk**, then requested unwatched films within two hours. **Dunkirk** showed the 120-minute fit and a reason based on ratings of another Christopher Nolan film. The candidate response contained the film's catalog summary and structured director evidence. The synthetic spoiler was absent from the response and from both accounts' recommendation pages.
 
 After the first account marked **Dunkirk** watched, the film disappeared from its recommendation results. The second account still saw it and both accounts used text covers. This verifies the local spoiler-avoidance and AT-07 fallback paths. External review excerpts and any recommendations based on them remain outside this check.
+
+### Pre-trial homepage, onboarding, and ranking scope
+
+On 2026-12-03, the owner confirmed three additions before opening the M5 invited trial to 5–10 friends. The checks below define the first delivery slices. The catalog size and ranking rule are proposed starting points.
+
+| Slice | First delivery and acceptance |
+| --- | --- |
+| Homepage film cards (FR-03, FR-11, AT-07) | Keep search prominent and show up to six catalog films on the unfiltered homepage, ordered by release year descending with unknown years last and film ID as the tie-breaker. A sparse catalog shows the available films. Each card links to film details and falls back to a text cover. Use licensed posters only after individual verification and attribution. Signed-in members see up to three recently updated Watched entries from their own records and can open Recommendations. Guests see the public cards. A search shows results in place of the browse and recent sections. |
+| Trial seed (FR-03, FR-04) | Propose 24 distinct films for the first trial seed, including at least six with a confirmed title, release year, and linked director. Review the seed before inviting participants. The development sample can exercise the homepage layout now. Poster availability is tracked separately under [AF-05](05-data-sources-and-compliance.md#02-engineering-constraints-and-asset-lifecycle). |
+| Skippable onboarding (FR-01, FR-06, FR-07, AT-02, AT-05) | Show the optional flow after the first successful sign-in of a newly registered member. Offer catalog search and suggest selecting three to five films. A film has at most one status. Watched supports an optional 0.5–5.0 rating in half-star steps. Watchlist records interest. Verify that finishing saves only the explicit choices, declared errors allow a retry, and skipping changes no viewing records. Completion and skip are account-specific and suppress the prompt on later sign-ins. Existing members proceed directly to their normal destination. |
+| Watchlist ranking experiment (FR-08, AT-06) | Apply watched exclusion and hard runtime limits first. For equal baseline rating scores, prefer a film sharing a director with another film on that member's Watchlist. A tie still resolves by film ID. For example, adding **Inception** to Watchlist may move eligible **Dunkirk** ahead of a tied eligible film by a different director. Adding it under another account has no effect. Verify that the watched, over-limit, and unknown-runtime cases remain excluded when applicable. Show a watchlist-based reason only when the signal affected ranking. |
+
+The first homepage slice was verified locally with an empty database and the eight-film development sample. Edge showed six public text-cover cards, search results in place of the homepage rows, and recent watched entries only for the account that saved them. Film links and the existing recommendation reasons remained usable.
+
+The onboarding slice passed the local first-sign-in walkthrough with two new accounts and an existing account carried through Flyway V8 to V9. A new member saved watched, rating, and watchlist choices together. A second member skipped without saving a draft selection. Both returned to the homepage on later sign-ins. The API regression checks cover transaction rollback for unavailable films, guest and CSRF rejection, duplicate choices, and safe retries.
+
+The watchlist ranking experiment passed local checks for FR-08 and AT-06. Adding Inception to a test account's watchlist moved Dunkirk from second to first within the 120-minute limit and displayed the shared-director reason. A separate account retained the original order. Backend tests cover watched-film and runtime exclusions, baseline score precedence, and reasons across pages. All 43 backend tests and the frontend build passed, and the recommendation flow was verified in Edge against the packaged backend and PostgreSQL.
+
+The [24-film trial seed review](trial-catalog.md) records the proposed QIDs, title/year/director checks, import batches, and individual poster screening. Approval of the trial seed, poster activation, and the invited trial remain pending.
 
 ## 02 Definition of Done for each feature
 
@@ -248,3 +267,20 @@ The following rights descriptions preserve the 2026-10-09 baseline and have not 
 | Unvalidated recommendation performance | Medium | Compare baseline against Metatake enrichment before launch; record user feedback. |
 
 Pending approval: authentication email delivery, default supported languages, AI model/budget, Metatake enablement conditions, hosting provider, and v2.0 ranking sample threshold. Keep designs replaceable until decided. English-first UI is confirmed. Search-language coverage remains a separate decision.
+
+### Proposed hosting and mail for the invited trial
+
+Reviewed 2026-12-03 for M5 and AT-09. The proposal covers a trial with 5–10 invited friends and one operator. Provider accounts, billing, and deployment remain pending.
+
+| Component | Proposed setup | Reason and validation |
+| --- | --- | --- |
+| Public web service | Build the React app and serve it from a small reverse proxy on Railway Hobby. Use the Railway HTTPS hostname for the trial. | The proxy serves frontend routes and forwards `/api/` to the private backend under the same public origin. Verify direct film links, signed-in requests, the `Secure` session cookie, and CSRF. Apply public request throttling to sign-in, registration verification, and password recovery. [Railway networking](https://docs.railway.com/networking) |
+| API and database | Deploy one private Spring Boot instance and one private PostgreSQL 18 instance in the same Railway environment and region. Singapore is the first region to evaluate. | One backend instance matches the current in-memory sessions. Keep the database on the private network, apply Flyway, and treat session loss on redeploy as a condition to verify and communicate. [Railway regions](https://docs.railway.com/deployments/regions) · [Railway PostgreSQL](https://docs.railway.com/databases/postgresql) |
+| Account mail | Use the Resend free tier with a verified sender domain and its HTTPS email API. | Railway Hobby blocks SMTP egress. The backend needs an HTTPS delivery adapter for the existing verification and reset flows, with local SMTP available for development. Verify a sender domain the owner controls, keep the sending key on the backend, and exercise delivery and reset-link completion with test mailboxes. Resend currently lists 100 messages per day and 3,000 per month on Free. [Railway outbound networking](https://docs.railway.com/networking/outbound-networking) · [Resend pricing](https://resend.com/pricing) · [Resend sender domains](https://resend.com/docs/dashboard/domains/introduction) |
+| Recovery | Enable Railway volume backups for the database and make a separate PostgreSQL logical backup for an isolated restore drill. | Railway restores volume backups within the same project and environment, so use the logical backup to prove recovery into a separate database with test data. Verify Flyway, sign-in, and account isolation after the restore. [Railway volume backups](https://docs.railway.com/volumes/backups) |
+
+Railway Hobby starts at USD 5 per month and includes USD 5 of measured resource usage. Extra CPU, memory, storage, backups, and egress can raise the bill. Review resource use after a controlled staging run. Sender-domain registration, if needed, and any live model spend are separate. [Railway plans](https://docs.railway.com/pricing/plans) · [Model spend proposal](#proposed-trial-model-limits)
+
+Cloudflare Pages with Neon remains an alternative. It separates static hosting and PostgreSQL billing, and it needs a production same-origin API proxy plus a separate database connection and recovery setup. Railway Pro would let the current SMTP transport run, with a USD 20 monthly starting price. For this trial, keeping the application services together and adding HTTPS mail avoids that subscription increase. [Cloudflare Pages pricing](https://developers.cloudflare.com/pages/functions/pricing/) · [Neon pricing](https://neon.com/pricing) · [Railway bill](https://docs.railway.com/pricing/understanding-your-bill)
+
+Prepare the mail adapter and deployment packaging locally with fixture accounts. Then deploy a staging environment and prove HTTPS, direct links, registration, sign-in, password reset, logs and health checks, backup restore, and redeployment before inviting participants. Use the baseline recommendation mode for the first staging checks.

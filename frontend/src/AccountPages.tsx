@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { currentMember, field, postIdentity, useIdentityAction } from './identity'
+import type { Member } from './identity'
 
 export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
   const [member, setMember] = useState<Awaited<ReturnType<typeof currentMember>>>()
@@ -60,8 +61,9 @@ export function SignIn({ accountCreated }: { accountCreated: boolean }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     void run(async () => {
-      await postIdentity('/api/auth/login', { email: field(form, 'email').trim(), password: field(form, 'password') })
-      window.location.assign('/')
+      const response = await postIdentity('/api/auth/login', { email: field(form, 'email').trim(), password: field(form, 'password') })
+      const member: Member = await response.json()
+      window.location.assign(member.onboardingPending ? '/onboarding' : '/')
     })
   }
 
