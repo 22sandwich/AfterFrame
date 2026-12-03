@@ -26,7 +26,7 @@ Core journeys:
 | --- | --- | --- | --- |
 | FR-01 | P0 | Administrator-created, unpredictable invitation codes with single use, expiry, and revocation. | Invalid/reused codes fail; concurrent redemption succeeds only once. |
 | FR-02 | P0 | Member login/logout, protected sessions, and account isolation. | Unauthenticated clients cannot access private APIs; user A cannot read/write user B's records. |
-| FR-03 | P0 | Keyword search over available Chinese/English/original titles, with year-assisted disambiguation. | Same-title films are distinguishable; missing information is not invented. Search-language coverage remains to be finalized independently of English UI priority. |
+| FR-03 | P0 | Keyword search over available Chinese, English, Spanish, and original titles, with year-assisted disambiguation. | Same-title films are distinguishable. Import available Wikidata title variants; missing localized names remain absent. Additional search-language coverage remains open independently of English UI priority. |
 | FR-04 | P0 | Film details: title, year, director, available runtime/genres, and sources. | Film pages link to corresponding director pages. |
 | FR-05 | P0 | Director facts and all collected films directed by that person. | All/watched/watchlist views are correct and explicitly say the films are collected by AfterFrame. |
 | FR-06 | P0 | Personal watched/watchlist status and viewing date. | Records support creation, update, and deletion with consistent status-conflict rules. |

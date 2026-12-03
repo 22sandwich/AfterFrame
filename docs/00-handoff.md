@@ -12,6 +12,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Access and initial users | Publicly accessible website without public registration. Only administrators issue single-use invitation codes; initial users are invited friends. |
 | Authentication and recovery | On 2026-12-02, the owner chose option A in the project chat. Invited members verify their email address and sign in with email and password. Recovery uses a time-limited, single-use reset link sent to that verified address. The owner later set the minimum password length to eight characters in the same chat. |
 | Film exploration | Search films, view details, follow a director link, and browse all of that director's films collected by the platform. |
+| Spanish title search | On 2026-12-04, the owner confirmed that the Wikidata importer should include available Spanish labels and aliases in search. As with Chinese, missing names remain absent. UI copy remains English-first. |
 | Personal records | Watched/watchlist status, ratings, viewing dates, and reviews/notes. Data is private by default and isolated by account. |
 | Rating scale | On 2026-12-02, the owner chose option A in the project chat: 0.5 to 5 stars in half-star increments. |
 | Recommendations | Prioritize personal ratings, notes, and director signals. Metatake supplies available interpretations and related candidates; Spring AI provides natural-language interaction and sourced explanations. |
@@ -43,7 +44,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Item | Required treatment |
 | --- | --- |
 | Authentication delivery | Choose an email delivery provider and finalize verification and reset token lifetimes. |
-| Search coverage | The source initially assumes available Chinese/English titles and original titles. Japanese support and seed catalog size remain unfrozen. English UI priority does not settle search-language coverage. |
+| Search coverage | Available Chinese, English, Spanish, and original titles are in scope. Additional localized labels and aliases, including Japanese, and final seed catalog size remain open. |
 | Data rights | Recheck current Metatake terms, individual Wikimedia image licenses, and caching/display/AI-input permissions before release. |
 | AI provider and quotas | Model, costs, free allowance, and budget limits require engineering review. |
 | Ranking weights | Director signals matter, but 35/25/20/20 is an experimental hypothesis, not a fixed product commitment. |

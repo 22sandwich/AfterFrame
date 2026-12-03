@@ -57,7 +57,8 @@ class CatalogApiTest {
         jdbc.update("INSERT INTO movie_directors (movie_id, director_id) VALUES (1, 1), (1, 2), (2, 2), (3, 1)");
         jdbc.update("""
                 INSERT INTO movie_title_variants (movie_id, language_tag, title)
-                VALUES (1, 'zh-hans', '片名'), (1, 'zh', '片名'), (1, 'en', 'Alternate Title')
+                VALUES (1, 'zh-hans', '片名'), (1, 'zh', '片名'), (1, 'en', 'Alternate Title'),
+                       (1, 'es', 'Parásitos'), (1, 'es-419', 'Parásitos')
                 """);
         jdbc.update("""
                 INSERT INTO wikidata_catalog_sources (qid, retrieved_at)
@@ -122,7 +123,7 @@ class CatalogApiTest {
 
     @Test
     void searchesTitleVariantsLiterallyWithoutDuplicateMatches() throws Exception {
-        for (String query : new String[] {"%E7%89%87%E5%90%8D", "alternate", "original%20name"}) {
+        for (String query : new String[] {"%E7%89%87%E5%90%8D", "alternate", "original%20name", "PAR%C3%81SITOS"}) {
             JsonNode items = get("/api/movies?query=" + query, 200).path("items");
             assertEquals(1, items.size());
             assertEquals(1, items.get(0).path("id").longValue());
