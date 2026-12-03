@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -82,8 +83,9 @@ class MemberSessionTest {
                     ('director-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER'),
                     ('director-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN'),
                     ('candidate-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER'),
-                    ('candidate-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
-                """, hash, hash, hash, hash, hash);
+                    ('candidate-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN'),
+                    ('ranking-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER')
+                """, hash, hash, hash, hash, hash, hash);
         jdbc.update("""
                 INSERT INTO movies (title, year, runtime_minutes) VALUES
                     ('Viewed short film', 2020, 80), ('At the runtime limit', 2019, 120),
@@ -447,6 +449,60 @@ class MemberSessionTest {
                 assertEquals(400, member.get(path + query).statusCode(), query);
             }
         }
+    }
+
+    @Test
+    void recommendationCandidatesRankByRatingsOfOtherFilmsBeforePaging() throws Exception {
+        jdbc.update("""
+                INSERT INTO movies (title, runtime_minutes) VALUES
+                    ('Higher rating source', 200), ('Lower rating source', 200), ('Low director rating source', 200),
+                    ('No preference', 168), ('Low preference', 165), ('Two directors', 169),
+                    ('High preference', 162), ('Self rating only', 159), ('Over the limit', 171), ('Already watched', 150),
+                    ('Single rating source', 200), ('Higher average', 166)
+                """);
+        jdbc.update("""
+                INSERT INTO directors (display_name) VALUES
+                    ('Higher preference'), ('Lower preference'), ('Self only'), ('Highest average')
+                """);
+        jdbc.update("""
+                INSERT INTO movie_directors VALUES
+                    (11, 5), (12, 5), (13, 6), (15, 6), (16, 5), (16, 6), (17, 5),
+                    (18, 7), (19, 5), (20, 5), (21, 8), (22, 8)
+                """);
+        String path = "/api/me/recommendations/candidates?maxRuntimeMinutes=170";
+        try (var member = new Browser(); var administrator = new Browser()) {
+            assertEquals(200, member.login("ranking-viewer@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(200, administrator.login("candidate-admin@example.test", PASSWORD, administrator.csrf()).statusCode());
+            saveRating(member, 11, 5);
+            saveRating(member, 12, 2);
+            saveRating(member, 13, 1);
+            saveRating(member, 18, 5);
+            saveRating(member, 21, 4);
+            saveStatus(member, 20, "WATCHED");
+            saveRating(administrator, 13, 4.5);
+
+            var first = candidatePage(member, path + "&size=1");
+            assertEquals(22, first.path("items").get(0).path("id").longValue());
+            assertTrue(first.path("hasMore").booleanValue());
+            var second = candidatePage(member, path + "&size=1&page=1");
+            assertEquals(16, second.path("items").get(0).path("id").longValue());
+            var memberItems = candidatePage(member, path).path("items");
+            var rankedFixtureIds = new ArrayList<Long>();
+            for (var film : memberItems) {
+                long id = film.path("id").longValue();
+                if (id >= 11) {
+                    rankedFixtureIds.add(id);
+                }
+            }
+            assertEquals(List.of(22L, 16L, 17L, 14L, 18L, 15L), rankedFixtureIds);
+            assertFalse(first.path("items").get(0).has("score"));
+            assertEquals(15, candidatePage(administrator, path).path("items").get(0).path("id").longValue());
+        }
+    }
+
+    private static void saveRating(Browser browser, long id, double rating) throws Exception {
+        assertEquals(204, browser.write("PUT", "/api/me/movies/" + id + "/rating", Map.of("rating", rating),
+                browser.csrf()).statusCode());
     }
 
     private static JsonNode candidatePage(Browser browser, String path) throws Exception {
