@@ -90,6 +90,7 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 | `PUT /api/me/movies/{movieId}` | Watched/watchlist status and viewing date. |
 | `GET /api/me/movies/{movieId}/journal`, `PUT` / `DELETE` on `/rating` and `/note` | Read and manage the authenticated member's private film rating and note. |
 | `GET /api/me/recommendations/candidates` | List eligible catalog films for the authenticated member. |
+| `POST /api/me/recommendations/interpret` | Interpret a supported request in the local simulator and return a runtime constraint. |
 | `POST /api/me/recommendations` | Personal recommendations with request/cost caps. |
 | `POST /api/admin/invitations` | Administrator issues random invitation codes; server-side RBAC. |
 
@@ -185,6 +186,12 @@ The response uses the catalog film page shape with `items`, `page`, `size`, and 
 Eligible films are sorted before pagination using the current member's ratings of other films. For each candidate director, average the member's ratings of that director's other films. For a film with several directors, use the highest available average. A film with no rating evidence uses the scale midpoint (2.75 stars) for ordering. Equal scores are sorted by internal film ID. The API returns film facts and director links and keeps ratings and preference scores on the server.
 
 This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open.
+
+### M4 simulated recommendation requests
+
+`POST /api/me/recommendations/interpret` requires a signed-in member and a valid CSRF header. It accepts `{"prompt":"Recommend unwatched films within 120 minutes."}` and returns `{"maxRuntimeMinutes":120}`. The local simulator recognizes the full request for a positive whole number of minutes, the English two-hour example, and its Chinese equivalent. Empty, oversized, or unsupported requests return 400 with a recovery message. Guest requests with a valid CSRF token return 401, and requests without a valid CSRF token return 403.
+
+The browser forwards only the interpreted runtime in the URL and uses the existing [candidate API](#m3-candidate-eligibility-api) for results. The candidate query derives ownership from the session and enforces the watched exclusion and runtime limit. Interpretation uses local Java code, receives only the prompt, and returns only the runtime. The selected development path uses no hosted provider credentials.
 
 ### M1 catalog read API
 

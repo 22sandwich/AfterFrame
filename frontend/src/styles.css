@@ -183,15 +183,19 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 }
 .film-status { grid-column: 1 / -1; color: var(--accent); }
 
-.recommendation-filter {
+.recommendation-filter, .recommendation-prompt-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 0.8rem 1rem;
   margin-top: 2rem;
 }
-.recommendation-filter label { display: grid; gap: 0.45rem; max-width: 100%; }
+.recommendation-filter label, .recommendation-prompt label { display: grid; gap: 0.45rem; max-width: 100%; }
 .recommendation-filter a { align-self: center; }
+.recommendation-prompt label { flex: 1 1 20rem; max-width: 35rem; }
+.recommendation-prompt small, .recommendation-prompt-example { color: var(--muted); }
+.recommendation-prompt-example { margin: 0.5rem 0 0; font-size: 0.875rem; }
+.recommendation-prompt .notice { margin: 0; }
 .recommendation-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
