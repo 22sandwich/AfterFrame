@@ -191,7 +191,7 @@ This provisional rule uses local catalog data, viewing status, and ratings. It p
 
 The candidate page also returns `maxRuntimeMinutes` (null when no limit is active) and a `directorEvidence` map for the current page. Each entry maps a film ID to the director ID and count of other films whose ratings support that candidate's above-midpoint preference score. A tie between directors uses the lower director ID. Evidence comes from the same query and member session that determine the ranking. Rating values and preference scores stay on the server.
 
-Cards show whether the film fits the active runtime limit and link to the director when there is rating evidence. A card with neither signal labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+Cards verify the film's known runtime against the active limit and link to the director when there is rating evidence. If an older candidate response omits the applied limit, the page checks the returned runtime against the limit submitted with the query. A card with neither signal labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
 
 ### M4 simulated recommendation requests
 

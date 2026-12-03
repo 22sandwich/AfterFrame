@@ -20,8 +20,8 @@ type Film = {
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type DirectorEvidence = { directorId: number; ratedFilmCount: number }
 type RecommendationPage = FilmPage & {
-  maxRuntimeMinutes: number | null
-  directorEvidence: Readonly<Partial<Record<number, DirectorEvidence>>>
+  maxRuntimeMinutes?: number | null
+  directorEvidence?: Readonly<Partial<Record<number, DirectorEvidence>>>
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
@@ -147,6 +147,7 @@ function RecommendationCard({ film, evidence, runtimeLimit }: {
   film: Film; evidence?: DirectorEvidence; runtimeLimit: number | null
 }) {
   const director = film.directors.find(item => item.id === evidence?.directorId)
+  const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
   return (
     <li className="recommendation-card">
       <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
@@ -154,12 +155,12 @@ function RecommendationCard({ film, evidence, runtimeLimit }: {
         <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
         <p><DirectorLinks directors={film.directors} /></p>
         <div className="recommendation-reason">
-          {runtimeLimit != null && <p>Fits your {runtimeLimit}-minute limit.</p>}
+          {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
           {director && evidence && (
             <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
               <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
           )}
-          {runtimeLimit == null && !director && <p>Unwatched in your records.</p>}
+          {!fitsRuntime && !director && <p>Unwatched in your records.</p>}
         </div>
       </div>
     </li>
@@ -176,6 +177,10 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   query.set('size', '6')
   const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`)
   const result = state.status === 'ready' ? state.data : null
+  const requestedLimit = Number(maxRuntime)
+  const fallbackLimit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2147483647
+    ? requestedLimit : null
+  const appliedLimit = result?.maxRuntimeMinutes === undefined ? fallbackLimit : result.maxRuntimeMinutes
 
   return (
     <>
@@ -208,7 +213,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
             <ul className="recommendation-grid">
               {result.items.map(film => (
                 <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
-                  runtimeLimit={result.maxRuntimeMinutes} />
+                  runtimeLimit={appliedLimit} />
               ))}
             </ul>
           ) : (
