@@ -164,6 +164,10 @@ A local integration test runs the live interpretation path against a simulated p
 
 This exercises the application boundary for untrusted model output using fixture data. Live-model behavior on adversarial prompts, external enrichment, and rollout limits remain open.
 
+#### Live unsupported-request smoke test
+
+On 2026-12-03, Edge ran the production frontend and packaged backend against disposable PostgreSQL and GPT-6 Luna. The test first applied a 120-minute limit manually, then submitted “Recommend unwatched comedies within 90 minutes.” The page displayed the supported-request guidance and re-enabled the form. The active limit stayed at 120, and **Dunkirk** and **Kill Bill: Volume 1** remained in the same order with their existing reasons. The account used one model attempt. This covers the unsupported-genre case of FR-10 using a fixture account and one real model request.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
