@@ -242,6 +242,12 @@ Use a disposable database with the eight-film sample and two fresh member accoun
 3. Set the limit to **100** and check the empty state. Choose **Clear filter** and confirm that other films return while **Dunkirk** stays excluded.
 4. Switch to the second account and reverse the two ratings. With the **120** limit, confirm that **Kill Bill: Volume 1** ranks first and **Dunkirk** appears again.
 
+## Try simulated recommendation requests
+
+Sign in and open [Recommendations](http://127.0.0.1:5173/recommendations). Under **Ask for films (simulation)**, enter **Recommend unwatched films within 120 minutes** and choose **Find films**. The page applies a 120-minute filter and shows eligible unwatched films. With the [eight-film sample](#m3-development-sample) and a fresh test account, the results are **Dunkirk** and **Kill Bill: Volume 1**.
+
+Use **Recommend unwatched films within 100 minutes** to verify the empty state, or append **only comedies** to the 120-minute request to see the unsupported-request message. The simulator also accepts **Recommend unwatched films within two hours** and **推荐两小时以内、我没看过的电影**. The manual runtime filter remains available.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.

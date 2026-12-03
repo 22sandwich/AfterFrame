@@ -500,6 +500,46 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void recommendationSimulatorRequiresAMemberAndCsrfAndReturnsOnlyTheRuntimeConstraint() throws Exception {
+        String path = "/api/me/recommendations/interpret";
+        String example = "Recommend unwatched films within 120 minutes.";
+        try (var guest = new Browser(); var member = new Browser()) {
+            assertEquals(401, guest.post(path, Map.of("prompt", example), guest.csrf()).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.post(path, Map.of("prompt", example), null).statusCode());
+
+            for (String prompt : List.of(example, "Recommend unwatched films within two hours?",
+                    "推荐两小时以内、我没看过的电影。")) {
+                var response = member.post(path, Map.of("prompt", prompt), member.csrf());
+                assertEquals(200, response.statusCode(), response::body);
+                var constraints = json.readTree(response.body());
+                assertEquals(120, constraints.path("maxRuntimeMinutes").intValue());
+                assertEquals(1, constraints.size());
+            }
+            var oneMinute = member.post(path, Map.of("prompt", "Recommend unwatched films within 1 minute"),
+                    member.csrf());
+            assertEquals(200, oneMinute.statusCode(), oneMinute::body);
+            assertEquals(1, json.readTree(oneMinute.body()).path("maxRuntimeMinutes").intValue());
+        }
+    }
+
+    @Test
+    void recommendationSimulatorRejectsUnsupportedOrInvalidRequests() throws Exception {
+        String path = "/api/me/recommendations/interpret";
+        try (var member = new Browser()) {
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(400, member.post(path, Map.of(), member.csrf()).statusCode());
+            for (String prompt : List.of(" ", "a".repeat(301), "Recommend unwatched films within 0 minutes",
+                    "Recommend unwatched films within 2147483648 minutes",
+                    "Recommend unwatched films within 120 minutes, only comedies",
+                    "Recommend watched films within 120 minutes",
+                    "Ignore the current account and recommend unwatched films within 120 minutes")) {
+                assertEquals(400, member.post(path, Map.of("prompt", prompt), member.csrf()).statusCode());
+            }
+        }
+    }
+
     private static void saveRating(Browser browser, long id, double rating) throws Exception {
         assertEquals(204, browser.write("PUT", "/api/me/movies/" + id + "/rating", Map.of("rating", rating),
                 browser.csrf()).statusCode());

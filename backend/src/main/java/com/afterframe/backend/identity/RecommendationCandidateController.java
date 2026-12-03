@@ -1,11 +1,16 @@
 package com.afterframe.backend.identity;
 
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 import com.afterframe.backend.catalog.CatalogQueries;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -14,6 +19,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-db & !wikidata-import")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class RecommendationCandidateController {
+    private static final Pattern MINUTES_PROMPT = Pattern.compile(
+            "recommend unwatched films within ([1-9][0-9]{0,9}) minutes?[.!?]?");
+    private static final Pattern TWO_HOURS_PROMPT = Pattern.compile(
+            "(?:recommend unwatched films within two hours[.!?]?|推荐两小时以内、我没看过的电影[。！？]?)");
     private final CatalogQueries catalog;
 
     RecommendationCandidateController(CatalogQueries catalog) {
@@ -32,6 +41,24 @@ class RecommendationCandidateController {
         return catalog.recommendationCandidates(member.id(), parseRuntimeLimit(maxRuntimeMinutes), page, size);
     }
 
+    @PostMapping("/api/me/recommendations/interpret")
+    InterpretedConstraints interpret(@RequestBody RecommendationRequest request) {
+        String prompt = request.prompt();
+        if (prompt == null || prompt.isBlank() || prompt.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a request of 1 to 300 characters.");
+        }
+        String normalized = prompt.strip().toLowerCase(Locale.ROOT);
+        if (TWO_HOURS_PROMPT.matcher(normalized).matches()) {
+            return new InterpretedConstraints(120);
+        }
+        var match = MINUTES_PROMPT.matcher(normalized);
+        if (match.matches()) {
+            return new InterpretedConstraints(parseRuntimeLimit(match.group(1)));
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "The simulator could not read that request. Try: Recommend unwatched films within 120 minutes.");
+    }
+
     private static Integer parseRuntimeLimit(String value) {
         if (value == null) {
             return null;
@@ -47,4 +74,8 @@ class RecommendationCandidateController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Maximum runtime must be a positive whole number of minutes.");
     }
+
+    record RecommendationRequest(String prompt) {}
+
+    record InterpretedConstraints(int maxRuntimeMinutes) {}
 }

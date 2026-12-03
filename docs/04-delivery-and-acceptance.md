@@ -132,6 +132,10 @@ On 2026-12-03, the [M3 implementation through PR #28](https://github.com/22sandw
 
 The packaged backend reported healthy in standalone and database modes, 34 backend tests passed, and the frontend build passed for this implementation. The recommendation PR stack was pending integration at local acceptance. Using private notes as a preference signal and verifying the later AI and external enrichment scenarios remain open.
 
+### First M4 slice
+
+The [simulated recommendation request](03-architecture-and-data.md#m4-simulated-recommendation-requests) exercises the FR-10 path from a supported natural-language request to a typed runtime limit and the existing member recommendation results. The [local walkthrough](local-development.md#try-simulated-recommendation-requests) covers the 120-minute request, the empty state, and a request with an unsupported condition. This slice covers the runtime and watched-film checks from AT-06. Live model selection, explanations, and quota verification are later M4 work.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

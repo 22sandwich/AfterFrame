@@ -6,6 +6,7 @@ import { FilmViewingRecord, MyFilms, statusLabels, usePrivateRecord, viewingStat
 import { FilmJournal } from './FilmJournal'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
+import { RecommendationPromptForm } from './RecommendationPromptForm'
 
 type Director = { id: number; name: string }
 type Film = {
@@ -151,6 +152,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     <>
       <section className="hero">
         <h1>Recommendations</h1>
+        {state.status === 'ready' && <RecommendationPromptForm />}
         {(state.status === 'ready' || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
             <label>
