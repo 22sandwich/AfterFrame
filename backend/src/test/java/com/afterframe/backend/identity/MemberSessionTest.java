@@ -80,8 +80,17 @@ class MemberSessionTest {
                 INSERT INTO users (email, password_hash, email_verified_at, role)
                 VALUES ('administrator@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN'),
                     ('director-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER'),
-                    ('director-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
-                """, hash, hash, hash);
+                    ('director-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN'),
+                    ('candidate-viewer@example.test', ?, CURRENT_TIMESTAMP, 'MEMBER'),
+                    ('candidate-admin@example.test', ?, CURRENT_TIMESTAMP, 'ADMIN')
+                """, hash, hash, hash, hash, hash);
+        jdbc.update("""
+                INSERT INTO movies (title, year, runtime_minutes) VALUES
+                    ('Viewed short film', 2020, 80), ('At the runtime limit', 2019, 120),
+                    ('Another member watched this', 2021, 95), ('Just over the runtime limit', 2022, 121)
+                """);
+        jdbc.update("INSERT INTO directors (display_name) VALUES ('Candidate director'), ('Candidate co-director')");
+        jdbc.update("INSERT INTO movie_directors VALUES (8, 3), (8, 4)");
     }
 
     @AfterAll
@@ -382,6 +391,68 @@ class MemberSessionTest {
             assertEquals(404, member.get("/api/me/directors/999/movies").statusCode());
             assertFalse(json.readTree(member.get("/api/directors/1/movies").body()).has("viewingStatuses"));
         }
+    }
+
+    @Test
+    void recommendationCandidatesFilterTheSessionOwnersWatchedFilmsAndRuntimeBeforePagination() throws Exception {
+        String path = "/api/me/recommendations/candidates";
+        try (var guest = new Browser(); var member = new Browser(); var administrator = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            var login = member.login("candidate-viewer@example.test", PASSWORD, member.csrf());
+            assertEquals(200, login.statusCode());
+            long owner = json.readTree(login.body()).path("id").longValue();
+            assertEquals(200, administrator.login("candidate-admin@example.test", PASSWORD, administrator.csrf()).statusCode());
+            saveStatus(member, 7, "WATCHED");
+            saveStatus(member, 8, "WATCHLIST");
+            saveStatus(administrator, 9, "WATCHED");
+
+            var response = member.get(path + "?maxRuntimeMinutes=120&size=1");
+            assertEquals(200, response.statusCode(), response::body);
+            assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var first = json.readTree(response.body());
+            assertEquals(1, first.path("items").size());
+            var boundary = first.path("items").get(0);
+            assertEquals(8, boundary.path("id").longValue());
+            assertEquals(120, boundary.path("runtimeMinutes").intValue());
+            assertEquals(2, boundary.path("directors").size());
+            assertFalse(boundary.has("viewingStatus"));
+            assertTrue(first.path("hasMore").booleanValue());
+
+            var second = candidatePage(member, path + "?maxRuntimeMinutes=120&size=1&page=1");
+            assertEquals(1, second.path("items").size());
+            assertEquals(9, second.path("items").get(0).path("id").longValue());
+            assertFalse(second.path("hasMore").booleanValue());
+
+            var otherAccount = candidatePage(administrator, path + "?maxRuntimeMinutes=120&userId=" + owner);
+            assertEquals(2, otherAccount.path("items").size());
+            assertEquals(7, otherAccount.path("items").get(0).path("id").longValue());
+            assertEquals(8, otherAccount.path("items").get(1).path("id").longValue());
+
+            var unrestricted = candidatePage(member, path);
+            assertTrue(unrestricted.path("items").get(0).path("runtimeMinutes").isNull());
+            assertEquals(10, unrestricted.path("items").get(8).path("id").longValue());
+            var empty = candidatePage(member, path + "?maxRuntimeMinutes=1");
+            assertTrue(empty.path("items").isEmpty());
+            assertFalse(empty.path("hasMore").booleanValue());
+        }
+    }
+
+    @Test
+    void recommendationCandidatesRejectInvalidRuntimeAndPagination() throws Exception {
+        String path = "/api/me/recommendations/candidates?";
+        try (var member = new Browser()) {
+            assertEquals(200, member.login("candidate-viewer@example.test", PASSWORD, member.csrf()).statusCode());
+            for (String query : List.of("maxRuntimeMinutes=", "maxRuntimeMinutes=0", "maxRuntimeMinutes=-1",
+                    "maxRuntimeMinutes=2.5", "maxRuntimeMinutes=2147483648", "page=-1", "size=0", "size=101")) {
+                assertEquals(400, member.get(path + query).statusCode(), query);
+            }
+        }
+    }
+
+    private static JsonNode candidatePage(Browser browser, String path) throws Exception {
+        var response = browser.get(path);
+        assertEquals(200, response.statusCode(), response::body);
+        return json.readTree(response.body());
     }
 
     private static void saveStatus(Browser browser, long id, String status) throws Exception {

@@ -88,6 +88,26 @@ public class CatalogQueries {
         });
     }
 
+    public FilmPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
+        var films = jdbc.sql("""
+                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                FROM movies m
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM user_movies r
+                    WHERE r.user_id = :owner AND r.movie_id = m.id AND r.status = 'WATCHED'
+                )
+                  AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
+                ORDER BY m.id
+                LIMIT :limit OFFSET :offset
+                """)
+                .param("owner", owner)
+                .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("limit", size + 1)
+                .param("offset", (long) page * size)
+                .query(this::readFilm).list();
+        return filmPage(films, page, size);
+    }
+
     private Optional<Director> directorById(long id) {
         return jdbc.sql("""
                 SELECT id, wikidata_qid, display_name FROM directors WHERE id = :id
@@ -168,7 +188,7 @@ public class CatalogQueries {
     record DirectorLink(long id, String name) {}
     record FilmSummary(long id, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                        List<DirectorLink> directors) {}
-    record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
+    public record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
     record DirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms) {}
     public record MemberDirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms,

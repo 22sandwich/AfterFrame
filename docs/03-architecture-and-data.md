@@ -89,6 +89,7 @@ Experimental weights: personal preference 35%, director 25%, Metatake 20%, other
 | `GET /api/directors/{id}/movies`, `GET /api/me/directors/{id}/movies` | Public collected films and the authenticated member's filtered collection with viewing status. |
 | `PUT /api/me/movies/{movieId}` | Watched/watchlist status and viewing date. |
 | `GET /api/me/movies/{movieId}/journal`, `PUT` / `DELETE` on `/rating` and `/note` | Read and manage the authenticated member's private film rating and note. |
+| `GET /api/me/recommendations/candidates` | List eligible catalog films for the authenticated member. |
 | `POST /api/me/recommendations` | Personal recommendations with request/cost caps. |
 | `POST /api/admin/invitations` | Administrator issues random invitation codes; server-side RBAC. |
 
@@ -172,6 +173,14 @@ Flyway V7 stores ratings and notes separately from viewing status. Each is keyed
 | `DELETE /api/me/movies/{movieId}/rating` or `/note` | Clears just the applicable field and returns 204, including when the field was already unset. |
 
 Writes require CSRF protection. Invalid IDs or input return 400, saving an unknown catalog film returns 404, and guest reads return 401. Private responses disallow caching. Public catalog responses omit both fields.
+
+### M3 candidate eligibility API
+
+`GET /api/me/recommendations/candidates` requires a member session and uses its owner ID. It excludes the member's Watched films before pagination. Watchlist films remain eligible. The optional `maxRuntimeMinutes` query parameter is a positive whole number. When set, a film must have a known runtime at or below that limit. Omitting the parameter permits unknown runtimes.
+
+The response uses the catalog film page shape with `items`, `page`, `size`, and `hasMore`. It contains film facts and director links. Candidates are ordered by internal film ID for stable pagination. The page is zero-based and defaults to 0. Size defaults to 25 and accepts values from 1 to 100. An empty page returns 200 with `items: []` and `hasMore: false`. Invalid parameters return 400 and guests receive 401. Private responses disallow caching.
+
+The query uses only the local catalog and the current member's viewing status. The endpoint supplies eligible candidates for subsequent preference ranking.
 
 ### M1 catalog read API
 

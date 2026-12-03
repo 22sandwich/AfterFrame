@@ -37,7 +37,7 @@ Continue independently on routine, reversible choices inside the authorized task
 
 ## Milestones and implementation boundaries
 
-- Current stage: M2 member records. Read the [local acceptance record](docs/04-delivery-and-acceptance.md#m2-local-acceptance-record) for verification and merge status and the [member walkthrough](docs/local-development.md#verify-the-member-journey) to repeat the browser checks.
+- Current stage: M3 baseline recommendations, starting with [candidate eligibility](docs/04-delivery-and-acceptance.md#first-m3-slice). The [M2 acceptance record](docs/04-delivery-and-acceptance.md#m2-local-acceptance-record) links to the member records verification.
 - Full M0 includes repository setup, environment configuration, module conventions, Spring Boot/React foundations, and CI. Documentation and collaboration configuration alone do not complete it; reproducible builds, secrets separation, and health checks remain exit criteria.
 - Do not start later milestones merely because they appear in the roadmap. Implement only the requested task and necessary prerequisites within its agreed scope.
 - v1.0 excludes friends, Movie Match, director film-rating rankings, payments, public registration/social feeds, production MovieLens, RAG, and multiple product agents. Do not add v2.0 tables, placeholder navigation, or speculative infrastructure.

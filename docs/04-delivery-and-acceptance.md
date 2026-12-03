@@ -102,7 +102,11 @@ Local verification on 2026-12-02 used the [M2 implementation through PR #23](htt
 | Personal status, rating, and note CRUD (AT-05) | The new member saved a viewing date, a 3.5-star rating, and a note. Signed-in views reflected the saved status, including the director's Watched filter (AT-04). Integration tests cover updates and independent removal of the three fields. |
 | Password recovery (FR-02) | The new member followed the reset email in the same browser. The old session and password were rejected. Signing in with the new password restored access to the existing records. |
 
-The packaged backend reported healthy in standalone and database modes. The V6-to-V7 upgrade preserved existing viewing data, and restarting recorded V7 only once. The [acceptance PR](https://github.com/22sandwich/AfterFrame/pull/24) and [main branch CI](https://github.com/22sandwich/AfterFrame/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) track integration separately. Production mail delivery, hosted frontend configuration, and public request throttling remain trial rollout work.
+The packaged backend reported healthy in standalone and database modes. The V6-to-V7 upgrade preserved existing viewing data, and restarting recorded V7 only once. PRs #13–#24 were integrated on `main` through [PR #24](https://github.com/22sandwich/AfterFrame/pull/24) at `1333bc3), with [main branch CI](https://github.com/22sandwich/AfterFrame/actions/runs/46830306428) passing. Production mail delivery, hosted frontend configuration, and public request throttling remain trial rollout work.
+
+### First M3 slice
+
+The [candidate eligibility API](03-architecture-and-data.md#m3-candidate-eligibility-api) filters the local catalog against the signed-in member's watched films and an optional maximum runtime. This covers the watched and runtime checks from AT-06 and the local candidate fallback portion of FR-08. Fixed PostgreSQL fixtures exercise the 120-minute boundary, unknown runtimes, empty results, pagination, and two accounts with different viewing histories. Preference signals, ranking, recommendation cards, and the remaining acceptance checks follow in later slices.
 
 ## 02 Definition of Done for each feature
 
