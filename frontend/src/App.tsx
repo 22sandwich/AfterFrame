@@ -137,6 +137,66 @@ function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses 
   )
 }
 
+function RecommendationsPage({ params }: { params: URLSearchParams }) {
+  const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
+  const page = params.get('page')
+  const filters = new URLSearchParams()
+  if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
+  const query = new URLSearchParams(filters)
+  if (page !== null) query.set('page', page)
+  query.set('size', '6')
+  const state = usePrivateRecord<FilmPage>(`/api/me/recommendations/candidates?${query}`)
+
+  return (
+    <>
+      <section className="hero">
+        <h1>Recommendations</h1>
+        {(state.status === 'ready' || state.status === 'error') && (
+          <form className="recommendation-filter" action="/recommendations" method="get">
+            <label>
+              <span>Maximum runtime (minutes)</span>
+              <input name="maxRuntimeMinutes" type="number" min="1" max="2147483647" step="1"
+                defaultValue={maxRuntime} placeholder="No limit" />
+            </label>
+            <button>Apply filter</button>
+            {maxRuntime && <a href="/recommendations">Clear filter</a>}
+          </form>
+        )}
+        {state.status === 'guest' && <p className="notice"><a href="/sign-in">Sign in</a> to see your recommendations.</p>}
+        {state.status === 'loading' && <p className="notice" role="status">Loading recommendations…</p>}
+        {state.status === 'error' && (
+          <div className="notice">
+            <p role="alert">Recommendations could not be loaded.</p>
+            <button type="button" onClick={() => window.location.reload()}>Try again</button>
+          </div>
+        )}
+      </section>
+      {state.status === 'ready' && state.data && (
+        <section className="catalog-section" aria-label="Recommended films">
+          {state.data.items.length ? (
+            <ul className="recommendation-grid">
+              {state.data.items.map(film => (
+                <li className="recommendation-card" key={film.id}>
+                  <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
+                  <div className="recommendation-details">
+                    <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
+                    <p><DirectorLinks directors={film.directors} /></p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="notice" role="status">{state.data.page > 0
+              ? 'No recommendations on this page.'
+              : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
+          )}
+          <Pagination data={state.data} params={filters} />
+        </section>
+      )}
+    </>
+  )
+}
+
 function Sources({ sources }: { sources: Source[] }) {
   if (!sources.length) return null
   return (
@@ -274,6 +334,7 @@ export function App() {
   else if (pathname === '/register') page = <Register />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/admin/invitations') page = <AdminInvitations beforeId={params.get('beforeId')} />
+  else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
