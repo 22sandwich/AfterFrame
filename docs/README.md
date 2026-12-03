@@ -89,7 +89,7 @@ This register consolidates source questions for navigation; linked documents ret
 | Rating scale/precision | The owner confirmed 0.5–5.0 in half-star increments on 2026-12-02. | [AF-02 §4.1](02-product-requirements.md#41-personal-records-and-privacy) |
 | Search languages and seed catalog size | Source assumes available Chinese/English/original titles; final coverage, Japanese support, seed size pending. | [AF-00 §04](00-handoff.md#04-open-decisions), [FR-03](02-product-requirements.md#02-v10-functional-requirements) |
 | Hosting | Neon / Railway / Cloudflare Pages are candidates only. | [AF-00 §02](00-handoff.md#02-current-approach-and-flexibility) |
-| AI provider, model, budget, quotas | Vendor/model, costs/free allowance, budget and operational limits pending. | [AF-00 §04](00-handoff.md#04-open-decisions), [AF-04 §05](04-delivery-and-acceptance.md#05-risks-and-open-decisions) |
+| AI provider, model, budget, quotas | GPT-6 Luna selected for the first live runtime interpretation test. Test budget and rollout quotas remain open. | [AF-00 §04](00-handoff.md#04-open-decisions), [AF-04 §05](04-delivery-and-acceptance.md#05-risks-and-open-decisions) |
 | Ranking weights | 35/25/20/20 is experimental, including missing-signal redistribution. | [AF-03 §04](03-architecture-and-data.md#04-recommendation-engine-and-agent) |
 | Metatake enablement and data rights | Current terms, caching, display, AI inputs, attribution, traffic, and individual image permissions need review. | [AF-05](05-data-sources-and-compliance.md) |
 | Privacy operations | Retention, deletion, privacy notice, and backup/recovery strategy need completion. | [AF-04 §05](04-delivery-and-acceptance.md#05-risks-and-open-decisions) |

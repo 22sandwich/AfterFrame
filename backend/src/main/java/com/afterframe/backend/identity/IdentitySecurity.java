@@ -58,7 +58,8 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.DELETE, "/api/me/movies/{movieId}/rating",
                                 "/api/me/movies/{movieId}/note").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/directors/{id}/movies").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
+                                "/api/me/recommendations/interpret").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/me/recommendations/interpret").authenticated()
                         .requestMatchers("/api/admin/invitations", "/api/admin/invitations/{id}/revoke").hasRole("ADMIN")
                         .anyRequest().denyAll())

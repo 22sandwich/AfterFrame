@@ -134,7 +134,7 @@ The packaged backend reported healthy in standalone and database modes, 34 backe
 
 ### First M4 slice
 
-The [simulated recommendation request](03-architecture-and-data.md#m4-simulated-recommendation-requests) exercises the FR-10 path from a supported natural-language request to a typed runtime limit and the existing member recommendation results. The [local walkthrough](local-development.md#try-simulated-recommendation-requests) covers the 120-minute request, the empty state, and a request with an unsupported condition. This slice covers the runtime and watched-film checks from AT-06. Live model selection, explanations, and quota verification are later M4 work.
+The [simulated recommendation request](03-architecture-and-data.md#m4-simulated-recommendation-requests) exercises the FR-10 path from a supported natural-language request to a typed runtime limit and the existing member recommendation results. The [local walkthrough](local-development.md#try-simulated-recommendation-requests) covers the 120-minute request, the empty state, and a request with an unsupported condition. This slice covers the runtime and watched-film checks from AT-06. The [opt-in GPT-6 Luna setup](local-development.md#try-gpt-6-luna) uses the same contract. Live API acceptance, explanations, and quota verification remain open.
 
 ## 02 Definition of Done for each feature
 
