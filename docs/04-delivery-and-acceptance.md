@@ -102,7 +102,7 @@ Local verification on 2026-12-02 used the [M2 implementation through PR #23](htt
 | Personal status, rating, and note CRUD (AT-05) | The new member saved a viewing date, a 3.5-star rating, and a note. Signed-in views reflected the saved status, including the director's Watched filter (AT-04). Integration tests cover updates and independent removal of the three fields. |
 | Password recovery (FR-02) | The new member followed the reset email in the same browser. The old session and password were rejected. Signing in with the new password restored access to the existing records. |
 
-The packaged backend reported healthy in standalone and database modes. The V6-to-V7 upgrade preserved existing viewing data, and restarting recorded V7 only once. PRs #13–#24 were integrated on `main` through [PR #24](https://github.com/22sandwich/AfterFrame/pull/24) at `1333bc3), with [main branch CI](https://github.com/22sandwich/AfterFrame/actions/runs/46830306428) passing. Production mail delivery, hosted frontend configuration, and public request throttling remain trial rollout work.
+The packaged backend reported healthy in standalone and database modes. The V6-to-V7 upgrade preserved existing viewing data, and restarting recorded V7 only once. PRs #13–#24 were integrated on `main` through [PR #24](https://github.com/22sandwich/AfterFrame/pull/24) at `1333bc3`, with [main branch CI](https://github.com/22sandwich/AfterFrame/actions/runs/46830306428) passing. Production mail delivery, hosted frontend configuration, and public request throttling remain trial rollout work.
 
 ### First M3 slice
 
@@ -115,6 +115,10 @@ The same API now [ranks eligible films](03-architecture-and-data.md#m3-baseline-
 ### M3 recommendation cards
 
 The [member recommendation page](local-development.md#try-baseline-recommendations) shows ranked local catalog films in text-cover cards with film and director links. It accepts an optional maximum runtime, retains that filter across pages, and explains when no eligible film remains. This exercises the watched and runtime flow from AT-06 and the local text-cover fallback from AT-07.
+
+### M3 development catalog check
+
+On 2026-12-03, the [M3 development sample](local-development.md#m3-development-sample) expanded a local database from two films to eight, with three directors. The import preserved both original film IDs and attached Wikidata source records to all eight films. The packaged API returned **The Dark Knight** from an English title search and five collected films for Christopher Nolan. **Dunkirk** and **Kill Bill: Volume 1** have known runtimes within 120 minutes and give the manual recommendation walkthrough two different director signals. Fixed fixtures remain the acceptance checks for rating isolation and missing runtimes.
 
 ## 02 Definition of Done for each feature
 

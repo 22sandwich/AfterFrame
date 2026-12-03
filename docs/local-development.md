@@ -159,7 +159,7 @@ Replace the example email with your own contact. On macOS/Linux, use `export AFT
 
 The command fetches structured facts in serial batches. It reuses shared director data within the run and stores each completed import in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout and transient errors receive bounded retries with backoff. Persistent upstream failures stop the run before any catalog records change.
 
-The import keeps stable internal IDs matched by Wikidata QID, stores available English and Chinese labels and aliases plus Wikidata title claims, and links directors by QID. It uses the earliest available Gregorian publication year from the selected statement rank. Missing years and missing or ambiguous whole-minute runtimes remain empty. IMDb identifiers are stored as external references. A conflicting identifier rolls back the batch.
+The import keeps stable internal IDs matched by Wikidata QID, stores available English and Chinese labels and aliases plus Wikidata title claims, and links directors by QID. When the English label is absent, the display title uses Wikidata's default label (`mul`) before falling back to title claims and Chinese labels. It uses the earliest available Gregorian publication year from the selected statement rank. Missing years and missing or ambiguous whole-minute runtimes remain empty. IMDb identifiers are stored as external references. A conflicting identifier rolls back the batch.
 
 V2 adds `movie_title_variants` and `wikidata_catalog_sources`. Each imported movie or director can be joined to its source record by QID to find the canonical page, license, and retrieval time. The sample is for local verification. See the [source register](05-data-sources-and-compliance.md#wikidata-catalog-import) for the admitted data scope.
 
@@ -222,6 +222,16 @@ Use a disposable local database, a test SMTP inbox, and test accounts. Load a ca
 Sign in and open [Recommendations](http://127.0.0.1:5173/recommendations). Set a maximum runtime in minutes and choose **Apply filter**. Film cards list the release year, runtime, and directors and link to the film detail page. Choose **Clear filter** to include films with unknown runtime again.
 
 To check the watched exclusion, open a recommended film, save it as **Watched**, and return to **Recommendations**. The film should be absent. For a meaningful ranking check, use a development catalog with several eligible films and give a high rating to another film by the same director.
+
+### M3 development sample
+
+Run the command below from `backend/` after [configuring the importer User-Agent](#import-films-from-wikidata). It adds six films to the two-film sample. The sample includes multiple directors and runtimes on both sides of the 120-minute limit. Use the fixed PostgreSQL fixtures for repeatable checks that require an exact runtime or deliberately unknown facts.
+
+```powershell
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids=Q166262,Q163872,Q21935651,Q189540,Q104123,Q165325
+```
+
+With the original sample, rate **Inception** and **Pulp Fiction** using a test account, then compare **Dunkirk** and **Kill Bill: Volume 1** at a 120-minute limit. The two pairs provide separate director signals. The formal release seed list remains open.
 
 ## Source references
 
