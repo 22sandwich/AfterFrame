@@ -19,6 +19,11 @@ class CatalogController {
         this.catalog = catalog;
     }
 
+    @GetMapping("/movies/browse")
+    CatalogQueries.FilmPage browse() {
+        return catalog.browse();
+    }
+
     @GetMapping("/movies")
     CatalogQueries.FilmPage search(@RequestParam String query,
                                    @RequestParam(required = false) Integer year,

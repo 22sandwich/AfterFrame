@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AdminInvitations } from './AdminInvitations'
-import { FilmViewingRecord, MyFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
+import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal } from './FilmJournal'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
@@ -143,27 +143,37 @@ function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses 
   )
 }
 
+function FilmCard({ film, heading: Heading = 'h2', children }: {
+  film: Film; heading?: 'h2' | 'h3'; children?: ReactNode
+}) {
+  return (
+    <li className="recommendation-card">
+      <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
+      <div className="recommendation-details">
+        <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
+        <p><DirectorLinks directors={film.directors} /></p>
+        {children}
+      </div>
+    </li>
+  )
+}
+
 function RecommendationCard({ film, evidence, runtimeLimit }: {
   film: Film; evidence?: DirectorEvidence; runtimeLimit: number | null
 }) {
   const director = film.directors.find(item => item.id === evidence?.directorId)
   const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
   return (
-    <li className="recommendation-card">
-      <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
-      <div className="recommendation-details">
-        <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
-        <p><DirectorLinks directors={film.directors} /></p>
-        <div className="recommendation-reason">
-          {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
-          {director && evidence && (
-            <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
-              <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
-          )}
-          {!fitsRuntime && !director && <p>Unwatched in your records.</p>}
-        </div>
+    <FilmCard film={film}>
+      <div className="recommendation-reason">
+        {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
+        {director && evidence && (
+          <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
+            <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
+        )}
+        {!fitsRuntime && !director && <p>Unwatched in your records.</p>}
       </div>
-    </li>
+    </FilmCard>
   )
 }
 
@@ -283,7 +293,23 @@ function SearchPage({ params }: { params: URLSearchParams }) {
             )}
           </CatalogRequest>
         </section>
-      ) : params.has('query') && <p className="notice" role="alert">Enter a film title to search.</p>}
+      ) : params.has('query') ? (
+        <p className="notice" role="alert">Enter a film title to search.</p>
+      ) : (
+        <>
+          <section className="catalog-section" aria-labelledby="browse-films">
+            <h2 id="browse-films">Browse films</h2>
+            <CatalogRequest<FilmPage> endpoint="/api/movies/browse">
+              {data => data.items.length ? (
+                <ul className="recommendation-grid">
+                  {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
+                </ul>
+              ) : <p className="notice" role="status">The catalog has no films yet.</p>}
+            </CatalogRequest>
+          </section>
+          <RecentWatchedFilms />
+        </>
+      )}
     </>
   )
 }

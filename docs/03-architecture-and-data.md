@@ -214,6 +214,7 @@ The `local-db` web profile serves the read-only catalog over loopback. The M1 im
 | Route | Request and response |
 | --- | --- |
 | `GET /api/movies?query=title` | Require a trimmed search term of 1–120 characters. Match a case-insensitive literal substring of the title, original title, or any stored title variant. An optional positive `year` filters by exact year. Return a film page. |
+| `GET /api/movies/browse` | Pre-trial homepage read. Return the first six catalog films by release year descending, with unknown years last and film ID breaking ties. Use the film page shape and public catalog fields only. |
 | `GET /api/movies/{id}` | Return `movie` and `sources` for the positive internal film ID. |
 | `GET /api/directors/{id}/movies` | Return `director`, `sources`, and `collectedFilms` for the positive internal director ID. `collectedFilms` is a film page of titles collected by AfterFrame. |
 

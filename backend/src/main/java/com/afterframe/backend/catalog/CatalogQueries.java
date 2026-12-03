@@ -25,6 +25,19 @@ public class CatalogQueries {
         this.jdbc = jdbc;
     }
 
+    FilmPage browse() {
+        int size = 6;
+        var films = jdbc.sql("""
+                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                FROM movies m
+                ORDER BY m.year DESC NULLS LAST, m.id
+                LIMIT :limit
+                """)
+                .param("limit", size + 1)
+                .query(this::readFilm).list();
+        return filmPage(films, 0, size);
+    }
+
     FilmPage search(String query, Integer year, int page, int size) {
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
