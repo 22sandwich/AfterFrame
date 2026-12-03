@@ -185,9 +185,15 @@ Keep the same HTTP client cookie jar through the flow. Fetch `GET /api/auth/csrf
 
 ## Configure password reset
 
-Start the frontend and use the same SMTP settings as for registration. In the backend launch environment, set `AFTERFRAME_PASSWORD_RESET_ENABLED=true`. The sender defaults to `AFTERFRAME_REGISTRATION_FROM` and can be set separately with `AFTERFRAME_PASSWORD_RESET_FROM`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the frontend origin if it differs from `http://127.0.0.1:5173`. Use HTTPS outside loopback. The optional `AFTERFRAME_PASSWORD_RESET_LIFETIME` uses an ISO 8601 duration such as `PT30M`.
+Start the frontend and use the same mail transport as for registration. In the backend launch environment, set `AFTERFRAME_PASSWORD_RESET_ENABLED=true`. The sender defaults to `AFTERFRAME_REGISTRATION_FROM` and can be set separately with `AFTERFRAME_PASSWORD_RESET_FROM`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the frontend origin if it differs from `http://127.0.0.1:5173`. Use HTTPS outside loopback. The optional `AFTERFRAME_PASSWORD_RESET_LIFETIME` uses an ISO 8601 duration such as `PT30M`.
 
 Open [the local password reset page](http://127.0.0.1:5173/reset-password), submit an active member's verified address, and open the link from the test inbox. The [API contract](03-architecture-and-data.md#m2-password-reset-api) describes the status codes and CSRF requirement.
+
+### Use Resend for account email
+
+In environments without outbound SMTP, set `AFTERFRAME_MAIL_RESEND_ENABLED=true` and supply `AFTERFRAME_RESEND_API_KEY` through the backend secret store or launch environment. Enable registration and password reset with the existing settings above. Set their sender addresses on a verified Resend domain, and set the password reset frontend origin to the deployed HTTPS address.
+
+Both flows send plain-text email through the [Resend HTTPS endpoint](https://resend.com/docs/api-reference/emails/send-email). If delivery fails, verification offers a retry and password reset keeps its generic accepted response. Leave Resend disabled for local SMTP. The backend integration tests use a loopback HTTP fixture with disposable PostgreSQL, so they exercise the Resend transport without a real key or mail delivery.
 
 ## Bootstrap the first administrator
 
