@@ -2,10 +2,12 @@ package com.afterframe.backend.identity;
 
 import java.net.CookieManager;
 import java.net.HttpCookie;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,8 +17,10 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.afterframe.backend.AfterFrameBackendApplication;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -565,6 +569,106 @@ class MemberSessionTest {
     }
 
     @Test
+    void liveRecommendationKeepsMemberDataLocalAndRejectsRepliesOutsideTheContract() throws Exception {
+        String viewerEmail = "recommendation-boundary-viewer@example.test";
+        String otherEmail = "recommendation-boundary-other@example.test";
+        String viewerNote = "Private note for the recommendation requester.";
+        String otherNote = "Private note belonging to a different member.";
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES (?, ?, CURRENT_TIMESTAMP), (?, ?, CURRENT_TIMESTAMP)
+                """, viewerEmail, hash, otherEmail, hash);
+
+        var providerRequests = new LinkedBlockingQueue<String>();
+        var providerReply = new AtomicReference<>("""
+                {"runtimeMinutes":120,"boundaryPhrase":"within"}
+                """);
+        var provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        provider.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                providerRequests.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                byte[] response = """
+                        {"id":"fixture","object":"chat.completion","created":1,"model":"gpt-6-luna",
+                         "choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}
+                        """.formatted(json.writeValueAsString(providerReply.get())).getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        provider.start();
+        try {
+            var application = new SpringApplication(AfterFrameBackendApplication.class);
+            application.setRegisterShutdownHook(false);
+            try (var live = (ServletWebServerApplicationContext) application.run(
+                    "--server.port=0", "--spring.profiles.active=local-db,openai",
+                    "--spring.datasource.url=" + postgres.getJdbcUrl(),
+                    "--spring.datasource.username=" + postgres.getUsername(),
+                    "--spring.datasource.password=" + postgres.getPassword(),
+                    "--OPENAI_API_KEY=fixture-key", "--AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT=0",
+                    "--afterframe.openai.base-url=http://127.0.0.1:" + provider.getAddress().getPort() + "/v1")) {
+                String liveOrigin = "http://127.0.0.1:" + live.getWebServer().getPort();
+                try (var viewer = new Browser(liveOrigin); var other = new Browser(liveOrigin)) {
+                    assertEquals(200, viewer.login(viewerEmail, PASSWORD, viewer.csrf()).statusCode());
+                    assertEquals(200, other.login(otherEmail, PASSWORD, other.csrf()).statusCode());
+                    String movie = "/api/me/movies/1";
+                    assertEquals(204, viewer.write("PUT", movie + "/note", Map.of("note", viewerNote),
+                            viewer.csrf()).statusCode());
+                    assertEquals(204, other.write("PUT", movie + "/note", Map.of("note", otherNote),
+                            other.csrf()).statusCode());
+                    saveRating(viewer, 1, 4.5);
+                    saveRating(other, 1, 2.5);
+                    saveStatus(viewer, 1, "WATCHLIST");
+                    saveStatus(other, 1, "WATCHED");
+
+                    String prompt = "Recommend unwatched films within 120 minutes.";
+                    String interpret = "/api/me/recommendations/interpret";
+                    var valid = viewer.post(interpret, Map.of("prompt", prompt), viewer.csrf());
+                    assertEquals(200, valid.statusCode(), valid::body);
+                    assertEquals(json.readTree("{\"maxRuntimeMinutes\":120}"), json.readTree(valid.body()));
+
+                    providerReply.set("""
+                            {"runtimeMinutes":120,"boundaryPhrase":"within","viewingStatus":"WATCHED"}
+                            """);
+                    var rejected = viewer.post(interpret, Map.of("prompt", prompt), viewer.csrf());
+                    assertEquals(502, rejected.statusCode(), rejected::body);
+                    assertTrue(rejected.body().contains("use the manual runtime filter"));
+                    assertFalse(rejected.body().contains("viewingStatus"));
+
+                    assertEquals(2, providerRequests.size());
+                    for (String body : providerRequests) {
+                        var request = json.readTree(body);
+                        assertFalse(request.has("tools"));
+                        var messages = request.path("messages");
+                        assertEquals(2, messages.size());
+                        assertEquals("system", messages.get(0).path("role").stringValue());
+                        assertEquals("user", messages.get(1).path("role").stringValue());
+                        var content = messages.get(1).path("content");
+                        assertEquals(prompt, content.isArray() ? content.get(0).path("text").stringValue()
+                                : content.stringValue());
+                        for (String privateValue : List.of(viewerEmail, otherEmail, viewerNote, otherNote,
+                                viewer.sessionId(), other.sessionId())) {
+                            assertFalse(body.contains(privateValue));
+                            assertFalse(rejected.body().contains(privateValue));
+                        }
+                    }
+                    assertEquals("WATCHLIST", json.readTree(viewer.get(movie).body()).path("status").stringValue());
+                    assertEquals("WATCHED", json.readTree(other.get(movie).body()).path("status").stringValue());
+                    var viewerJournal = json.readTree(viewer.get(movie + "/journal").body());
+                    var otherJournal = json.readTree(other.get(movie + "/journal").body());
+                    assertEquals(viewerNote, viewerJournal.path("note").stringValue());
+                    assertEquals(otherNote, otherJournal.path("note").stringValue());
+                    assertEquals(4.5, viewerJournal.path("rating").doubleValue());
+                    assertEquals(2.5, otherJournal.path("rating").doubleValue());
+                }
+            }
+        } finally {
+            provider.stop(0);
+        }
+    }
+
+    @Test
     void concurrentOpenAiQuotaReservationsRespectTheLimitAndResetForTheNextUtcDay() throws Exception {
         long member = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-viewer@example.test'", Long.class);
         long other = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-admin@example.test'", Long.class);
@@ -661,6 +765,15 @@ class MemberSessionTest {
     private static final class Browser implements AutoCloseable {
         private final CookieManager cookies = new CookieManager();
         private final HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build();
+        private final String baseUrl;
+
+        Browser() {
+            this(origin);
+        }
+
+        Browser(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
 
         JsonNode csrf() throws Exception {
             var response = get("/api/auth/csrf");
@@ -707,7 +820,7 @@ class MemberSessionTest {
         }
 
         private HttpRequest.Builder request(String path) {
-            return HttpRequest.newBuilder(URI.create(origin + path)).timeout(Duration.ofSeconds(10));
+            return HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10));
         }
 
         @Override

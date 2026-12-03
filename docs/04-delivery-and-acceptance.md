@@ -158,7 +158,11 @@ On 2026-12-03, a separate smoke test sent one real GPT-6 Luna request from the s
 
 The backend regression test holds the provider response open and verifies HTTP 502 recovery guidance after a single request. In the browser check, a local provider delayed the response for a 90-minute request by 12 seconds. The page kept its applied 120-minute filter and results, displayed the retry and manual-filter guidance, and re-enabled the request form. The failed request consumed one of the test account's two daily attempts, and manual filtering remained available after the quota was exhausted. This check used a disposable database and made no paid model requests.
 
-The AT-08 prompt-injection scenario, external enrichment, and rollout limits remain open.
+#### AT-08 recommendation input and permission boundary
+
+A local integration test runs the live interpretation path against a simulated provider and two signed-in fixture accounts with different private notes, ratings, and viewing statuses. The provider receives the extraction instructions and the submitted prompt without the accounts' emails, session IDs, or notes. The request declares no tools. The endpoint returns only the typed runtime on success and rejects a provider reply that adds a viewing-status field with HTTP 502 and manual-filter guidance. Both accounts retain their original notes, ratings, and viewing statuses.
+
+This exercises the application boundary for untrusted model output using fixture data. Live-model behavior on adversarial prompts, external enrichment, and rollout limits remain open.
 
 ## 02 Definition of Done for each feature
 
