@@ -197,7 +197,7 @@ The onboarding slice passed the local first-sign-in walkthrough with two new acc
 
 The watchlist ranking experiment passed local checks for FR-08 and AT-06. Adding Inception to a test account's watchlist moved Dunkirk from second to first within the 120-minute limit and displayed the shared-director reason. A separate account retained the original order. Backend tests cover watched-film and runtime exclusions, baseline score precedence, and reasons across pages. All 43 backend tests and the frontend build passed, and the recommendation flow was verified in Edge against the packaged backend and PostgreSQL.
 
-The trial seed review, individually verified posters, and the invited trial remain pending.
+The [24-film trial seed review](trial-catalog.md) records the proposed QIDs, title/year/director checks, import batches, and individual poster screening. Approval of the trial seed, poster activation, and the invited trial remain pending.
 
 ## 02 Definition of Done for each feature
 
