@@ -41,8 +41,8 @@ Core journeys:
 
 | Page | Main content or actions |
 | --- | --- |
-| Home/search | Keyword search, browseable catalog film cards once the seed catalog expands, recent/watched entries, and recommendation entry; use text covers by default and show `VERIFIED` licensed posters only when available (no unauthorized posters). |
-| New-member onboarding (skippable) | Optional step during registration/first sign-in letting new members mark films they have already watched (with optional quick half-star ratings) and/or films they are interested in (added to Watchlist) to reduce cold-start friction. Confirmed by the owner on 2026-12-03 for completion before the M5 invited trial; not yet implemented. |
+| Home/search | Keyword search and a browsable row of catalog film cards on the unfiltered homepage. Signed-in members also see their own recent watched entries when available and a recommendation entry. Use text covers by default and show posters only with a `VERIFIED` rights record and attribution. |
+| New-member onboarding (skippable) | After their first successful sign-in, new members can mark catalog films as Watched, optionally add a half-star rating, or add films to Watchlist. Finishing or skipping ends the automatic prompt for the account. These records stay private and editable from the existing film pages. Confirmed scope is due before the M5 invited trial. |
 | Film details | Facts and sources, clickable directors, personal status/rating/notes. |
 | Director details | Name and sources, films collected by AfterFrame, personal status for each film. |
 | My films/watchlist | Sorting, filtering, browsing in bulk, and rating/note editing entries. |
