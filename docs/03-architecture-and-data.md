@@ -185,7 +185,7 @@ The response uses the catalog film page shape with `items`, `page`, `size`, and 
 
 Eligible films are sorted before pagination using the current member's ratings of other films. For each candidate director, average the member's ratings of that director's other films. For a film with several directors, use the highest available average. A film with no rating evidence uses the scale midpoint (2.75 stars) for ordering. Equal scores are sorted by internal film ID. The API returns film facts and director links and keeps ratings and preference scores on the server.
 
-This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open.
+This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open. On 2026-12-03, the owner confirmed extending this ranking before the M5 invited trial so watchlist/expressed-interest records can also contribute a positive preference signal (with experimental weights and server-side ownership isolation). This extension is not yet implemented.
 
 #### M4 recommendation evidence
 

@@ -180,6 +180,14 @@ To pause live calls, restart the backend with `local-db` and omit the `openai` p
 
 On 2026-12-03, Edge verified the proposed daily value using the production frontend build, packaged backend, disposable PostgreSQL, and a loopback provider. The first account used five attempts, including a simulated provider spend-limit response that produced manual-filter guidance and preserved the existing results. The sixth attempt showed the application quota message and did not reach the provider. Manual filtering still worked, a second account retained its own allowance, and the simulator worked after restarting without the `openai` profile. No live billing settings were used for this check.
 
+### Pre-trial homepage, onboarding, and ranking scope
+
+On 2026-12-03, the owner confirmed three additions to complete before opening the M5 invited trial to 5–10 friends (not yet implemented):
+
+- **Homepage film cards (FR-03, FR-11):** Once the trial seed catalog is expanded beyond the eight-film development sample, populate the homepage with browseable catalog cards, recent/watched entries, and recommendation entries. Render text covers by default and display licensed posters only when marked `VERIFIED` with full attribution per [AF-05](05-data-sources-and-compliance.md#02-engineering-constraints-and-asset-lifecycle).
+- **Skippable new-member onboarding (FR-01, FR-06, FR-07):** Offer an optional onboarding step during registration or first sign-in so new members can mark films as **Watched** (with optional quick 0.5–5.0 ratings) and/or **Watchlist** (interested), persisting through the existing private member-record boundaries without altering cross-account isolation (AT-02, AT-05).
+- **Watchlist/interest ranking signal (FR-08, AT-06):** Extend the baseline recommendation ranking to use a member's watchlist/expressed-interest films as an experimental positive ranking signal alongside rated-film director averages. Keep watched exclusion, hard runtime validation, and deterministic fallback behavior intact, and cover the updated ranking and isolation rules with automated tests before the trial.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
