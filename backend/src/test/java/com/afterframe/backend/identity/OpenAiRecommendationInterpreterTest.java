@@ -3,11 +3,13 @@ package com.afterframe.backend.identity;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,6 +21,37 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OpenAiRecommendationInterpreterTest {
+    @Test
+    @Timeout(15)
+    void stalledProviderReturnsARecoverableErrorWithoutRetrying() throws IOException {
+        var calls = new AtomicInteger();
+        var releaseResponse = new CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                calls.incrementAndGet();
+                releaseResponse.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        try {
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            var interpreter = new OpenAiRecommendationInterpreter("fixture-key", origin);
+            var error = assertThrows(ResponseStatusException.class,
+                    () -> interpreter.interpret("Recommend unwatched films within 120 minutes."));
+
+            assertEquals(HttpStatus.BAD_GATEWAY, error.getStatusCode());
+            assertTrue(error.getReason().contains("use the manual runtime filter"));
+            assertEquals(1, calls.get());
+        } finally {
+            releaseResponse.countDown();
+            server.stop(0);
+        }
+    }
+
     @Test
     void sendsOnlyThePromptAndHandlesStructuredResponsesAndProviderErrors() throws IOException {
         var json = JsonMapper.builder().build();
