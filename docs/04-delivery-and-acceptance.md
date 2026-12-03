@@ -144,6 +144,16 @@ The [recommendation evidence](03-architecture-and-data.md#m4-recommendation-evid
 
 The [configurable daily quota](03-architecture-and-data.md#m4-live-model-request-quota) implements the over-quota portion of FR-12 and AT-08 for live recommendation requests. Verification covers the UTC rollover, concurrent requests, different account allowances, and the 429 response before a provider call. Deployment limits and the remaining AT-08 scenarios are separate checks.
 
+### M4 local recommendation acceptance record
+
+On 2026-12-03, the [implementation through PR #34](https://github.com/22sandwich/AfterFrame/pull/34) at `31f816f` passed a joint check in Edge against the built frontend, the packaged backend, and disposable PostgreSQL. The database contained a copy of the public development catalog and two dedicated test accounts. The `local-db,openai` profile sent requests to an HTTP test server on the same machine.
+
+- **FR-10 / AT-06.** After the first account rated **Inception** five stars, a natural-language request for unwatched films within two hours applied a 120-minute limit. **Dunkirk** ranked first and showed both the runtime fit and the account's rating history for Christopher Nolan films. The other account saw the runtime reason without that director preference. An unsupported comedy request preserved the previous filter and results.
+- **FR-12 / AT-08 (over-quota case).** With a daily limit of two, two attempts reached the test server and the third displayed the quota message without reaching it. The manual runtime filter still worked, and the second account could submit its own request.
+- **Build and database checks.** All 38 backend tests passed, the frontend production build succeeded, and the packaged backend reported healthy in standalone and database modes. Flyway upgraded V7 to V8, and a restart preserved the catalog and per-account usage counts. The simulator continued to work with the first account's live allowance exhausted.
+
+The real GPT-6 Luna request evidence remains the owner check from PR #31. This run covered the combined application behavior through the local HTTP test server. External enrichment, deployment limits, and the remaining AT-08 scenarios still need verification.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
