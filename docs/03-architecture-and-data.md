@@ -117,10 +117,13 @@ The local database web profile supports server-side member sessions. The film an
 | --- | --- |
 | `GET /api/auth/csrf` | Returns `headerName` and `token` for the session. Send that header on login, registration, and logout POST requests. A missing or invalid token returns 403. |
 | `POST /api/auth/login` | Accepts `email` and `password`. Returns the member's `id`, `email`, and `role`, rotates the session ID, and clears the previous CSRF token. Invalid credentials or a disabled account return 401. |
-| `GET /api/auth/session` | Returns the current member's `id`, `email`, and `role`. A missing or expired session returns 401. |
+| `GET /api/auth/session` | Returns the current member's `id`, `email`, `role`, and `onboardingPending`. Login returns the same shape. A missing or expired session returns 401. |
+| `PUT /api/auth/onboarding` | Complete the optional first-sign-in flow with `{"selections":[{"movieId":1,"status":"WATCHED","rating":4.5}]}`, or skip with an empty selection list. Requires the current member session and CSRF token. Returns 204 on completion, skip, or a replay after completion. |
 | `POST /api/auth/logout` | Invalidates the current session, clears the session cookie, and returns 204. |
 
 Fetch a fresh CSRF token after signing in or out. Sessions expire after 30 minutes of inactivity and are kept in the local application process. The `AFSESSION` cookie uses `HttpOnly` and `SameSite=Lax`. Loopback HTTP uses the development cookie setting. HTTPS deployments must enable the secure cookie setting and configure request throttling at the public boundary.
+
+Flyway V9 gives existing accounts a completed onboarding state. Accounts created through a verified invitation start pending. The server clears that flag and saves the selections in the same transaction. A duplicate selection or invalid rating produces 400, and an unavailable film produces 404. A failed save lets the member retry without partial records. The pending flag is durable per account.
 
 ### M2 password reset API
 

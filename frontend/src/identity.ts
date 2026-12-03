@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-type Member = { id: number; email: string; role: string }
+export type Member = { id: number; email: string; role: string; onboardingPending?: boolean }
 
 const unavailable = 'The account service is temporarily unavailable. Try again later.'
 
@@ -13,7 +13,7 @@ export async function postIdentity(path: string, data: Record<string, string | n
   return writeWithCsrf(path, 'POST', data)
 }
 
-export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, string | number | null>) {
+export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, unknown>) {
   const response = await send(path, method, data).catch(() => { throw new Error(unavailable) })
   if (response.ok) return response
   if (response.status === 403) {
@@ -27,7 +27,7 @@ export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELE
   throw new Error(unavailable)
 }
 
-async function send(path: string, method: string, data: Record<string, string | number | null> | undefined) {
+async function send(path: string, method: string, data: Record<string, unknown> | undefined) {
   const csrf = await fetch('/api/auth/csrf', {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),

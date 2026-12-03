@@ -24,7 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-db & !wikidata-import")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class ViewingRecordController {
-    private static final BigDecimal HALF_STAR = new BigDecimal("0.5");
     private static final int MAX_NOTE_LENGTH = 10_000;
     private final ViewingRecords records;
     private final CatalogQueries catalog;
@@ -101,12 +100,7 @@ class ViewingRecordController {
     ResponseEntity<Void> saveRating(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                     @PathVariable long movieId, @RequestBody SaveRating request) {
         validateMovieId(movieId);
-        BigDecimal rating = request.rating();
-        if (rating == null || rating.compareTo(HALF_STAR) < 0 || rating.compareTo(BigDecimal.valueOf(5)) > 0
-                || rating.remainder(HALF_STAR).signum() != 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a rating from 0.5 to 5 in half-star steps.");
-        }
-        requireCatalogFilm(journal.saveRating(member.id(), movieId, rating.divide(HALF_STAR).intValueExact()));
+        requireCatalogFilm(journal.saveRating(member.id(), movieId, IdentityInput.ratingHalfStars(request.rating())));
         return ResponseEntity.noContent().build();
     }
 
