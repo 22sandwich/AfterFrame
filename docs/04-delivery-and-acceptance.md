@@ -138,7 +138,11 @@ The [simulated recommendation request](03-architecture-and-data.md#m4-simulated-
 
 ### M4 recommendation card reasons
 
-The [recommendation evidence](03-architecture-and-data.md#m4-recommendation-evidence) explains an applicable runtime limit or why the member's own director preferences helped rank a film. The cards use local facts and link to the director to support checking the evidence. This is the fact-based explanation portion of FR-10. Quota verification and explanations using external sources remain open.
+The [recommendation evidence](03-architecture-and-data.md#m4-recommendation-evidence) explains an applicable runtime limit or why the member's own director preferences helped rank a film. The cards use local facts and link to the director to support checking the evidence. This is the fact-based explanation portion of FR-10. Explanations using external sources remain open.
+
+### M4 live-model quota
+
+The [configurable daily quota](03-architecture-and-data.md#m4-live-model-request-quota) implements the over-quota portion of FR-12 and AT-08 for live recommendation requests. Verification covers the UTC rollover, concurrent requests, different account allowances, and the 429 response before a provider call. Deployment limits and the remaining AT-08 scenarios are separate checks.
 
 ## 02 Definition of Done for each feature
 

@@ -267,6 +267,8 @@ try {
 
 Keep the frontend running, sign in again, and look for **Ask for films (GPT-6 Luna)** on [Recommendations](http://127.0.0.1:5173/recommendations). Try **Find a film I haven't watched that fits within an hour and a half** and confirm the filter reads **90**. Compare with a request for a film **under 90 minutes**, which should set **89**. This live mode sends the entered request to OpenAI and uses the existing member filters for the results. Start with the `local-db` profile alone for the simulator.
 
+For a local quota test, set `$env:AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT = '2'` before starting the backend and use a test account. Its two live requests consume the day's allowance. A third should show the quota message, and **Apply filter** should still work. The counter advances at 00:00 UTC. Set the value to zero or clear the variable to disable the cap. The rollout limit is a separate configuration decision.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
