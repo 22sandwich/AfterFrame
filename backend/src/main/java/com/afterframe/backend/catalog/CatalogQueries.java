@@ -88,25 +88,29 @@ public class CatalogQueries {
         });
     }
 
-    public FilmPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
-        var films = jdbc.sql("""
+    public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
+        var candidates = jdbc.sql("""
                 WITH director_ratings AS (
                     SELECT md.director_id, sum(r.half_stars) AS total, count(*) AS samples
                     FROM movie_ratings r JOIN movie_directors md ON md.movie_id = r.movie_id
                     WHERE r.user_id = :owner
                     GROUP BY md.director_id
                 )
-                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
+                       CASE WHEN preference.score > 5.5 THEN preference.director_id END AS evidence_director_id,
+                       preference.rated_film_count
                 FROM movies m
                 LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = m.id
                 LEFT JOIN LATERAL (
                     -- Use ratings of other films by each candidate director.
-                    SELECT max(
-                        (dr.total - coalesce(own.half_stars, 0))::numeric /
-                        nullif(dr.samples - CASE WHEN own.half_stars IS NULL THEN 0 ELSE 1 END, 0)
-                    ) AS score
+                    SELECT md.director_id,
+                           dr.samples - (own.half_stars IS NOT NULL)::int AS rated_film_count,
+                           (dr.total - coalesce(own.half_stars, 0))::numeric /
+                           nullif(dr.samples - (own.half_stars IS NOT NULL)::int, 0) AS score
                     FROM movie_directors md JOIN director_ratings dr ON dr.director_id = md.director_id
                     WHERE md.movie_id = m.id
+                    ORDER BY score DESC NULLS LAST, md.director_id
+                    LIMIT 1
                 ) preference ON true
                 WHERE NOT EXISTS (
                     SELECT 1 FROM user_movies r
@@ -120,8 +124,16 @@ public class CatalogQueries {
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("limit", size + 1)
                 .param("offset", (long) page * size)
-                .query(this::readFilm).list();
-        return filmPage(films, page, size);
+                .query((result, row) -> {
+                    Long directorId = result.getObject("evidence_director_id", Long.class);
+                    return new RecommendationCandidate(readFilm(result, row),
+                            directorId == null ? null : new DirectorEvidence(directorId, result.getLong("rated_film_count")));
+                }).list();
+        FilmPage films = filmPage(candidates.stream().map(RecommendationCandidate::film).toList(), page, size);
+        var evidence = candidates.stream().limit(size).filter(candidate -> candidate.evidence() != null)
+                .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::evidence));
+        return new RecommendationPage(films.items(), films.page(), films.size(), films.hasMore(),
+                maxRuntimeMinutes, evidence);
     }
 
     private Optional<Director> directorById(long id) {
@@ -200,11 +212,15 @@ public class CatalogQueries {
     private record Director(long id, String name, String wikidataQid) {}
     private record FilmDirector(long movieId, DirectorLink director) {}
     private record MemberFilm(Film film, String status) {}
+    private record RecommendationCandidate(Film film, DirectorEvidence evidence) {}
 
     record DirectorLink(long id, String name) {}
     record FilmSummary(long id, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                        List<DirectorLink> directors) {}
     public record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
+    record DirectorEvidence(long directorId, long ratedFilmCount) {}
+    public record RecommendationPage(List<FilmSummary> items, int page, int size, boolean hasMore,
+                                     Integer maxRuntimeMinutes, Map<Long, DirectorEvidence> directorEvidence) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
     record DirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms) {}
     public record MemberDirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms,

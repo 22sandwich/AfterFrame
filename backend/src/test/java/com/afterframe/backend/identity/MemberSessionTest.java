@@ -412,6 +412,8 @@ class MemberSessionTest {
             assertEquals(200, response.statusCode(), response::body);
             assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
             var first = json.readTree(response.body());
+            assertEquals(120, first.path("maxRuntimeMinutes").intValue());
+            assertTrue(first.path("directorEvidence").isEmpty());
             assertEquals(1, first.path("items").size());
             var boundary = first.path("items").get(0);
             assertEquals(8, boundary.path("id").longValue());
@@ -431,6 +433,7 @@ class MemberSessionTest {
             assertEquals(8, otherAccount.path("items").get(1).path("id").longValue());
 
             var unrestricted = candidatePage(member, path);
+            assertTrue(unrestricted.path("maxRuntimeMinutes").isNull());
             assertTrue(unrestricted.path("items").get(0).path("runtimeMinutes").isNull());
             assertEquals(10, unrestricted.path("items").get(8).path("id").longValue());
             var empty = candidatePage(member, path + "?maxRuntimeMinutes=1");
@@ -484,9 +487,17 @@ class MemberSessionTest {
             var first = candidatePage(member, path + "&size=1");
             assertEquals(22, first.path("items").get(0).path("id").longValue());
             assertTrue(first.path("hasMore").booleanValue());
+            var firstEvidence = first.path("directorEvidence");
+            assertEquals(1, firstEvidence.size());
+            assertEquals(8, firstEvidence.path("22").path("directorId").longValue());
+            assertEquals(1, firstEvidence.path("22").path("ratedFilmCount").longValue());
             var second = candidatePage(member, path + "&size=1&page=1");
             assertEquals(16, second.path("items").get(0).path("id").longValue());
-            var memberItems = candidatePage(member, path).path("items");
+            var coDirector = second.path("directorEvidence").path("16");
+            assertEquals(5, coDirector.path("directorId").longValue());
+            assertEquals(2, coDirector.path("ratedFilmCount").longValue());
+            var memberPage = candidatePage(member, path);
+            var memberItems = memberPage.path("items");
             var rankedFixtureIds = new ArrayList<Long>();
             for (var film : memberItems) {
                 long id = film.path("id").longValue();
@@ -496,7 +507,14 @@ class MemberSessionTest {
             }
             assertEquals(List.of(22L, 16L, 17L, 14L, 18L, 15L), rankedFixtureIds);
             assertFalse(first.path("items").get(0).has("score"));
-            assertEquals(15, candidatePage(administrator, path).path("items").get(0).path("id").longValue());
+            assertFalse(memberPage.path("directorEvidence").has("15"));
+            assertFalse(memberPage.path("directorEvidence").has("18"));
+
+            var otherPage = candidatePage(administrator, path);
+            assertEquals(15, otherPage.path("items").get(0).path("id").longValue());
+            assertEquals(6, otherPage.path("directorEvidence").path("16").path("directorId").longValue());
+            assertFalse(otherPage.path("directorEvidence").has("22"));
+            assertFalse(json.readTree(member.get("/api/movies/16").body()).has("directorEvidence"));
         }
     }
 

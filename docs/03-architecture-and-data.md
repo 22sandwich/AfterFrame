@@ -187,6 +187,12 @@ Eligible films are sorted before pagination using the current member's ratings o
 
 This provisional rule uses local catalog data, viewing status, and ratings. It provides a deterministic fallback when a member has no ratings. The experimental multi-signal weights remain open.
 
+#### M4 recommendation evidence
+
+The candidate page also returns `maxRuntimeMinutes` (null when no limit is active) and a `directorEvidence` map for the current page. Each entry maps a film ID to the director ID and count of other films whose ratings support that candidate's above-midpoint preference score. A tie between directors uses the lower director ID. Evidence comes from the same query and member session that determine the ranking. Rating values and preference scores stay on the server.
+
+Cards show whether the film fits the active runtime limit and link to the director when there is rating evidence. A card with neither signal labels the film unwatched in the member's records. These explanations use local facts and viewing data, with no plot text.
+
 ### M4 simulated recommendation requests
 
 `POST /api/me/recommendations/interpret` requires a signed-in member and a valid CSRF header. It accepts `{"prompt":"Recommend unwatched films within 120 minutes."}` and returns `{"maxRuntimeMinutes":120}`. The local simulator recognizes the full request for a positive whole number of minutes, the English two-hour example, and its Chinese equivalent. Empty, oversized, or unsupported requests return 400 with a recovery message. Guest requests with a valid CSRF token return 401, and requests without a valid CSRF token return 403.

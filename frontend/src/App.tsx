@@ -18,6 +18,11 @@ type Film = {
   directors: Director[]
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
+type DirectorEvidence = { directorId: number; ratedFilmCount: number }
+type RecommendationPage = FilmPage & {
+  maxRuntimeMinutes: number | null
+  directorEvidence: Readonly<Partial<Record<number, DirectorEvidence>>>
+}
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
 type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: FilmPage }
@@ -138,6 +143,29 @@ function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses 
   )
 }
 
+function RecommendationCard({ film, evidence, runtimeLimit }: {
+  film: Film; evidence?: DirectorEvidence; runtimeLimit: number | null
+}) {
+  const director = film.directors.find(item => item.id === evidence?.directorId)
+  return (
+    <li className="recommendation-card">
+      <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
+      <div className="recommendation-details">
+        <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
+        <p><DirectorLinks directors={film.directors} /></p>
+        <div className="recommendation-reason">
+          {runtimeLimit != null && <p>Fits your {runtimeLimit}-minute limit.</p>}
+          {director && evidence && (
+            <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
+              <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
+          )}
+          {runtimeLimit == null && !director && <p>Unwatched in your records.</p>}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
   const page = params.get('page')
@@ -146,7 +174,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const query = new URLSearchParams(filters)
   if (page !== null) query.set('page', page)
   query.set('size', '6')
-  const state = usePrivateRecord<FilmPage>(`/api/me/recommendations/candidates?${query}`)
+  const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`)
+  const result = state.status === 'ready' ? state.data : null
 
   return (
     <>
@@ -173,26 +202,21 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
           </div>
         )}
       </section>
-      {state.status === 'ready' && state.data && (
+      {result && (
         <section className="catalog-section" aria-label="Recommended films">
-          {state.data.items.length ? (
+          {result.items.length ? (
             <ul className="recommendation-grid">
-              {state.data.items.map(film => (
-                <li className="recommendation-card" key={film.id}>
-                  <h2><a href={`/movies/${film.id}`}>{film.title}</a></h2>
-                  <div className="recommendation-details">
-                    <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
-                    <p><DirectorLinks directors={film.directors} /></p>
-                  </div>
-                </li>
+              {result.items.map(film => (
+                <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
+                  runtimeLimit={result.maxRuntimeMinutes} />
               ))}
             </ul>
           ) : (
-            <p className="notice" role="status">{state.data.page > 0
+            <p className="notice" role="status">{result.page > 0
               ? 'No recommendations on this page.'
               : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
           )}
-          <Pagination data={state.data} params={filters} />
+          <Pagination data={result} params={filters} />
         </section>
       )}
     </>

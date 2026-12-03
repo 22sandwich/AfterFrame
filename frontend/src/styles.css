@@ -231,6 +231,12 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .recommendation-details { padding: 0.9rem 1rem; color: var(--muted); font-size: 0.9rem; }
 .recommendation-details p { margin: 0; }
 .recommendation-details p + p { margin-top: 0.35rem; }
+.recommendation-reason {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+  color: var(--accent);
+}
 
 .facts {
   display: grid;
