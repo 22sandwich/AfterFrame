@@ -39,7 +39,7 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
             return original;
         }).filter(value -> !value.isBlank()).distinct().toList();
         String original = originals.size() == 1 ? originals.getFirst() : null;
-        String title = firstNonblank(label(item, "en"), original, label(item, "zh"),
+        String title = firstNonblank(label(item, "en"), label(item, "mul"), original, label(item, "zh"),
                 variants.stream().map(TitleVariant::title).findFirst().orElse(""));
         if (title == null) {
             throw new IllegalArgumentException("No usable title found for Wikidata film " + qid + ".");

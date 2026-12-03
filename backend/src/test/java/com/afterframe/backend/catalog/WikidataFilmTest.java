@@ -17,7 +17,7 @@ class WikidataFilmTest {
     void keepsTitleVariantsAndLeavesMissingFactsUnknown() {
         var item = json.readTree("""
                 {
-                  "labels": {"en":{"value":"Film title"},"zh-hans":{"value":"片名"}},
+                  "labels": {"en":{"value":"Film title"},"mul":{"value":"Default title"},"zh-hans":{"value":"片名"}},
                   "aliases": {"en":[{"value":"Alternate title"}]},
                   "claims": {
                     "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
@@ -39,6 +39,25 @@ class WikidataFilmTest {
         assertEquals(List.of("Q15", "Q18"), film.directors());
         assertNull(film.year());
         assertNull(film.runtime());
+    }
+
+    @Test
+    void usesTheWikidataDefaultLabelWhenTheEnglishLabelIsAbsent() {
+        var item = json.readTree("""
+                {
+                  "labels":{"mul":{"value":"Default title"},"zh":{"value":"片名"}},
+                  "claims":{
+                    "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+                    "P1476":[
+                      {"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"Original title","language":"en"}}}},
+                      {"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"片名","language":"zh"}}}}
+                    ]
+                  }
+                }
+                """);
+        var film = WikidataFilm.from("Q42", item);
+        assertEquals("Default title", film.title());
+        assertTrue(film.variants().contains(new WikidataFilm.TitleVariant("zh", "片名")));
     }
 
     @Test
