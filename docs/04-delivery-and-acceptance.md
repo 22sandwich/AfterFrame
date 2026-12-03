@@ -110,7 +110,11 @@ The [candidate eligibility API](03-architecture-and-data.md#m3-candidate-eligibi
 
 ### M3 baseline ranking
 
-The same API now [ranks eligible films](03-architecture-and-data.md#m3-baseline-ranking) from the current member's ratings and shared directors for FR-08. PostgreSQL checks cover averaging, multiple directors, films without rating evidence, eligibility before pagination, and account isolation. Notes as a preference signal, recommendation cards, and the remaining acceptance checks are later work.
+The same API now [ranks eligible films](03-architecture-and-data.md#m3-baseline-ranking) from the current member's ratings and shared directors for FR-08. PostgreSQL checks cover averaging, multiple directors, films without rating evidence, eligibility before pagination, and account isolation. Notes as a preference signal remain a separate slice.
+
+### M3 recommendation cards
+
+The [member recommendation page](local-development.md#try-baseline-recommendations) shows ranked local catalog films in text-cover cards with film and director links. It accepts an optional maximum runtime, retains that filter across pages, and explains when no eligible film remains. This exercises the watched and runtime flow from AT-06 and the local text-cover fallback from AT-07.
 
 ## 02 Definition of Done for each feature
 

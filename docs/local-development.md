@@ -217,6 +217,12 @@ Use a disposable local database, a test SMTP inbox, and test accounts. Load a ca
 4. Request a password reset for the verified address and follow the link from the test inbox. Change the password while the member session is active. Verify the old session and password can no longer access private records, then sign in with the new password and check that the date, rating, and note persist.
 5. Sign in as the administrator again. Verify the invitation is **Redeemed** and the member's rating and note are absent from the administrator's view of the same film.
 
+## Try baseline recommendations
+
+Sign in and open [Recommendations](http://127.0.0.1:5173/recommendations). Set a maximum runtime in minutes and choose **Apply filter**. Film cards list the release year, runtime, and directors and link to the film detail page. Choose **Clear filter** to include films with unknown runtime again.
+
+To check the watched exclusion, open a recommended film, save it as **Watched**, and return to **Recommendations**. The film should be absent. For a meaningful ranking check, use a development catalog with several eligible films and give a high rating to another film by the same director.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.
