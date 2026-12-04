@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { currentMember, field, postIdentity, useIdentityAction } from './identity'
+import { currentMember, field, postIdentity, profileChangedEvent, useIdentityAction } from './identity'
 import type { Member } from './identity'
+import { AccountAvatar } from './AccountProfile'
 
 export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
   const [member, setMember] = useState<Awaited<ReturnType<typeof currentMember>>>()
+  const [profileRevision, setProfileRevision] = useState(0)
   const { pending, error, run } = useIdentityAction()
 
   useEffect(() => {
@@ -14,7 +16,11 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
       const controller = new AbortController()
       active = controller
       currentMember(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]))
-        .then(account => { if (!controller.signal.aborted) setMember(account) })
+        .then(account => {
+          if (controller.signal.aborted) return
+          setMember(account)
+          setProfileRevision(value => value + 1)
+        })
         .catch(() => { if (!controller.signal.aborted) setMember(null) })
     }
     function restore(event: PageTransitionEvent) {
@@ -25,9 +31,11 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
     }
     load()
     window.addEventListener('pageshow', restore)
+    window.addEventListener(profileChangedEvent, load)
     return () => {
       active?.abort()
       window.removeEventListener('pageshow', restore)
+      window.removeEventListener(profileChangedEvent, load)
     }
   }, [])
 
@@ -42,7 +50,10 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
           </a>
           <a href="/my-films">My films</a>
           {member.role === 'ADMIN' && <a href="/admin/invitations">Invitations</a>}
-          <span className="account-email">{member.email}</span>
+          <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
+            <AccountAvatar profile={member.profile} revision={profileRevision} />
+            <span className="account-email">{member.profile?.displayName || 'Account'}</span>
+          </a>
           <button type="button" disabled={pending} onClick={() => void run(async () => {
             await postIdentity('/api/auth/logout')
             window.location.assign('/')

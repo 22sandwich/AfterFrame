@@ -34,13 +34,15 @@ class MemberSessionController {
     private final SessionAuthenticationStrategy sessions;
     private final SecurityContextRepository contexts;
     private final MemberOnboarding onboarding;
+    private final MemberProfiles profiles;
 
     MemberSessionController(AuthenticationManager authentication, SessionAuthenticationStrategy sessions,
-                            SecurityContextRepository contexts, MemberOnboarding onboarding) {
+                            SecurityContextRepository contexts, MemberOnboarding onboarding, MemberProfiles profiles) {
         this.authentication = authentication;
         this.sessions = sessions;
         this.contexts = contexts;
         this.onboarding = onboarding;
+        this.profiles = profiles;
     }
 
     @GetMapping("/csrf")
@@ -72,7 +74,8 @@ class MemberSessionController {
 
     @GetMapping("/session")
     SessionView session(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal principal) {
-        return new SessionView(principal.id(), principal.getUsername(), principal.role(), onboarding.pending(principal.id()));
+        return new SessionView(principal.id(), principal.getUsername(), principal.role(), onboarding.pending(principal.id()),
+                profiles.read(principal.id()));
     }
 
     @PutMapping("/onboarding")
@@ -86,7 +89,7 @@ class MemberSessionController {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The email or password is incorrect.");
     }
 
-    record SessionView(long id, String email, String role, boolean onboardingPending) {}
+    record SessionView(long id, String email, String role, boolean onboardingPending, MemberProfile profile) {}
     record OnboardingRequest(List<MemberOnboarding.Selection> selections) {}
     record CsrfView(String headerName, String token) {}
 

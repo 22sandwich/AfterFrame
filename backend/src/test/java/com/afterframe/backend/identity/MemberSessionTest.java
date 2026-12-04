@@ -1,5 +1,8 @@
 package com.afterframe.backend.identity;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.CookieManager;
 import java.net.HttpCookie;
 import java.net.InetSocketAddress;
@@ -19,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.imageio.ImageIO;
 
 import com.afterframe.backend.AfterFrameBackendApplication;
 import com.sun.net.httpserver.HttpServer;
@@ -109,6 +113,49 @@ class MemberSessionTest {
     @AfterAll
     static void stop() {
         if (context != null) context.close();
+    }
+
+    @Test
+    void keepsAvatarAndDisplayNamePrivateAndSupportsRemoval() throws Exception {
+        String profile = "/api/me/profile";
+        String avatar = profile + "/avatar";
+        try (var owner = new Browser(); var administrator = new Browser(); var guest = new Browser()) {
+            assertEquals(401, guest.get(profile).statusCode());
+            assertEquals(401, guest.get(avatar).statusCode());
+            assertEquals(200, owner.login("active@example.test", PASSWORD, owner.csrf()).statusCode());
+            assertEquals(200, administrator.login("administrator@example.test", PASSWORD, administrator.csrf()).statusCode());
+
+            assertEquals(403, owner.write("PUT", profile, Map.of("displayName", "Private name"), null).statusCode());
+            assertEquals(400, owner.write("PUT", profile, Map.of("displayName", "x".repeat(41)), owner.csrf()).statusCode());
+            assertEquals(204, owner.write("PUT", profile, Map.of("displayName", "  Private name  "), owner.csrf()).statusCode());
+            assertEquals("Private name", json.readTree(owner.get("/api/auth/session").body()).path("profile").path("displayName").stringValue());
+            assertTrue(json.readTree(administrator.get(profile).body()).path("displayName").isNull());
+
+            var upload = new ByteArrayOutputStream();
+            assertTrue(ImageIO.write(new BufferedImage(384, 192, BufferedImage.TYPE_INT_RGB), "jpeg", upload));
+            assertEquals(403, owner.putBytes(avatar, "image/jpeg", upload.toByteArray(), null).statusCode());
+            assertEquals(400, owner.putBytes(avatar, "image/png", new byte[] {1, 2, 3}, owner.csrf()).statusCode());
+            assertEquals(413, owner.putBytes(avatar, "image/png", new byte[MemberProfile.MAX_UPLOAD_BYTES + 1], owner.csrf()).statusCode());
+            assertEquals(204, owner.putBytes(avatar, "image/jpeg", upload.toByteArray(), owner.csrf()).statusCode());
+            assertTrue(json.readTree(owner.get(profile).body()).path("hasAvatar").booleanValue());
+            var stored = owner.getBytes(avatar);
+            assertEquals(200, stored.statusCode());
+            assertEquals("image/png", stored.headers().firstValue("Content-Type").orElseThrow());
+            assertTrue(stored.headers().firstValue("Cache-Control").orElseThrow().contains("no-store"));
+            var decoded = ImageIO.read(new ByteArrayInputStream(stored.body()));
+            assertEquals(192, decoded.getWidth());
+            assertEquals(96, decoded.getHeight());
+            assertEquals(404, administrator.get(avatar).statusCode());
+            assertEquals(204, administrator.write("DELETE", avatar, null, administrator.csrf()).statusCode());
+            assertEquals(200, owner.getBytes(avatar).statusCode());
+
+            assertEquals(204, owner.write("DELETE", avatar, null, owner.csrf()).statusCode());
+            assertEquals(404, owner.get(avatar).statusCode());
+            assertEquals(204, owner.write("PUT", profile, Map.of("displayName", "  "), owner.csrf()).statusCode());
+            assertTrue(json.readTree(owner.get(profile).body()).path("displayName").isNull());
+        } finally {
+            jdbc.update("UPDATE users SET display_name = NULL, avatar_png = NULL WHERE email = 'active@example.test'");
+        }
     }
 
     @Test
@@ -935,6 +982,16 @@ class MemberSessionTest {
 
         HttpResponse<String> get(String path) throws Exception {
             return client.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<byte[]> getBytes(String path) throws Exception {
+            return client.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+        }
+
+        HttpResponse<String> putBytes(String path, String contentType, byte[] body, JsonNode csrf) throws Exception {
+            var request = request(path).header("Content-Type", contentType).PUT(HttpRequest.BodyPublishers.ofByteArray(body));
+            if (csrf != null) request.header(csrf.path("headerName").stringValue(), csrf.path("token").stringValue());
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }
 
         HttpResponse<String> getWithCookie(String path, String sessionId) throws Exception {

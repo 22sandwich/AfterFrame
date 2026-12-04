@@ -1,6 +1,8 @@
 import { useState } from 'react'
 
-export type Member = { id: number; email: string; role: string; onboardingPending?: boolean }
+export type MemberProfile = { displayName: string | null; hasAvatar: boolean }
+export type Member = { id: number; email: string; role: string; onboardingPending?: boolean; profile?: MemberProfile }
+export const profileChangedEvent = 'afterframe-profile-changed'
 
 const unavailable = 'The account service is temporarily unavailable. Try again later.'
 
@@ -13,13 +15,13 @@ export async function postIdentity(path: string, data: Record<string, string | n
   return writeWithCsrf(path, 'POST', data)
 }
 
-export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, unknown>) {
+export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, unknown> | Blob) {
   const response = await send(path, method, data).catch(() => { throw new Error(unavailable) })
   if (response.ok) return response
   if (response.status === 403) {
     throw new Error('Your session has changed. Try again.')
   }
-  if ([400, 401, 404, 409, 429, 502].includes(response.status)) {
+  if ([400, 401, 404, 409, 413, 415, 429, 502].includes(response.status)) {
     const problem = await response.json().catch(() => null)
     if (typeof problem?.detail === 'string') throw new Error(problem.detail)
   }
@@ -27,17 +29,18 @@ export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELE
   throw new Error(unavailable)
 }
 
-async function send(path: string, method: string, data: Record<string, unknown> | undefined) {
+async function send(path: string, method: string, data: Record<string, unknown> | Blob | undefined) {
   const csrf = await fetch('/api/auth/csrf', {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   })
   if (!csrf.ok) throw new Error()
   const { headerName, token } = await csrf.json()
+  const binary = data instanceof Blob
   return fetch(path, {
     method,
-    headers: { 'Content-Type': 'application/json', [headerName]: token },
-    body: JSON.stringify(data),
+    headers: { 'Content-Type': binary ? data.type : 'application/json', [headerName]: token },
+    body: binary ? data : JSON.stringify(data),
     signal: AbortSignal.timeout(10000),
   })
 }
