@@ -73,7 +73,7 @@ public class CatalogQueries {
     }
 
     Optional<DirectorDetails> director(long id, int page, int size) {
-        return directorById(id).map(director -> new DirectorDetails(new DirectorLink(director.id(), director.name()),
+        return directorById(id).map(director -> new DirectorDetails(director,
                 sources(director.wikidataQid()), collectedFilms(id, page, size)));
     }
 
@@ -96,7 +96,7 @@ public class CatalogQueries {
             var films = filmPage(rows.stream().map(MemberFilm::film).toList(), page, size);
             var statuses = rows.stream().limit(size).filter(row -> row.status() != null)
                     .collect(Collectors.toMap(row -> row.film().id(), MemberFilm::status));
-            return new MemberDirectorDetails(new DirectorLink(director.id(), director.name()),
+            return new MemberDirectorDetails(director,
                     sources(director.wikidataQid()), films, statuses);
         });
     }
@@ -215,7 +215,7 @@ public class CatalogQueries {
                         new DirectorLink(result.getLong("id"), result.getString("display_name"))))
                 .list().stream().collect(Collectors.groupingBy(FilmDirector::movieId,
                         Collectors.mapping(FilmDirector::director, Collectors.toList())));
-        return films.stream().map(film -> new FilmSummary(film.id(), film.title(), film.originalTitle(), film.year(),
+        return films.stream().map(film -> new FilmSummary(film.id(), film.wikidataQid(), film.title(), film.originalTitle(), film.year(),
                 film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()))).toList();
     }
 
@@ -248,7 +248,7 @@ public class CatalogQueries {
     private record RecommendationCandidate(Film film, DirectorEvidence evidence, Long watchlistDirectorId) {}
 
     record DirectorLink(long id, String name) {}
-    record FilmSummary(long id, String title, String originalTitle, Integer year, Integer runtimeMinutes,
+    record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                        List<DirectorLink> directors) {}
     public record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
@@ -256,8 +256,8 @@ public class CatalogQueries {
                                      Integer maxRuntimeMinutes, Map<Long, DirectorEvidence> directorEvidence,
                                      Map<Long, Long> watchlistEvidence) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
-    record DirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms) {}
-    public record MemberDirectorDetails(DirectorLink director, List<Source> sources, FilmPage collectedFilms,
+    record DirectorDetails(Director director, List<Source> sources, FilmPage collectedFilms) {}
+    public record MemberDirectorDetails(Director director, List<Source> sources, FilmPage collectedFilms,
                                         Map<Long, String> viewingStatuses) {}
     record Source(String provider, String itemId, String url, String rightsHolder, String license,
                   String licenseUrl, OffsetDateTime retrievedAt) {}

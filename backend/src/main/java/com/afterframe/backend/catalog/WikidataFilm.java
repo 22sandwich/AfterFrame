@@ -14,11 +14,12 @@ import tools.jackson.databind.JsonNode;
 record WikidataFilm(String qid, String title, String originalTitle, Integer year, Integer runtime,
                     List<String> directors, List<String> imdbIds, Set<TitleVariant> variants) {
     static final Pattern QID = Pattern.compile("Q[1-9][0-9]{0,18}");
+    private static final Set<String> SUPPORTED_FILM_CLASSES = Set.of("Q11424", "Q17517379");
     private static final Pattern GREGORIAN_YEAR = Pattern.compile("^\\+([0-9]{1,9})-.*");
 
     static WikidataFilm from(String qid, JsonNode item) {
-        if (itemIds(item, "P31").stream().noneMatch("Q11424"::equals)) {
-            throw new IllegalArgumentException(qid + " has no direct Wikidata instance-of claim for film (Q11424).");
+        if (itemIds(item, "P31").stream().noneMatch(SUPPORTED_FILM_CLASSES::contains)) {
+            throw new IllegalArgumentException(qid + " has no supported direct Wikidata film classification.");
         }
         Set<TitleVariant> variants = new LinkedHashSet<>();
         addLocalizedVariants(item, variants, language -> language.equals("en") || isChinese(language));
