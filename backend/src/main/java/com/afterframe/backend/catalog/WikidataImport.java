@@ -1,5 +1,8 @@
 package com.afterframe.backend.catalog;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -24,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Profile("wikidata-import")
 final class WikidataImport implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(WikidataImport.class);
-    private static final int MAX_FILMS = 10;
+    private static final int FILMS_PER_BATCH = 10;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final Environment environment;
@@ -43,36 +46,60 @@ final class WikidataImport implements ApplicationRunner {
         if (!environment.matchesProfiles("local-db")) {
             throw new IllegalArgumentException("Enable local-db with the wikidata-import profile.");
         }
-        List<String> option = arguments.getOptionValues("film-qids");
-        if (option == null || option.size() != 1) {
-            throw new IllegalArgumentException("Pass one --film-qids=QID,QID argument.");
-        }
-        List<String> qids = Arrays.stream(option.getFirst().split(",", -1))
-                .map(String::strip).distinct().sorted().toList();
-        if (qids.size() > MAX_FILMS || qids.stream().anyMatch(qid -> !WikidataFilm.QID.matcher(qid).matches())) {
-            throw new IllegalArgumentException("Pass 1 to " + MAX_FILMS + " valid Wikidata film QIDs.");
-        }
-
+        List<String> qids = loadQids(arguments);
         try (WikidataClient client = new WikidataClient(userAgent)) {
-            var movieItems = client.fetch(qids);
-            List<WikidataFilm> films = qids.stream()
-                    .map(qid -> WikidataFilm.from(qid, movieItems.get(qid).data())).toList();
-            List<String> directorQids = films.stream().flatMap(film -> film.directors().stream())
-                    .distinct().sorted().toList();
-            var directorItems = client.fetch(directorQids);
-            Map<String, String> names = new TreeMap<>();
-            directorItems.forEach((qid, item) -> names.put(qid, WikidataFilm.directorName(qid, item.data())));
-
-            transactions.executeWithoutResult(status -> {
-                Map<String, Long> directorIds = new HashMap<>();
-                names.forEach((qid, name) -> directorIds.put(qid,
-                        saveDirector(qid, name, directorItems.get(qid).retrievedAt())));
-                for (WikidataFilm film : films) {
-                    saveMovie(film, directorIds, movieItems.get(film.qid()).retrievedAt());
+            for (int start = 0; start < qids.size(); start += FILMS_PER_BATCH) {
+                int end = Math.min(start + FILMS_PER_BATCH, qids.size());
+                List<String> batch = qids.subList(start, end);
+                try {
+                    importBatch(client, batch);
+                } catch (IOException | RuntimeException failure) {
+                    log.error("Stopped import after {} of {} requested films. Batch QIDs: {}.", start, qids.size(), batch);
+                    throw failure;
                 }
-            });
-            log.info("Imported {} Wikidata film(s) and {} director(s).", films.size(), names.size());
+                log.info("Processed {} of {} requested Wikidata films.", end, qids.size());
+            }
         }
+    }
+
+    static List<String> loadQids(ApplicationArguments arguments) throws IOException {
+        List<String> inline = arguments.getOptionValues("film-qids");
+        List<String> file = arguments.getOptionValues("film-qids-file");
+        if ((inline == null) == (file == null) || (inline != null && inline.size() != 1)
+                || (file != null && file.size() != 1)) {
+            throw new IllegalArgumentException("Pass either --film-qids=QID,QID or --film-qids-file=PATH once.");
+        }
+        List<String> entries = inline != null ? Arrays.asList(inline.getFirst().split(",", -1))
+                : Files.readAllLines(Path.of(file.getFirst())).stream().map(line -> line.split("#", 2)[0].strip())
+                        .filter(line -> !line.isEmpty()).toList();
+        List<String> qids = entries.stream().map(String::strip).distinct().sorted().toList();
+        if (qids.isEmpty() || qids.stream().anyMatch(qid -> !WikidataFilm.QID.matcher(qid).matches())) {
+            throw new IllegalArgumentException("Pass at least one valid Wikidata film QID.");
+        }
+        if (inline != null && qids.size() > FILMS_PER_BATCH) {
+            throw new IllegalArgumentException("Pass up to " + FILMS_PER_BATCH + " inline QIDs or use --film-qids-file.");
+        }
+        return qids;
+    }
+
+    private void importBatch(WikidataClient client, List<String> qids) throws IOException, InterruptedException {
+        var movieItems = client.fetch(qids);
+        List<WikidataFilm> films = qids.stream()
+                .map(qid -> WikidataFilm.from(qid, movieItems.get(qid).data())).toList();
+        List<String> directorQids = films.stream().flatMap(film -> film.directors().stream())
+                .distinct().sorted().toList();
+        var directorItems = client.fetch(directorQids);
+        Map<String, String> names = new TreeMap<>();
+        directorItems.forEach((qid, item) -> names.put(qid, WikidataFilm.directorName(qid, item.data())));
+
+        transactions.executeWithoutResult(status -> {
+            Map<String, Long> directorIds = new HashMap<>();
+            names.forEach((qid, name) -> directorIds.put(qid,
+                    saveDirector(qid, name, directorItems.get(qid).retrievedAt())));
+            for (WikidataFilm film : films) {
+                saveMovie(film, directorIds, movieItems.get(film.qid()).retrievedAt());
+            }
+        });
     }
 
     private long saveDirector(String qid, String name, Instant retrievedAt) {

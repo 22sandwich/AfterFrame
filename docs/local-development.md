@@ -179,15 +179,29 @@ $env:AFTERFRAME_WIKIDATA_USER_AGENT = 'AfterFrameCatalog/0.1 (maintainer@example
 java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids=Q25188,Q13417189
 ```
 
-Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. It accepts up to ten explicit QIDs with a direct Wikidata film classification. Launch the backend with `local-db` alone for normal development.
+Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. The inline option accepts up to ten explicit QIDs with a direct Wikidata film classification. Launch the backend with `local-db` alone for normal development.
 
-The command fetches structured facts in serial batches. It reuses shared director data within the run and stores each completed import in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout and transient errors receive bounded retries with backoff. Persistent upstream failures stop the run before any catalog records change.
+The command fetches structured facts in serial batches. It fetches shared director data once per batch and stores each completed batch in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout, and transient errors receive bounded retries with backoff.
 
 The import keeps stable internal IDs matched by Wikidata QID and links directors by QID. It stores available English (`en`), Chinese (`zh`, `zh-*`), and Spanish (`es`, `es-*`) labels and aliases, plus Wikidata original-title claims (`P1476`). Missing localized names stay absent. Rerun the same QID batches to refresh variants for existing films. Search matches stored titles case-insensitively and preserves accent distinctions, so use a spelling present in the data.
 
 When the English label is absent, the display title uses Wikidata's default label (`mul`) before falling back to title claims and existing title variants. Spanish labels and aliases are used for search. The importer uses the earliest available Gregorian publication year from the selected statement rank. Missing years and missing or ambiguous whole-minute runtimes remain empty. IMDb identifiers are stored as external references. A conflicting identifier rolls back the batch.
 
 V2 adds `movie_title_variants` and `wikidata_catalog_sources`. Each imported movie or director can be joined to its source record by QID to find the canonical page, license, and retrieval time. The sample is for local verification. See the [source register](05-data-sources-and-compliance.md#wikidata-catalog-import) for the admitted data scope.
+
+### Expand the preview catalog
+
+Load the [24-film trial seed](trial-catalog.md#import-rehearsal) first. Run the importer from `backend/` with the [346-film expansion manifest](catalog-expansion-qids.txt) and the database settings for the selected preview environment.
+
+```text
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids-file=../docs/catalog-expansion-qids.txt
+```
+
+The UTF-8 manifest accepts one film QID per line, blank lines, and `#` comments. The importer validates the whole list before requests, deduplicates QIDs, and commits up to ten films per transaction. If a batch fails, earlier batches remain committed and the log identifies the failed batch. After addressing the error, rerun the same manifest. Existing film IDs and member records are retained.
+
+The proposed expansion covers multiple decades, regions, and languages. Wikipedia page metadata was used to locate candidate QIDs, and Wikidata supplies the imported film data. The selected items have the direct film classification expected by the importer, a display title, a release year, and a director. Posters and director photos have their own rights review.
+
+In the local rehearsal, the seed and expansion produced 370 films linked to 147 directors. Reimporting 11 selected QIDs preserved the total and the internal IDs. The catalog API matched English, Chinese, Spanish, and original titles. In Edge, the homepage displayed six film cards, and searching for Oppenheimer led to the film details and Christopher Nolan's collected works.
 
 ## Try the catalog API
 
