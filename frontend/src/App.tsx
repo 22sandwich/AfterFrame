@@ -31,7 +31,7 @@ type RecommendationPage = CountedFilmPage & {
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
-type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: FilmPage }
+type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: CountedFilmPage }
 type FilmStatuses = Readonly<Partial<Record<number, ViewingStatus>>>
 type MemberDirectorDetails = DirectorDetails & { viewingStatuses: FilmStatuses }
 
@@ -103,17 +103,6 @@ function pageHref(params: URLSearchParams, page: number) {
   else next.set('page', String(page))
   const query = next.toString()
   return query ? `?${query}` : window.location.pathname
-}
-
-function Pagination({ data, params }: { data: FilmPage; params: URLSearchParams }) {
-  if (!data.hasMore && data.page === 0) return null
-  return (
-    <nav className="pagination" aria-label="Film pages">
-      {data.page > 0 && <a href={pageHref(params, data.page - 1)}>Previous</a>}
-      <span>Page {data.page + 1}</span>
-      {data.hasMore && <a href={pageHref(params, data.page + 1)}>Next</a>}
-    </nav>
-  )
 }
 
 function NumberedPagination({ data, params, label, resultsId }: {
@@ -535,19 +524,21 @@ function FilmPageView({ id }: { id: string }) {
 function DirectorPageView({ id, params }: { id: string; params: URLSearchParams }) {
   const page = params.get('page') ?? '0'
   const status = viewingStatus(params.get('status'))
-  const memberQuery = new URLSearchParams({ page })
+  const publicQuery = new URLSearchParams({ page, size: '12' })
+  const memberQuery = new URLSearchParams(publicQuery)
   if (status) memberQuery.set('status', status)
   const member = usePrivateRecord<MemberDirectorDetails>(`/api/me/directors/${id}/movies?${memberQuery}`)
   if (member.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
   if (member.status === 'ready' && member.data) {
-    return <DirectorContent data={member.data} params={params} statuses={member.data.viewingStatuses}
+    const filters = new URLSearchParams()
+    if (status) filters.set('status', status)
+    return <DirectorContent data={member.data} params={filters} statuses={member.data.viewingStatuses}
       controls={<ViewingStatusFilters path={`/directors/${id}`} status={status} />} filtered={status !== null} />
   }
 
-  const publicParams = new URLSearchParams({ page })
   return (
-    <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${publicParams}`}>
-      {data => <DirectorContent data={data} params={publicParams} controls={member.status === 'error' &&
+    <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${publicQuery}`}>
+      {data => <DirectorContent data={data} params={new URLSearchParams()} controls={member.status === 'error' &&
         <p role="status">Your viewing status could not be loaded.</p>} />}
     </CatalogRequest>
   )
@@ -557,7 +548,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
   data: DirectorDetails; params: URLSearchParams; statuses?: FilmStatuses; controls?: ReactNode; filtered?: boolean
 }) {
   const { director, sources, collectedFilms } = data
-  const empty = collectedFilms.page > 0 ? 'No films on this page.'
+  const empty = collectedFilms.totalItems > 0 ? 'No films on this page.'
     : filtered ? 'None of your saved films match this filter.' : 'AfterFrame has no collected films for this director.'
   return (
     <>
@@ -565,12 +556,13 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
         <h1>{director.name}</h1>
         <DirectorPortrait qid={director.wikidataQid} name={director.name} />
       </header>
-      <section className="catalog-section" aria-label="Films collected by AfterFrame">
-        <h2>Films collected by AfterFrame</h2>
+      <section id="director-films" className="catalog-section" aria-labelledby="director-films-heading">
+        <h2 id="director-films-heading">Films collected by AfterFrame</h2>
         {controls}
+        <FilmPageSummary data={collectedFilms} />
         {collectedFilms.items.length ? <FilmList films={collectedFilms.items} statuses={statuses} />
           : <p className="notice" role="status">{empty}</p>}
-        <Pagination data={collectedFilms} params={params} />
+        <NumberedPagination data={collectedFilms} params={params} label="Director film pages" resultsId="director-films" />
       </section>
       <Sources sources={sources} />
     </>

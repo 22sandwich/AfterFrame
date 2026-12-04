@@ -498,13 +498,22 @@ class MemberSessionTest {
             assertFalse(all.path("viewingStatuses").has("5"));
             var firstPage = json.readTree(member.get(path + "?size=1").body());
             assertTrue(firstPage.path("collectedFilms").path("hasMore").booleanValue());
+            assertEquals(3, firstPage.path("collectedFilms").path("totalItems").intValue());
+            assertEquals(3, firstPage.path("collectedFilms").path("totalPages").intValue());
             assertFalse(firstPage.path("viewingStatuses").has("4"));
 
             assertSingleDirectorFilm(member, path + "?status=WATCHED&size=1", 4);
             assertSingleDirectorFilm(member, path + "?status=WATCHLIST", 3);
             assertSingleDirectorFilm(administrator, path + "?status=WATCHED", 3);
+            var pastLast = json.readTree(member.get(path + "?status=WATCHED&size=1&page=1").body());
+            assertEquals(1, pastLast.path("collectedFilms").path("totalItems").intValue());
+            assertEquals(1, pastLast.path("collectedFilms").path("totalPages").intValue());
+            assertTrue(pastLast.path("collectedFilms").path("items").isEmpty());
+            assertTrue(pastLast.path("viewingStatuses").isEmpty());
             var empty = json.readTree(administrator.get(path + "?status=WATCHLIST").body());
             assertTrue(empty.path("collectedFilms").path("items").isEmpty());
+            assertEquals(0, empty.path("collectedFilms").path("totalItems").intValue());
+            assertEquals(0, empty.path("collectedFilms").path("totalPages").intValue());
             assertEquals(404, member.get("/api/me/directors/999/movies").statusCode());
             assertFalse(json.readTree(member.get("/api/directors/1/movies").body()).has("viewingStatuses"));
         }

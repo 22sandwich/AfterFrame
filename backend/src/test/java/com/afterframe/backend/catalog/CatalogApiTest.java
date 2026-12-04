@@ -163,6 +163,11 @@ class CatalogApiTest {
         assertEquals(1, collected.get(0).path("id").longValue());
         assertEquals(3, collected.get(1).path("id").longValue());
         assertTrue(collected.get(1).path("year").isNull());
+        var lastPage = get("/api/directors/" + directorId + "/movies?size=1&page=1", 200).path("collectedFilms");
+        assertEquals(2, lastPage.path("totalItems").intValue());
+        assertEquals(2, lastPage.path("totalPages").intValue());
+        assertEquals(3, lastPage.path("items").get(0).path("id").longValue());
+        assertFalse(lastPage.path("hasMore").booleanValue());
         assertTrue(get("/api/directors/3/movies", 200).path("collectedFilms").path("items").isEmpty());
     }
 
