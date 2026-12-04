@@ -8,14 +8,13 @@ import { FilmJournal, ratings } from './FilmJournal'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 import { RecommendationPromptForm } from './RecommendationPromptForm'
-import { DirectorPortrait, FilmPoster, featuredPoster } from './CatalogArtwork'
+import { DirectorPortrait } from './CatalogArtwork'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 
 type Director = { id: number; name: string; wikidataQid?: string | null }
 type Film = {
   id: number
-  wikidataQid?: string | null
   title: string
   originalTitle: string | null
   year: number | null
@@ -42,9 +41,7 @@ type CatalogState<T> =
 
 const unavailable = 'The catalog is temporarily unavailable. Please try again.'
 
-function CatalogRequest<T>({ endpoint, children, optional = false }: {
-  endpoint: string; children: (data: T) => ReactNode; optional?: boolean
-}) {
+function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children: (data: T) => ReactNode }) {
   const [attempt, retry] = useState(0)
   const [state, setState] = useState<CatalogState<T>>({ status: 'loading' })
 
@@ -80,7 +77,6 @@ function CatalogRequest<T>({ endpoint, children, optional = false }: {
     return () => controller.abort()
   }, [endpoint, attempt])
 
-  if (optional && state.status !== 'ready') return null
   if (state.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
   if (state.status === 'error') {
     return (
@@ -139,7 +135,6 @@ function FilmList({ films, statuses }: { films: Film[]; statuses?: FilmStatuses 
             <div>
               <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
               {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
-              <FilmPoster qid={film.wikidataQid} title={film.title} className="list-poster" />
             </div>
             <p className="film-meta">
               <span>{film.year ?? 'Year unknown'}</span>
@@ -158,7 +153,6 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
 }) {
   return (
     <li className="recommendation-card">
-      <FilmPoster qid={film.wikidataQid} title={film.title} className="card-poster" />
       <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
       <div className="recommendation-details">
         <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
@@ -314,20 +308,6 @@ function SearchPage({ params }: { params: URLSearchParams }) {
         <p className="notice" role="alert">Enter a film title to search.</p>
       ) : (
         <>
-          <CatalogRequest<FilmPage> endpoint={`/api/movies?${new URLSearchParams({ query: featuredPoster.title })}`} optional>
-            {({ items }) => {
-              const featured = items.find(film => film.wikidataQid === featuredPoster.qid)
-              return featured ? (
-                <section className="catalog-section featured-film" aria-label="Featured film">
-                  <FilmPoster qid={featured.wikidataQid} title={featured.title} />
-                  <div>
-                    <h2><a href={`/movies/${featured.id}`}>{featured.title}</a></h2>
-                    <p>{featured.year ?? 'Year unknown'} · <DirectorLinks directors={featured.directors} /></p>
-                  </div>
-                </section>
-              ) : null
-            }}
-          </CatalogRequest>
           <section className="catalog-section" aria-labelledby="browse-films">
             <h2 id="browse-films">Browse films</h2>
             <CatalogRequest<FilmPage> endpoint="/api/movies/browse">
@@ -460,14 +440,11 @@ function FilmPageView({ id }: { id: string }) {
     <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
       {({ movie, sources }) => (
         <>
-          <header className="hero artwork-hero">
-            <div>
-              <h1>{movie.title}</h1>
-              {movie.originalTitle && movie.originalTitle !== movie.title && (
-                <p className="original-title">{movie.originalTitle}</p>
-              )}
-            </div>
-            <FilmPoster qid={movie.wikidataQid} title={movie.title} className="detail-poster" />
+          <header className="hero">
+            <h1>{movie.title}</h1>
+            {movie.originalTitle && movie.originalTitle !== movie.title && (
+              <p className="original-title">{movie.originalTitle}</p>
+            )}
           </header>
           <dl className="facts">
             <div><dt>Release year</dt><dd>{movie.year ?? 'Unknown'}</dd></div>

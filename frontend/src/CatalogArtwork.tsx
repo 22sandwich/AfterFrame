@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
-import bigBuckBunny from './assets/catalog/big-buck-bunny.jpg'
 import bongJoonHo from './assets/catalog/bong-joon-ho.jpg'
 import christopherNolan from './assets/catalog/christopher-nolan.jpg'
 
@@ -12,19 +10,7 @@ type ReviewedArtwork = {
   licenseUrl: string
 }
 
-// This local list contains only artwork cleared for catalog display in AF-05.
-export const featuredPoster = { qid: 'Q282456', title: 'Big Buck Bunny' }
-
-const posters: Readonly<Record<string, ReviewedArtwork>> = {
-  [featuredPoster.qid]: {
-    image: bigBuckBunny,
-    source: 'https://commons.wikimedia.org/wiki/File:Peach_Bunny_Poster.jpg',
-    author: '© Blender Foundation / bigbuckbunny.org',
-    license: 'CC BY 3.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by/3.0/',
-  },
-}
-
+// This local list contains only portraits cleared for catalog display in AF-05.
 const portraits: Readonly<Record<string, ReviewedArtwork>> = {
   Q25191: {
     image: christopherNolan,
@@ -42,32 +28,22 @@ const portraits: Readonly<Record<string, ReviewedArtwork>> = {
   },
 }
 
-function Artwork({ asset, alt, className, fallback }: {
-  asset?: ReviewedArtwork; alt: string; className: string; fallback?: ReactNode
-}) {
+export function DirectorPortrait({ qid, name }: { qid?: string | null; name: string }) {
+  const asset = qid ? portraits[qid] : undefined
   const [failedImage, setFailedImage] = useState<string>()
-  if (!asset || failedImage === asset.image) return fallback ?? null
+  if (!asset || failedImage === asset.image) {
+    const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('')
+    return <span className="director-placeholder" aria-hidden="true">{initials}</span>
+  }
 
   return (
-    <figure className={`catalog-artwork ${className}`}>
-      <img src={asset.image} alt={alt} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
+    <figure className="catalog-artwork director-portrait">
+      <img src={asset.image} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
       <figcaption>
         <a href={asset.source}>{asset.author}</a>{' · '}
         <a href={asset.licenseUrl}>{asset.license}</a>
         {' · Resized'}
       </figcaption>
     </figure>
-  )
-}
-
-export function FilmPoster({ qid, title, className = '' }: { qid?: string | null; title: string; className?: string }) {
-  return <Artwork asset={qid ? posters[qid] : undefined} alt={`Poster for ${title}`} className={className} />
-}
-
-export function DirectorPortrait({ qid, name }: { qid?: string | null; name: string }) {
-  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('')
-  return (
-    <Artwork asset={qid ? portraits[qid] : undefined} alt={`Portrait of ${name}`} className="director-portrait"
-      fallback={<span className="director-placeholder" aria-hidden="true">{initials}</span>} />
   )
 }

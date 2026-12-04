@@ -205,7 +205,7 @@ In the local rehearsal, the seed and expansion produced 370 films linked to 147 
 
 ### Preview reviewed catalog artwork
 
-The first [reviewed poster and portraits](05-data-sources-and-compliance.md#first-reviewed-catalog-artwork) ship with the frontend and match imported Wikidata QIDs. Import the poster's film into the preview database with `--film-qids=Q282456`. The homepage shows Big Buck Bunny as a featured film when the matching entry exists. The usual six recent films are still listed below it. The Nolan and Bong Joon-ho portraits apply to their existing director pages.
+The [reviewed Nolan and Bong Joon-ho portraits](05-data-sources-and-compliance.md#first-reviewed-catalog-artwork) ship with the frontend and match their director page IDs through Wikidata. The homepage shows up to six recent films with text covers while film poster display is paused.
 
 ## Try the catalog API
 
