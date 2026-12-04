@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { profileChangedEvent, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member, MemberProfile } from './identity'
@@ -41,6 +41,8 @@ function ProfileEditor({ member }: { member: Member }) {
   const [name, setName] = useState(profile.displayName ?? '')
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [fileName, setFileName] = useState('')
   const { pending, error, run } = useIdentityAction()
 
   function updated(next: MemberProfile, confirmation: string) {
@@ -72,6 +74,7 @@ function ProfileEditor({ member }: { member: Member }) {
       if (avatar.size > 2 * 1024 * 1024) throw new Error('Choose an image no larger than 2 MB.')
       await writeWithCsrf(avatarPath, 'PUT', avatar)
       form.reset()
+      setFileName('')
       updated({ ...profile, hasAvatar: true }, 'Avatar saved.')
     })
   }
@@ -93,10 +96,19 @@ function ProfileEditor({ member }: { member: Member }) {
         <button disabled={pending}>Save display name</button>
       </form>
       <form className="account-form" onSubmit={uploadAvatar}>
-        <label>Avatar<input type="file" name="avatar" accept="image/jpeg,image/png" required disabled={pending} /></label>
-        <p>JPEG or PNG, up to 2 MB and 4096 pixels per side.</p>
+        <span id="avatar-label">Avatar</span>
+        <div className="avatar-file-picker">
+          <input ref={fileInput} type="file" name="avatar" accept="image/jpeg,image/png" hidden disabled={pending}
+            onChange={event => setFileName(event.currentTarget.files?.[0]?.name ?? '')} />
+          <button type="button" disabled={pending} aria-labelledby="avatar-choose avatar-label"
+            aria-describedby="avatar-file-status avatar-file-help" onClick={() => fileInput.current?.click()}>
+            <span id="avatar-choose">Choose file</span>
+          </button>
+          <span id="avatar-file-status" role="status">{fileName || 'No file selected'}</span>
+        </div>
+        <p id="avatar-file-help">JPEG or PNG, up to 2 MB and 4096 pixels per side.</p>
         <div className="account-links">
-          <button disabled={pending}>Upload avatar</button>
+          <button type="submit" disabled={pending || !fileName}>Upload avatar</button>
           {profile.hasAvatar && <button type="button" className="text-button" disabled={pending} onClick={removeAvatar}>Remove avatar</button>}
         </div>
       </form>

@@ -128,7 +128,8 @@ button:disabled { cursor: wait; opacity: 0.75; }
 .profile-avatar { width: 5rem; font-size: 1.35rem; }
 .profile-editor { margin-top: 2rem; }
 .profile-editor .account-form { margin-top: 1.6rem; }
-.profile-editor input[type="file"] { max-width: 100%; }
+.avatar-file-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 0.8rem; width: 100%; }
+.avatar-file-picker > span { min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
 .profile-sign-in { overflow-wrap: anywhere; color: var(--muted); }
 
 .account-nav {
