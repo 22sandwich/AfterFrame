@@ -110,6 +110,7 @@ class CatalogApiTest {
         assertTrue(firstPage.path("hasMore").booleanValue());
         JsonNode newer = firstPage.path("items").get(0);
         assertEquals(2, newer.path("id").longValue());
+        assertEquals("Q200", newer.path("wikidataQid").stringValue());
         assertEquals(2024, newer.path("year").intValue());
         assertTrue(newer.path("runtimeMinutes").isNull());
         assertEquals("Second Director", newer.path("directors").get(0).path("name").stringValue());
@@ -136,6 +137,7 @@ class CatalogApiTest {
     @Test
     void followsDirectorLinksToCollectedFilmsAndReturnsSourceRecords() throws Exception {
         JsonNode film = get("/api/movies/1", 200);
+        assertEquals("Q100", film.path("movie").path("wikidataQid").stringValue());
         assertEquals("https://www.wikidata.org/wiki/Q100", film.path("sources").get(0).path("url").stringValue());
         assertEquals(101, film.path("movie").path("runtimeMinutes").intValue());
         assertEquals(2, film.path("movie").path("directors").size());

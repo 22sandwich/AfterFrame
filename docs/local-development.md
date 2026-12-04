@@ -179,7 +179,7 @@ $env:AFTERFRAME_WIKIDATA_USER_AGENT = 'AfterFrameCatalog/0.1 (maintainer@example
 java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids=Q25188,Q13417189
 ```
 
-Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. The inline option accepts up to ten explicit QIDs with a direct Wikidata film classification. Launch the backend with `local-db` alone for normal development.
+Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. The inline option accepts up to ten explicit QIDs with a supported direct Wikidata film classification (`film` or `animated short film`). Launch the backend with `local-db` alone for normal development.
 
 The command fetches structured facts in serial batches. It fetches shared director data once per batch and stores each completed batch in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout, and transient errors receive bounded retries with backoff.
 
@@ -202,6 +202,10 @@ The UTF-8 manifest accepts one film QID per line, blank lines, and `#` comments.
 The proposed expansion covers multiple decades, regions, and languages. Wikipedia page metadata was used to locate candidate QIDs, and Wikidata supplies the imported film data. The selected items have the direct film classification expected by the importer, a display title, a release year, and a director. Posters and director photos have their own rights review.
 
 In the local rehearsal, the seed and expansion produced 370 films linked to 147 directors. Reimporting 11 selected QIDs preserved the total and the internal IDs. The catalog API matched English, Chinese, Spanish, and original titles. In Edge, the homepage displayed six film cards, and searching for Oppenheimer led to the film details and Christopher Nolan's collected works.
+
+### Preview reviewed catalog artwork
+
+The first [reviewed poster and portraits](05-data-sources-and-compliance.md#first-reviewed-catalog-artwork) ship with the frontend and match imported Wikidata QIDs. Import the poster's film into the preview database with `--film-qids=Q282456`. The homepage shows Big Buck Bunny as a featured film when the matching entry exists. The usual six recent films are still listed below it. The Nolan and Bong Joon-ho portraits apply to their existing director pages.
 
 ## Try the catalog API
 

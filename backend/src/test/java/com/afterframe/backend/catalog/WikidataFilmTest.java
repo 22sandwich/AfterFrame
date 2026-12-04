@@ -84,6 +84,16 @@ class WikidataFilmTest {
     }
 
     @Test
+    void acceptsAnExplicitAnimatedShortFilm() {
+        var item = json.readTree("""
+                {"labels":{"en":{"value":"Open animated short"}},"claims":{
+                  "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q17517379"}}}}]
+                }}
+                """);
+        assertEquals("Open animated short", WikidataFilm.from("Q282456", item).title());
+    }
+
+    @Test
     void rejectsAnItemOutsideTheSupportedFilmClass() {
         var item = json.readTree("""
                 {"labels":{"en":{"value":"An item"}},"claims":{}}

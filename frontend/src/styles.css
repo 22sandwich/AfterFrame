@@ -230,6 +230,30 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   text-decoration: none;
 }
 .recommendation-card :is(h2, h3) a:hover { text-decoration: underline; }
+.catalog-artwork { margin: 0; min-width: 0; }
+.catalog-artwork img { display: block; width: 100%; height: auto; border-radius: 0.3rem; }
+.catalog-artwork figcaption { margin-top: 0.45rem; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+.card-poster { padding: 0.75rem 1rem 0.65rem; }
+.card-poster img { height: 13rem; object-fit: contain; background: #171010; }
+.list-poster { width: min(7rem, 100%); margin-top: 0.75rem; }
+.artwork-hero { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(1rem, 4vw, 3rem); }
+.artwork-hero > :first-child { flex: 1 1 15rem; min-width: 0; }
+.detail-poster, .director-portrait { width: min(100%, 12rem); }
+.featured-film { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(1rem, 4vw, 2.5rem); }
+.featured-film .catalog-artwork { width: min(100%, 9rem); }
+.featured-film > div { flex: 1 1 12rem; }
+.featured-film p { color: var(--muted); margin-bottom: 0; }
+.director-placeholder {
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: #38231f;
+  color: var(--accent);
+  font: 500 1.65rem / 1 Georgia, serif;
+}
 .recommendation-details { padding: 0.9rem 1rem; color: var(--muted); font-size: 0.9rem; }
 .recommendation-details p { margin: 0; }
 .recommendation-details p + p { margin-top: 0.35rem; }

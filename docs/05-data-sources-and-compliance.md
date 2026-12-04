@@ -40,6 +40,18 @@ The [local recommendation acceptance record](04-delivery-and-acceptance.md#m3-lo
 
 The official [Wikidata licensing policy](https://www.wikidata.org/wiki/Wikidata:Licensing) identifies the structured entity data used by the importer as CC0. The [Wikimedia API access policy](https://www.mediawiki.org/wiki/Wikimedia_APIs/Access_policy) and [Action API maxlag guidance](https://www.mediawiki.org/wiki/Manual:Maxlag_parameter) inform request identification, pacing, and retry behavior. The development importer reads explicitly selected entity statements, labels, and aliases only. IMDb IDs are stored as references to external records. No article prose, posters, or IMDb-side data are retrieved.
 
+### First reviewed catalog artwork
+
+Reviewed on 2026-12-04 for FR-11 and AT-07. The following individual files are cleared for catalog display with their stated attribution. The application bundles Commons-generated 640-pixel thumbnails and marks them as resized. It identifies the film or director by Wikidata QID and links the credit to the source and license.
+
+| Subject | Verified file and rights evidence | Credit and license |
+| --- | --- | --- |
+| Big Buck Bunny (`Q282456`) | [Peach Bunny Poster](https://commons.wikimedia.org/wiki/File:Peach_Bunny_Poster.jpg). The [publisher's poster](https://download.blender.org/ED/poster.pdf) also prints its Creative Commons license. | © Blender Foundation / bigbuckbunny.org · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Christopher Nolan (`Q25191`) | [ChristopherNolan-byPhilipRomano (cropped)](https://commons.wikimedia.org/wiki/File:ChristopherNolan-byPhilipRomano_(cropped).jpg). The file page credits the photographer, records the crop, and identifies the author's release. | PhilipRomano · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Bong Joon-ho (`Q495980`) | [Bong Joon-ho 2017](https://commons.wikimedia.org/wiki/File:Bong_Joon-ho_2017.jpg). The file page identifies the photographer and records a license review for the Flickr source. | Dick Thomas Johnson · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+
+The [reviewed artwork list](../frontend/src/CatalogArtwork.tsx) is the display gate for this small set. If clearance changes, remove the entry and its bundled file, rebuild, and purge any deployed copies or caches. Cards use the film title with a text-cover background when a poster is unavailable. Director pages use initials when a portrait is unavailable. The separate [trial poster screening](trial-catalog.md#poster-review) continues to apply to its other candidates.
+
 ## 03 Pre-release Go / No-Go checklist
 
 - [ ] Confirm current Metatake website/API use meets applicable noncommercial terms; do not treat TMDB-derived images/metadata as independently authorized.
