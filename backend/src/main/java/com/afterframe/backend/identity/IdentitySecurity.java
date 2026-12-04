@@ -52,6 +52,7 @@ class IdentitySecurity {
                                 "/api/auth/password-reset/request", "/api/auth/password-reset/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/auth/onboarding").authenticated()
+                        .requestMatchers("/api/me/profile", "/api/me/profile/avatar").authenticated()
                         .requestMatchers("/api/me/movies", "/api/me/movies/{movieId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/movies/{movieId}/journal").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/movies/{movieId}/rating",

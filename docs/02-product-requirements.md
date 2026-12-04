@@ -46,6 +46,7 @@ Core journeys:
 | Film details | Facts and sources, clickable directors, personal status/rating/notes. |
 | Director details | Name and sources, films collected by AfterFrame, personal status for each film. |
 | My films/watchlist | Sorting, filtering, browsing in bulk, and rating/note editing entries. |
+| Account (M5) | Signed-in members can update their own optional display name, upload or remove an avatar, and open password recovery or My films. Profile details are private to their owner. |
 | AI recommendations | Natural-language input, film cards, reasons/citations, uncertainty messages, and adding to watchlist after user confirmation. |
 | Settings/administration | Account data, privacy defaults, AI usage; only administrators have invitation-issuance permission. |
 

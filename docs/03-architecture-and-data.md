@@ -126,6 +126,12 @@ Fetch a fresh CSRF token after signing in or out. Sessions expire after 30 minut
 
 Flyway V9 gives existing accounts a completed onboarding state. Accounts created through a verified invitation start pending. The server clears that flag and saves the selections in the same transaction. A duplicate selection or invalid rating produces 400, and an unavailable film produces 404. A failed save lets the member retry without partial records. The pending flag is durable per account.
 
+### M5 private account profile
+
+`GET /api/me/profile` returns the authenticated member's optional `displayName` and `hasAvatar` flag. The member session returns the same profile for the account navigation. `PUT /api/me/profile` sets or clears the name. Profile requests never take a target member ID.
+
+`GET /api/me/profile/avatar` returns a private, non-cacheable PNG, or 404 when no avatar exists. `PUT` on the same route accepts a JPEG or PNG body of up to 2 MiB and 4096 pixels per side. The backend validates and decodes the image, then stores a PNG with a longest edge up to 192 pixels without the upload's original metadata. `DELETE` clears it. Writes require the member's session and CSRF token. Flyway V10 adds nullable fields to existing accounts.
+
 ### M2 password reset API
 
 Both POST requests require the same session cookie and CSRF header as registration. The reset feature is opt-in using the [local email configuration](local-development.md#configure-password-reset).
