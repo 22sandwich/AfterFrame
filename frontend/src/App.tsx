@@ -22,9 +22,9 @@ type Film = {
   directors: Director[]
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
-type CatalogPage = FilmPage & { totalItems: number; totalPages: number }
+type CountedFilmPage = FilmPage & { totalItems: number; totalPages: number }
 type DirectorEvidence = { directorId: number; ratedFilmCount: number }
-type RecommendationPage = FilmPage & {
+type RecommendationPage = CountedFilmPage & {
   maxRuntimeMinutes?: number | null
   directorEvidence?: Readonly<Partial<Record<number, DirectorEvidence>>>
   watchlistEvidence?: Readonly<Partial<Record<number, number>>>
@@ -116,7 +116,9 @@ function Pagination({ data, params }: { data: FilmPage; params: URLSearchParams 
   )
 }
 
-function CatalogPagination({ data, params }: { data: CatalogPage; params: URLSearchParams }) {
+function NumberedPagination({ data, params, label, resultsId }: {
+  data: CountedFilmPage; params: URLSearchParams; label: string; resultsId: string
+}) {
   const [jumpError, setJumpError] = useState('')
   const current = data.page + 1
   const last = data.totalPages
@@ -126,7 +128,7 @@ function CatalogPagination({ data, params }: { data: CatalogPage; params: URLSea
   const start = Math.max(1, Math.min(focus - 1, last - 3))
   const end = Math.min(last, Math.max(focus + 1, 4))
   const pages = [...new Set([1, ...Array.from({ length: end - start + 1 }, (_, index) => start + index), last])]
-  const href = (page: number) => `${pageHref(params, page - 1)}#catalog-results`
+  const href = (page: number) => `${pageHref(params, page - 1)}#${resultsId}`
 
   function jump(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -140,7 +142,7 @@ function CatalogPagination({ data, params }: { data: CatalogPage; params: URLSea
   }
 
   return (
-    <nav className="catalog-pagination" aria-label="Catalog pages">
+    <nav className="catalog-pagination" aria-label={label}>
       <div className="catalog-page-links">
         {current > 1 && <a href={href(Math.min(current - 1, last))}>Previous</a>}
         {pages.map((page, index) => (
@@ -163,7 +165,7 @@ function CatalogPagination({ data, params }: { data: CatalogPage; params: URLSea
   )
 }
 
-function CatalogPageSummary({ data }: { data: CatalogPage }) {
+function FilmPageSummary({ data }: { data: CountedFilmPage }) {
   if (!data.totalItems) return null
   return (
     <p className="catalog-page-summary">
@@ -286,7 +288,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
         )}
       </section>
       {result && (
-        <section className="catalog-section" aria-label="Recommended films">
+        <section id="recommendation-results" className="catalog-section" aria-label="Recommended films">
+          <FilmPageSummary data={result} />
           {result.items.length ? (
             <ul className="recommendation-grid">
               {result.items.map(film => (
@@ -296,11 +299,11 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
               ))}
             </ul>
           ) : (
-            <p className="notice" role="status">{result.page > 0
+            <p className="notice" role="status">{result.totalItems > 0
               ? 'No recommendations on this page.'
               : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
           )}
-          <Pagination data={result} params={filters} />
+          <NumberedPagination data={result} params={filters} label="Recommendation pages" resultsId="recommendation-results" />
         </section>
       )}
     </>
@@ -355,14 +358,14 @@ function SearchPage({ params }: { params: URLSearchParams }) {
       {query ? (
         <section id="catalog-results" className="catalog-section" aria-label="Search results">
           <h2>Search results</h2>
-          <CatalogRequest<CatalogPage> endpoint={`/api/movies?${endpoint}`}>
+          <CatalogRequest<CountedFilmPage> endpoint={`/api/movies?${endpoint}`}>
             {data => (
               <>
-                <CatalogPageSummary data={data} />
+                <FilmPageSummary data={data} />
                 {data.items.length ? <FilmList films={data.items} /> : (
                   <p className="notice" role="status">{data.page > 0 ? 'No films on this page.' : 'No films match your search.'}</p>
                 )}
-                <CatalogPagination data={data} params={params} />
+                <NumberedPagination data={data} params={params} label="Catalog pages" resultsId="catalog-results" />
               </>
             )}
           </CatalogRequest>
@@ -373,16 +376,16 @@ function SearchPage({ params }: { params: URLSearchParams }) {
         <>
           <section id="catalog-results" className="catalog-section" aria-labelledby="browse-films">
             <h2 id="browse-films">Browse all films</h2>
-            <CatalogRequest<CatalogPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
+            <CatalogRequest<CountedFilmPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
               {data => (
                 <>
-                  <CatalogPageSummary data={data} />
+                  <FilmPageSummary data={data} />
                   {data.items.length ? (
                     <ul className="recommendation-grid">
                       {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
                     </ul>
                   ) : <p className="notice" role="status">{data.totalItems ? 'No films on this page.' : 'The catalog has no films yet.'}</p>}
-                  <CatalogPagination data={data} params={params} />
+                  <NumberedPagination data={data} params={params} label="Catalog pages" resultsId="catalog-results" />
                 </>
               )}
             </CatalogRequest>

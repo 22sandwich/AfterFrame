@@ -528,6 +528,8 @@ class MemberSessionTest {
             assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
             var first = json.readTree(response.body());
             assertEquals(120, first.path("maxRuntimeMinutes").intValue());
+            assertEquals(2, first.path("totalItems").intValue());
+            assertEquals(2, first.path("totalPages").intValue());
             assertTrue(first.path("directorEvidence").isEmpty());
             assertEquals(1, first.path("items").size());
             var boundary = first.path("items").get(0);
@@ -540,7 +542,15 @@ class MemberSessionTest {
             var second = candidatePage(member, path + "?maxRuntimeMinutes=120&size=1&page=1");
             assertEquals(1, second.path("items").size());
             assertEquals(9, second.path("items").get(0).path("id").longValue());
+            assertEquals(2, second.path("totalItems").intValue());
+            assertEquals(2, second.path("totalPages").intValue());
             assertFalse(second.path("hasMore").booleanValue());
+
+            var pastLast = candidatePage(member, path + "?maxRuntimeMinutes=120&size=1&page=2");
+            assertTrue(pastLast.path("items").isEmpty());
+            assertEquals(2, pastLast.path("totalItems").intValue());
+            assertEquals(2, pastLast.path("totalPages").intValue());
+            assertFalse(pastLast.path("hasMore").booleanValue());
 
             var otherAccount = candidatePage(administrator, path + "?maxRuntimeMinutes=120&userId=" + owner);
             assertEquals(2, otherAccount.path("items").size());
@@ -553,6 +563,8 @@ class MemberSessionTest {
             assertEquals(10, unrestricted.path("items").get(8).path("id").longValue());
             var empty = candidatePage(member, path + "?maxRuntimeMinutes=1");
             assertTrue(empty.path("items").isEmpty());
+            assertEquals(0, empty.path("totalItems").intValue());
+            assertEquals(0, empty.path("totalPages").intValue());
             assertFalse(empty.path("hasMore").booleanValue());
         }
     }
