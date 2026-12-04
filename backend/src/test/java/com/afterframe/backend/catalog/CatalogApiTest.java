@@ -98,6 +98,15 @@ class CatalogApiTest {
             assertEquals("Homepage fixture B", items.get(2).path("title").stringValue());
             assertEquals(1, items.get(5).path("id").intValue());
             assertTrue(browse.path("hasMore").booleanValue());
+            assertEquals(7, browse.path("totalItems").longValue());
+            assertEquals(2, browse.path("totalPages").longValue());
+            var last = get("/api/movies/browse?page=1&size=6", 200);
+            assertEquals(1, last.path("items").size());
+            assertEquals(3, last.path("items").get(0).path("id").longValue());
+            assertFalse(last.path("hasMore").booleanValue());
+            var beyond = get("/api/movies/browse?page=2&size=6", 200);
+            assertEquals(2, beyond.path("totalPages").longValue());
+            assertTrue(beyond.path("items").isEmpty());
         } finally {
             jdbc.update("DELETE FROM movies WHERE title IN (?, ?, ?, ?)",
                     "Homepage fixture A", "Homepage fixture B", "Homepage fixture C", "Homepage fixture D");
@@ -108,6 +117,8 @@ class CatalogApiTest {
     void findsDistinctSameTitleFilmsAndPaginates() throws Exception {
         JsonNode firstPage = get("/api/movies?query=%20shared%20title%20&size=1", 200);
         assertTrue(firstPage.path("hasMore").booleanValue());
+        assertEquals(2, firstPage.path("totalItems").longValue());
+        assertEquals(2, firstPage.path("totalPages").longValue());
         JsonNode newer = firstPage.path("items").get(0);
         assertEquals(2, newer.path("id").longValue());
         assertEquals("Q200", newer.path("wikidataQid").stringValue());
@@ -118,8 +129,10 @@ class CatalogApiTest {
         JsonNode secondPage = get("/api/movies?query=shared%20title&size=1&page=1", 200);
         assertFalse(secondPage.path("hasMore").booleanValue());
         assertEquals(1, secondPage.path("items").get(0).path("id").longValue());
-        assertEquals(1998, get("/api/movies?query=shared&year=1998", 200)
-                .path("items").get(0).path("year").intValue());
+        var byYear = get("/api/movies?query=shared&year=1998", 200);
+        assertEquals(1998, byYear.path("items").get(0).path("year").intValue());
+        assertEquals(1, byYear.path("totalItems").longValue());
+        assertEquals(1, byYear.path("totalPages").longValue());
     }
 
     @Test
@@ -156,7 +169,8 @@ class CatalogApiTest {
     @Test
     void reportsInvalidRequestsAndMissingRecords() throws Exception {
         for (String path : new String[] {"/api/movies", "/api/movies?query=%20", "/api/movies?query=title&size=101",
-                "/api/movies?query=title&year=0", "/api/movies?query=title&page=-1", "/api/movies/no-id",
+                "/api/movies?query=title&year=0", "/api/movies?query=title&page=-1",
+                "/api/movies/browse?size=0", "/api/movies/browse?page=-1", "/api/movies/no-id",
                 "/api/directors/0/movies"}) {
             get(path, 400);
         }

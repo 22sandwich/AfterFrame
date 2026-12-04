@@ -19,47 +19,59 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("local-db & !wikidata-import")
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class CatalogQueries {
+    private static final String SEARCH_FILTER = """
+            FROM movies m
+            WHERE (:year IS NULL OR m.year = :year)
+              AND (
+                strpos(lower(m.title), lower(:query)) > 0
+                OR strpos(lower(m.original_title), lower(:query)) > 0
+                OR EXISTS (
+                    SELECT 1 FROM movie_title_variants v
+                    WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0
+                )
+              )
+            """;
+
     private final JdbcClient jdbc;
 
     CatalogQueries(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
-    FilmPage browse() {
-        int size = 6;
+    CatalogPage browse(int page, int size) {
+        long total = jdbc.sql("SELECT count(*) FROM movies").query(Long.class).single();
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
                 FROM movies m
                 ORDER BY m.year DESC NULLS LAST, m.id
-                LIMIT :limit
+                LIMIT :limit OFFSET :offset
                 """)
-                .param("limit", size + 1)
+                .param("limit", size)
+                .param("offset", (long) page * size)
                 .query(this::readFilm).list();
-        return filmPage(films, 0, size);
+        return catalogPage(films, page, size, total);
     }
 
-    FilmPage search(String query, Integer year, int page, int size) {
+    CatalogPage search(String query, Integer year, int page, int size) {
+        long total = jdbc.sql("SELECT count(*) " + SEARCH_FILTER)
+                .param("query", query).param("year", year, Types.INTEGER).query(Long.class).single();
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
-                FROM movies m
-                WHERE (:year IS NULL OR m.year = :year)
-                  AND (
-                    strpos(lower(m.title), lower(:query)) > 0
-                    OR strpos(lower(m.original_title), lower(:query)) > 0
-                    OR EXISTS (
-                        SELECT 1 FROM movie_title_variants v
-                        WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0
-                    )
-                  )
+                """ + SEARCH_FILTER + """
                 ORDER BY (lower(m.title) = lower(:query)) DESC, m.year DESC NULLS LAST, m.id
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("query", query)
                 .param("year", year, Types.INTEGER)
-                .param("limit", size + 1)
+                .param("limit", size)
                 .param("offset", (long) page * size)
                 .query(this::readFilm).list();
-        return filmPage(films, page, size);
+        return catalogPage(films, page, size, total);
+    }
+
+    private CatalogPage catalogPage(List<Film> films, int page, int size, long total) {
+        long totalPages = Math.ceilDiv(total, size);
+        return new CatalogPage(summaries(films), page, size, (long) page + 1 < totalPages, total, totalPages);
     }
 
     Optional<FilmDetails> movie(long id) {
@@ -251,6 +263,8 @@ public class CatalogQueries {
     record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                        List<DirectorLink> directors) {}
     public record FilmPage(List<FilmSummary> items, int page, int size, boolean hasMore) {}
+    public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
+                              long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
     public record RecommendationPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                                      Integer maxRuntimeMinutes, Map<Long, DirectorEvidence> directorEvidence,
