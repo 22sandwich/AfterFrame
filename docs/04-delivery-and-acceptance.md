@@ -219,6 +219,20 @@ The watchlist ranking experiment passed local checks for FR-08 and AT-06. Adding
 
 The [24-film trial seed review](trial-catalog.md) records the proposed QIDs, title/year/director checks, import batches, and individual poster screening. Approval of the trial seed, poster activation, and the invited trial remain pending.
 
+### M5 local pre-trial rehearsal
+
+On 2026-12-04, the local rehearsal used `main` at `2d8d995`. All 45 backend tests passed, including invitation, verification and recovery with fixture mail, member isolation, and recommendation limits. The frontend production build passed. Local checks used a disposable PostgreSQL database and synthetic accounts.
+
+| Area | Local result |
+| --- | --- |
+| Catalog and homepage (AT-03 / AT-04 / AT-07) | The HTTPS preview returned six homepage films from the 24-film trial catalog and matched English, Chinese, Spanish, and original-title searches. Direct links and the same-origin API worked with text covers. |
+| Member journey (AT-01 / AT-02 / AT-05) | Edge verified first-sign-in film search, saving watched and watchlist selections with a rating, skipping, and repeat sign-ins. The HTTPS API confirmed that one member could not see another member's viewing records. |
+| Recommendations (AT-06 / AT-07 / AT-08) | Baseline candidates excluded watched films and respected the requested 120-minute limit. Automated checks exercised model quota and failure paths with a fixture provider. |
+| Local deployment (AT-09) | The packaged backend reported healthy. Both trial images built. The local Caddy certificate, secure session cookie, private backend and database ports, and health routing passed. An API restart invalidated the old session and retained saved records after sign-in. |
+| Local database recovery (AT-02 / AT-09) | A logical backup restored into a separate local database. The restored database retained the 24 films, Flyway V9 history, and the expected record ownership. After reconnecting the API to the restored database, the fixture member signed in and retrieved the saved watched and watchlist entries. |
+
+M5 remains open. Staging still needs a confirmed hosting and mail setup, trusted public HTTPS, real verification and reset messages, public request throttling, monitoring and recovery checks. Before inviting participants, record the trial recommendation scope and privacy operations, then collect feedback from 5–10 invited participants using the core journey.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
