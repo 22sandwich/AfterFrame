@@ -42,7 +42,7 @@ The official [Wikidata licensing policy](https://www.wikidata.org/wiki/Wikidata:
 
 ### First reviewed catalog artwork
 
-Reviewed on 2026-12-04 for FR-11 and AT-07. The following individual files are cleared for catalog display with their stated attribution. The application bundles Commons-generated 640-pixel thumbnails and marks them as resized. It identifies the film or director by Wikidata QID and links the credit to the source and license.
+Reviewed on 2026-12-04 for FR-11 and AT-07. This register preserves the file-specific rights evidence. The displayed director portraits use Commons-generated 640-pixel thumbnails keyed by Wikidata QID and link to the source and license.
 
 | Subject | Verified file and rights evidence | Credit and license |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Reviewed on 2026-12-04 for FR-11 and AT-07. The following individual files are c
 | Christopher Nolan (`Q25191`) | [ChristopherNolan-byPhilipRomano (cropped)](https://commons.wikimedia.org/wiki/File:ChristopherNolan-byPhilipRomano_(cropped).jpg). The file page credits the photographer, records the crop, and identifies the author's release. | PhilipRomano · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Bong Joon-ho (`Q495980`) | [Bong Joon-ho 2017](https://commons.wikimedia.org/wiki/File:Bong_Joon-ho_2017.jpg). The file page identifies the photographer and records a license review for the Flickr source. | Dick Thomas Johnson · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 
-The [reviewed artwork list](../frontend/src/CatalogArtwork.tsx) is the display gate for this small set. If clearance changes, remove the entry and its bundled file, rebuild, and purge any deployed copies or caches. Cards use the film title with a text-cover background when a poster is unavailable. Director pages use initials when a portrait is unavailable. The separate [trial poster screening](trial-catalog.md#poster-review) continues to apply to its other candidates.
+The owner paused film poster display pending TMDB permission. The Big Buck Bunny poster remains in the rights register, and the UI uses text covers for films. The [reviewed portrait list](../frontend/src/CatalogArtwork.tsx) controls portrait display. If clearance changes, remove the entry and its bundled file, rebuild, and purge any deployed copies or caches. Director pages use initials when a portrait is unavailable.
 
 ## 03 Pre-release Go / No-Go checklist
 
