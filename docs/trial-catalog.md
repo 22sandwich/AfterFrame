@@ -85,3 +85,5 @@ java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=
 ```
 
 Confirm every QID in the manifest exists exactly once in the target database. On a catalog containing only this manifest, browse shows 5,000 films across 278 pages at 18 per page. Verify the last page, director links, and title searches before recording the expanded catalog as ready for a hosted trial.
+
+On 2026-12-05, the local preview database reached 5,000 distinct films at the six target counts. The import preserved all 371 previous internal film IDs and the existing viewing records, ratings, and notes. The preview returned the expected 278 pages, including 14 films on the last page. API checks passed for English, Chinese, and Spanish title search, Spirited Away, My Neighbor Totoro, and director links. Edge verified the last-page jump, reload, and recommendation paging with a runtime filter. The hosted database import remains pending.
