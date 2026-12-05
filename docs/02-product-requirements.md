@@ -41,7 +41,7 @@ Core journeys:
 
 | Page | Main content or actions |
 | --- | --- |
-| Home/search | Keyword search and a browsable row of catalog film cards on the unfiltered homepage. Signed-in members also see their own recent watched entries when available and a recommendation entry. Use text covers by default and show posters only with a `VERIFIED` rights record and attribution. |
+| Home/search | Keyword search and a browsable catalog with 18 films per page. Catalog and search results show matching totals, page links, and direct page entry. Signed-in members also see their own recent watched entries when available and a recommendation entry. Use text covers by default and show posters only with a `VERIFIED` rights record and attribution. |
 | New-member onboarding (skippable) | After their first successful sign-in, new members can mark catalog films as Watched, optionally add a half-star rating, or add films to Watchlist. Finishing or skipping ends the automatic prompt for the account. These records stay private and editable from the existing film pages. Confirmed scope is due before the M5 invited trial. |
 | Film details | Facts and sources, clickable directors, personal status/rating/notes. |
 | Director details | Name and sources, films collected by AfterFrame, personal status for each film. |

@@ -20,12 +20,14 @@ class CatalogController {
     }
 
     @GetMapping("/movies/browse")
-    CatalogQueries.FilmPage browse() {
-        return catalog.browse();
+    CatalogQueries.CatalogPage browse(@RequestParam(defaultValue = "0") int page,
+                                     @RequestParam(defaultValue = "6") int size) {
+        validatePage(page, size);
+        return catalog.browse(page, size);
     }
 
     @GetMapping("/movies")
-    CatalogQueries.FilmPage search(@RequestParam String query,
+    CatalogQueries.CatalogPage search(@RequestParam String query,
                                    @RequestParam(required = false) Integer year,
                                    @RequestParam(defaultValue = "0") int page,
                                    @RequestParam(defaultValue = "25") int size) {

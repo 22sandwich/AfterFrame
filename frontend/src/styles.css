@@ -291,10 +291,25 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .sources li + li { margin-top: 0.5rem; }
 .sources li a + a, .pagination span { color: var(--muted); font-size: 0.9rem; }
 .pagination { margin-top: 1.25rem; }
+.catalog-page-summary { color: var(--muted); margin: 0 0 1rem; }
+.catalog-pagination, .catalog-page-links, .catalog-page-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+.catalog-pagination { justify-content: space-between; margin-top: 1.25rem; }
+.catalog-page-links a { display: inline-grid; min-width: 1.95rem; min-height: 2.75rem; place-items: center; }
+.catalog-page-links a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.page-gap { padding-inline: 0.25rem; color: var(--muted); }
+.catalog-page-jump input { width: 4rem; }
+.catalog-page-jump button { padding-inline: 0.85rem; }
+.catalog-page-jump p { flex-basis: 100%; margin: 0; color: var(--accent); }
 .notice { color: var(--muted); padding-block: 0.85rem; line-height: 1.5; }
 .notice p { margin: 0 0 0.8rem; }
 
 @media (max-width: 40rem) {
+  .catalog-page-links .nearby-page, .catalog-page-links .page-gap { display: none; }
   .account-email { max-width: 100%; }
   .search-form { grid-template-columns: minmax(0, 1fr) auto; }
   .search-form label:first-child { grid-column: 1 / -1; }

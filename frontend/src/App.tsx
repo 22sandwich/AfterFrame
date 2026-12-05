@@ -22,6 +22,7 @@ type Film = {
   directors: Director[]
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
+type CatalogPage = FilmPage & { totalItems: number; totalPages: number }
 type DirectorEvidence = { directorId: number; ratedFilmCount: number }
 type RecommendationPage = FilmPage & {
   maxRuntimeMinutes?: number | null
@@ -112,6 +113,63 @@ function Pagination({ data, params }: { data: FilmPage; params: URLSearchParams 
       <span>Page {data.page + 1}</span>
       {data.hasMore && <a href={pageHref(params, data.page + 1)}>Next</a>}
     </nav>
+  )
+}
+
+function CatalogPagination({ data, params }: { data: CatalogPage; params: URLSearchParams }) {
+  const [jumpError, setJumpError] = useState('')
+  const current = data.page + 1
+  const last = data.totalPages
+  if (last === 0 || (last === 1 && current === 1)) return null
+
+  const focus = Math.min(current, last)
+  const start = Math.max(1, Math.min(focus - 1, last - 3))
+  const end = Math.min(last, Math.max(focus + 1, 4))
+  const pages = [...new Set([1, ...Array.from({ length: end - start + 1 }, (_, index) => start + index), last])]
+  const href = (page: number) => `${pageHref(params, page - 1)}#catalog-results`
+
+  function jump(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const raw = field(new FormData(event.currentTarget), 'pageNumber').trim()
+    const page = Number(raw)
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(page) || page < 1 || page > last) {
+      setJumpError(`Enter a page number from 1 to ${last}.`)
+      return
+    }
+    window.location.assign(href(page))
+  }
+
+  return (
+    <nav className="catalog-pagination" aria-label="Catalog pages">
+      <div className="catalog-page-links">
+        {current > 1 && <a href={href(Math.min(current - 1, last))}>Previous</a>}
+        {pages.map((page, index) => (
+          <span key={page} className={page === 1 || page === last || page === current ? undefined : 'nearby-page'}>
+            {index > 0 && page - pages[index - 1] > 1 && <span className="page-gap" aria-hidden="true">…</span>}
+            <a href={href(page)} aria-label={`Page ${page}`} aria-current={page === current ? 'page' : undefined}>{page}</a>
+          </span>
+        ))}
+        {data.hasMore && <a href={href(current + 1)}>Next</a>}
+      </div>
+      <form className="catalog-page-jump" onSubmit={jump}>
+        <label htmlFor="catalog-page-number">Go to page</label>
+        <input id="catalog-page-number" name="pageNumber" inputMode="numeric"
+          aria-invalid={jumpError ? true : undefined} aria-describedby={jumpError ? 'catalog-page-error' : undefined}
+          onChange={() => setJumpError('')} />
+        <button type="submit">Go</button>
+        {jumpError && <p id="catalog-page-error" role="alert">{jumpError}</p>}
+      </form>
+    </nav>
+  )
+}
+
+function CatalogPageSummary({ data }: { data: CatalogPage }) {
+  if (!data.totalItems) return null
+  return (
+    <p className="catalog-page-summary">
+      {data.totalItems.toLocaleString('en')}{data.totalItems === 1 ? ' film' : ' films'}
+      {data.items.length > 0 && ` · Page ${data.page + 1} of ${data.totalPages}`}
+    </p>
   )
 }
 
@@ -270,9 +328,13 @@ function SearchPage({ params }: { params: URLSearchParams }) {
   const query = params.get('query')?.trim() ?? ''
   const year = params.get('year') ?? ''
   const page = params.get('page')
-  const endpoint = new URLSearchParams({ query })
+  const endpoint = new URLSearchParams({ query, size: '18' })
+  const browseEndpoint = new URLSearchParams({ size: '18' })
   if (year) endpoint.set('year', year)
-  if (page !== null) endpoint.set('page', page)
+  if (page !== null) {
+    endpoint.set('page', page)
+    browseEndpoint.set('page', page)
+  }
 
   return (
     <>
@@ -291,15 +353,16 @@ function SearchPage({ params }: { params: URLSearchParams }) {
         </form>
       </section>
       {query ? (
-        <section className="catalog-section" aria-label="Search results">
+        <section id="catalog-results" className="catalog-section" aria-label="Search results">
           <h2>Search results</h2>
-          <CatalogRequest<FilmPage> endpoint={`/api/movies?${endpoint}`}>
+          <CatalogRequest<CatalogPage> endpoint={`/api/movies?${endpoint}`}>
             {data => (
               <>
+                <CatalogPageSummary data={data} />
                 {data.items.length ? <FilmList films={data.items} /> : (
                   <p className="notice" role="status">{data.page > 0 ? 'No films on this page.' : 'No films match your search.'}</p>
                 )}
-                <Pagination data={data} params={params} />
+                <CatalogPagination data={data} params={params} />
               </>
             )}
           </CatalogRequest>
@@ -308,14 +371,20 @@ function SearchPage({ params }: { params: URLSearchParams }) {
         <p className="notice" role="alert">Enter a film title to search.</p>
       ) : (
         <>
-          <section className="catalog-section" aria-labelledby="browse-films">
-            <h2 id="browse-films">Browse films</h2>
-            <CatalogRequest<FilmPage> endpoint="/api/movies/browse">
-              {data => data.items.length ? (
-                <ul className="recommendation-grid">
-                  {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
-                </ul>
-              ) : <p className="notice" role="status">The catalog has no films yet.</p>}
+          <section id="catalog-results" className="catalog-section" aria-labelledby="browse-films">
+            <h2 id="browse-films">Browse all films</h2>
+            <CatalogRequest<CatalogPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
+              {data => (
+                <>
+                  <CatalogPageSummary data={data} />
+                  {data.items.length ? (
+                    <ul className="recommendation-grid">
+                      {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
+                    </ul>
+                  ) : <p className="notice" role="status">{data.totalItems ? 'No films on this page.' : 'The catalog has no films yet.'}</p>}
+                  <CatalogPagination data={data} params={params} />
+                </>
+              )}
             </CatalogRequest>
           </section>
           <RecentWatchedFilms />
