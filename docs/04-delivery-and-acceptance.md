@@ -233,6 +233,32 @@ On 2026-12-04, the local rehearsal used `main` at `2d8d995`. All 45 backend test
 
 M5 remains open. Staging still needs a confirmed hosting and mail setup, trusted public HTTPS, real verification and reset messages, public request throttling, monitoring and recovery checks. Before inviting participants, record the trial recommendation scope and privacy operations, then collect feedback from 5–10 invited participants using the core journey.
 
+### M5 expanded-catalog local acceptance
+
+On 2026-12-05, the local preview used application commit `14dbd6a` and 371 catalog films. The packaged backend was healthy with PostgreSQL, all 50 backend tests passed, and the production frontend build passed. Browser checks used Edge and temporary test accounts.
+
+| Area | Result |
+| --- | --- |
+| Catalog and search (AT-03) | Confirmed 21 pages, jumped to the last page, and reloaded it. Search kept the title when paging and returned to page one when the year changed. The API matched English, Chinese, and Spanish titles for Inception and the Korean original title for Parasite. |
+| Director pages (AT-04) | Spielberg's director page listed 17 collected films over two pages. Signed-in tests kept the Watched filter when paging and returned to page one when switching to Watchlist. |
+| Private profile and saved films (AT-02 / AT-05) | Uploaded an avatar through the English file picker. A test account with 27 Watched records saw two pages under that filter, and a second account saw an empty list. |
+| Recommendations (AT-06) | Numbered links and direct jumps kept the 120-minute limit. Applying a new limit reset the page. An empty result displayed an explanation. |
+| Text covers and source credit (AT-07) | The homepage showed 18 text-cover cards. Big Buck Bunny remained searchable without its poster. Nolan's reviewed portrait loaded with attribution on the director page. |
+
+Paging, direct jumps, and layout were also checked at a 320px viewport. This local run used the simulator and covered application behavior. Staging and invited-user acceptance remain open.
+
+### Invited-trial participant walkthrough
+
+After the [trial readiness checks](#readiness-for-the-invited-trial) pass, give each of the 5–10 invited participants their own invitation. Use the walkthrough below on the trial URL. Let participants choose films they are comfortable logging and use a dummy note for the privacy check.
+
+1. Redeem the invitation, verify the email address, and sign in. Complete or skip the first-sign-in film selection. Confirm it stays dismissed on the next sign-in.
+2. Search for a film by title, open its details, and follow the director link. On a director with multiple pages, use a numbered link or **Go to page**. Confirm any viewing-status filter stays selected while paging.
+3. Mark a film **Watched**, save a rating and a dummy note, and put another film on **Watchlist**. Confirm both entries appear in their respective **My films** views. Edit and remove the dummy note.
+4. In **Recommendations**, apply a 120-minute limit. Confirm that films marked **Watched** are excluded, the displayed runtimes fit, and any next page keeps the same limit.
+5. Sign out, complete password recovery with the trial email, and sign in again. Confirm the viewing records remain available. Use a second account to confirm its **My films** view contains only its own records.
+
+Record the test date, trial build, a participant code, browser and device, pass or fail by step, and issue links for failures. Leave email addresses, invite codes, reset links, and private notes out of the evidence.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
