@@ -359,7 +359,16 @@ class MemberSessionTest {
             assertEquals("2025-01-02", json.readTree(watched.body()).path("watchedOn").stringValue());
             var page = json.readTree(member.get("/api/me/movies?status=WATCHED").body());
             assertEquals("Another film", page.path("items").get(0).path("title").stringValue());
-            assertTrue(json.readTree(member.get("/api/me/movies?status=WATCHLIST").body()).path("items").isEmpty());
+            assertEquals(1, page.path("totalItems").intValue());
+            assertEquals(1, page.path("totalPages").intValue());
+            var empty = json.readTree(member.get("/api/me/movies?status=WATCHLIST").body());
+            assertTrue(empty.path("items").isEmpty());
+            assertEquals(0, empty.path("totalItems").intValue());
+            assertEquals(0, empty.path("totalPages").intValue());
+            var pastLast = json.readTree(member.get("/api/me/movies?status=WATCHED&page=1").body());
+            assertTrue(pastLast.path("items").isEmpty());
+            assertEquals(1, pastLast.path("totalItems").intValue());
+            assertFalse(pastLast.path("hasMore").booleanValue());
 
             var saved = member.write("PUT", path, Map.of("status", "WATCHLIST"), member.csrf());
             assertEquals(200, saved.statusCode(), saved::body);
@@ -381,7 +390,9 @@ class MemberSessionTest {
                     member.csrf()).statusCode());
             assertEquals(200, administrator.login("administrator@example.test", PASSWORD, administrator.csrf()).statusCode());
             assertEquals(204, administrator.get(path + "?userId=" + ownerId).statusCode());
-            assertTrue(json.readTree(administrator.get("/api/me/movies?userId=" + ownerId).body()).path("items").isEmpty());
+            var otherAccount = json.readTree(administrator.get("/api/me/movies?userId=" + ownerId).body());
+            assertTrue(otherAccount.path("items").isEmpty());
+            assertEquals(0, otherAccount.path("totalItems").intValue());
             assertEquals(204, administrator.write("DELETE", path, null, administrator.csrf()).statusCode());
             assertEquals(200, administrator.write("PUT", path, Map.of("status", "WATCHLIST"),
                     administrator.csrf()).statusCode());

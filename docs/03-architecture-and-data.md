@@ -161,12 +161,14 @@ The authenticated session supplies the owner for every read and write, including
 
 | Route | Outcome |
 | --- | --- |
-| `GET /api/me/movies` | Lists the current member's records and film titles, most recently changed first. Optional filters are `status` and zero-based `page`. The response includes `items`, `page`, and `hasMore`. |
+| `GET /api/me/movies` | Lists the current member's records and film titles, most recently changed first. Optional parameters are `status` and zero-based `page`. Pages contain up to 25 films. The response includes `items`, `page`, `hasMore`, `totalItems`, and `totalPages`. Totals reflect only the member's records that match the filter. |
 | `GET /api/me/movies/{movieId}` | Returns the member's record or 204 when no owned record exists. |
 | `PUT /api/me/movies/{movieId}` | Accepts `status` and an optional ISO date `watchedOn`. Returns the saved record, 400 for invalid input, or 404 for a film absent from the catalog. |
 | `DELETE /api/me/movies/{movieId}` | Removes the member's record if present and returns 204. |
 
 Guests receive 401 when reading private records. Changes require a valid CSRF header and an authenticated session. Public catalog responses do not include member records.
+
+My films supports numbered links and direct page jumps. Navigation keeps the active viewing-status filter, and selecting another filter opens page one.
 
 #### Member director films
 
