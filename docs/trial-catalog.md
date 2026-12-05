@@ -58,4 +58,30 @@ Q623051,Q151895,Q61448040,Q117663112,Q135465,Q850159,Q3521099,Q15648198
 
 The packaged importer ran all three batches against an empty disposable PostgreSQL database on 2026-12-04. Repeating the first batch left exactly 24 records. The database check matched each film QID, release year, director-link count, and the presence of a Chinese title variant. This verifies catalog imports for the candidate list. The trial database and poster display were outside the rehearsal.
 
-During screening, [Spirited Away](https://www.wikidata.org/wiki/Q155653) and [My Neighbor Totoro](https://www.wikidata.org/wiki/Q39571) had no direct `P31 = Q11424` value in the claims selected by the importer. This proposal uses Rashomon and High and Low in their places. Changing classification support belongs to a separate catalog change.
+During the original screening the importer accepted a narrower set of direct film classes. The 24-film seed used Rashomon and High and Low in place of [Spirited Away](https://www.wikidata.org/wiki/Q155653) and [My Neighbor Totoro](https://www.wikidata.org/wiki/Q39571), both classified as [anime films](https://www.wikidata.org/wiki/Q20650540).
+
+## M5 pre-launch catalog expansion
+
+On 2026-12-05 the owner requested approximately 5,000 films before launch and supplied the following editorial targets for FR-03 through FR-05. The counts describe the AfterFrame catalog target.
+
+| Catalog group | Target |
+| --- | ---: |
+| Western mainstream and classics | 1,800 |
+| Chinese-language cinema | 800 |
+| Japanese films and animation | 800 |
+| Korean films | 400 |
+| Spanish-language and Latin American films | 500 |
+| Other regions and art cinema | 700 |
+| Total | 5,000 |
+
+Use Wikidata country of origin as a selection signal. The Chinese-language and Spanish-language group names describe editorial coverage. Individual titles can have a different original language, especially in multilingual regions and Latin America. The first matching group in the order Chinese-language, Japanese, Korean, Spanish-language and Latin American, Western, then other gets an existing co-production. For additions, admit each canonical QID once across all groups. The importer also enforces unique IMDb references when Wikidata supplies them. Keep existing internal IDs and use title, year, and director to distinguish films with the same name.
+
+Use public Wikidata search and structured fields to find candidates with directors and release dates. Include films directly classified as anime films in the Japanese group. Preserve available English, Chinese, Spanish, and original titles. Film assets remain under the [separate artwork rights review](05-data-sources-and-compliance.md#02-engineering-constraints-and-asset-lifecycle). [Wikidata data access](https://www.wikidata.org/wiki/Wikidata:Data_access) · [Wikidata licensing](https://www.wikidata.org/wiki/Wikidata:Licensing)
+
+The [5,000-QID manifest](catalog-5000-qids.txt) includes the existing preview films and the additions. It uses the same [manifest importer](local-development.md#expand-the-preview-catalog) as the smaller seed. From `backend/`, point the datasource at the intended catalog database and set the Wikidata contact User-Agent before importing.
+
+```text
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids-file=../docs/catalog-5000-qids.txt --film-batch-size=50
+```
+
+Confirm every QID in the manifest exists exactly once in the target database. On a catalog containing only this manifest, browse shows 5,000 films across 278 pages at 18 per page. Verify the last page, director links, and title searches before recording the expanded catalog as ready for a hosted trial.
