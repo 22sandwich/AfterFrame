@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useIdentityAction, writeWithCsrf } from './identity'
+import { FilmPageSummary, NumberedPagination } from './FilmPagination'
+import type { PageTotals } from './FilmPagination'
 
 export type ViewingStatus = 'WATCHED' | 'WATCHLIST'
 type ViewingRecord = { movieId: number; status: ViewingStatus; watchedOn: string | null }
 type FilmEntry = { record: ViewingRecord; title: string; year: number | null }
-type FilmPage = { items: FilmEntry[]; page: number; hasMore: boolean }
+type FilmPage = PageTotals<FilmEntry>
 type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready'; data: T | null }
 
 export const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist' }
@@ -133,17 +135,12 @@ function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord |
   )
 }
 
-function listLink(status: ViewingStatus | null, page = 0) {
-  const query = new URLSearchParams()
-  if (status) query.set('status', status)
-  if (page > 0) query.set('page', String(page))
-  return query.size ? `/my-films?${query}` : '/my-films'
-}
-
 export function MyFilms({ params }: { params: URLSearchParams }) {
   const status = viewingStatus(params.get('status'))
-  const query = new URLSearchParams({ page: params.get('page') ?? '0' })
-  if (status) query.set('status', status)
+  const filters = new URLSearchParams()
+  if (status) filters.set('status', status)
+  const query = new URLSearchParams(filters)
+  query.set('page', params.get('page') ?? '0')
   const state = usePrivateRecord<FilmPage>(`/api/me/movies?${query}`)
   const page = state.status === 'ready' ? state.data : null
 
@@ -154,8 +151,9 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
       {state.status === 'loading' && <p role="status">Loading your films…</p>}
       {state.status === 'error' && <p role="alert">Your films could not be loaded.</p>}
       {page && (
-        <section className="catalog-section">
+        <section id="saved-films" className="catalog-section" aria-label="Saved films">
           <ViewingStatusFilters path="/my-films" status={status} />
+          <FilmPageSummary data={page} />
           {page.items.length ? (
             <ul className="film-list">
               {page.items.map(({ record, title, year }) => (
@@ -165,13 +163,8 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="notice">No saved films in this view.</p>}
-          {(page.hasMore || page.page > 0) && (
-            <nav className="pagination" aria-label="Saved film pages">
-              {page.page > 0 && <a href={listLink(status, page.page - 1)}>Previous</a>}
-              {page.hasMore && <a href={listLink(status, page.page + 1)}>Next</a>}
-            </nav>
-          )}
+          ) : <p className="notice" role="status">{page.totalItems ? 'No saved films on this page.' : 'No saved films in this view.'}</p>}
+          <NumberedPagination data={page} params={filters} label="Saved film pages" resultsId="saved-films" />
         </section>
       )}
     </section>

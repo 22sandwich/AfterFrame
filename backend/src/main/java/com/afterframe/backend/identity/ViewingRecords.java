@@ -10,11 +10,17 @@ import java.util.Optional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Profile("local-db & !wikidata-import")
 class ViewingRecords {
     private static final int PAGE_SIZE = 25;
+    private static final String SAVED_FILM_FILTER = """
+            FROM user_movies r JOIN movies m ON m.id = r.movie_id
+            WHERE r.user_id = :owner AND (:status IS NULL OR r.status = :status)
+            """;
     private final JdbcClient jdbc;
 
     ViewingRecords(JdbcClient jdbc) {
@@ -45,19 +51,23 @@ class ViewingRecords {
                 .param("owner", owner).param("movie", movieId).update();
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     RecordPage list(long owner, Status status, int page) {
+        String filterStatus = status == null ? null : status.name();
+        long totalItems = jdbc.sql("SELECT count(*) " + SAVED_FILM_FILTER)
+                .param("owner", owner).param("status", filterStatus, Types.VARCHAR)
+                .query(Long.class).single();
         var items = jdbc.sql("""
                 SELECT r.movie_id, r.status, r.watched_on, m.title, m.year
-                FROM user_movies r JOIN movies m ON m.id = r.movie_id
-                WHERE r.user_id = :owner AND (:status IS NULL OR r.status = :status)
+                """ + SAVED_FILM_FILTER + """
                 ORDER BY r.updated_at DESC, r.movie_id DESC
                 LIMIT :limit OFFSET :offset
-                """).param("owner", owner).param("status", status == null ? null : status.name(), Types.VARCHAR)
-                .param("limit", PAGE_SIZE + 1).param("offset", (long) page * PAGE_SIZE)
+                """).param("owner", owner).param("status", filterStatus, Types.VARCHAR)
+                .param("limit", PAGE_SIZE).param("offset", (long) page * PAGE_SIZE)
                 .query((row, index) -> new ListedFilm(record(row), row.getString("title"),
                         row.getObject("year", Integer.class))).list();
-        boolean hasMore = items.size() > PAGE_SIZE;
-        return new RecordPage(hasMore ? items.subList(0, PAGE_SIZE) : items, page, hasMore);
+        long totalPages = Math.ceilDiv(totalItems, PAGE_SIZE);
+        return new RecordPage(items, page, (long) page + 1 < totalPages, totalItems, totalPages);
     }
 
     private ViewingRecord record(ResultSet row) throws SQLException {
@@ -68,5 +78,5 @@ class ViewingRecords {
     enum Status { WATCHED, WATCHLIST }
     record ViewingRecord(long movieId, Status status, LocalDate watchedOn) {}
     record ListedFilm(ViewingRecord record, String title, Integer year) {}
-    record RecordPage(List<ListedFilm> items, int page, boolean hasMore) {}
+    record RecordPage(List<ListedFilm> items, int page, boolean hasMore, long totalItems, long totalPages) {}
 }
