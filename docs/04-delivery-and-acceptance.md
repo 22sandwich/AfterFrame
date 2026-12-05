@@ -247,6 +247,18 @@ On 2026-12-05, the local preview used application commit `14dbd6a` and 371 catal
 
 Paging, direct jumps, and layout were also checked at a 320px viewport. This local run used the simulator and covered application behavior. Staging and invited-user acceptance remain open.
 
+### M5 deployment rehearsal
+
+On 2026-12-05, both trial images built from `main` at `cc1be63`. An isolated Compose project used PostgreSQL, Caddy, a locally trusted certificate, and a test SMTP inbox. The rehearsal used synthetic accounts and viewing records.
+
+| Area | Local evidence |
+| --- | --- |
+| HTTPS and routing (AT-09) | The client verified the certificate against the rehearsal CA. Direct page requests and the same-origin catalog API worked. The public Actuator path returned 404, the backend and database had no published ports, and sign-in set a Secure, HttpOnly session cookie. |
+| Account email (AT-01 / FR-02) | An invitation led to verification email in the test inbox. Registration accepted its token once. The reset email linked to the configured HTTPS origin. Redeeming the reset link invalidated the old password and session and preserved the user's viewing record. |
+| Database recovery (AT-02 / AT-09) | A PostgreSQL custom-format dump was restored into a separate database. Flyway V10 history was present. After the backend restarted against the restored database, the member signed in and retrieved the saved film and viewing date. The administrator's own saved-film list remained empty. |
+
+Hosted staging still needs trusted public HTTPS, delivery through the selected provider to a real inbox, public throttling, monitoring, and recovery using a staging backup. Invited-user testing follows those checks.
+
 ### Invited-trial participant walkthrough
 
 After the [trial readiness checks](#readiness-for-the-invited-trial) pass, give each of the 5–10 invited participants their own invitation. Use the walkthrough below on the trial URL. Let participants choose films they are comfortable logging and use a dummy note for the privacy check.
