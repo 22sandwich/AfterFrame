@@ -189,7 +189,9 @@ Writes require CSRF protection. Invalid IDs or input return 400, saving an unkno
 
 `GET /api/me/recommendations/candidates` requires a member session and uses its owner ID. It excludes the member's Watched films before pagination. Watchlist films remain eligible. The optional `maxRuntimeMinutes` query parameter is a positive whole number. When set, a film must have a known runtime at or below that limit. Omitting the parameter permits unknown runtimes.
 
-The response uses the catalog film page shape with `items`, `page`, `size`, and `hasMore`. It contains film facts and director links. The page is zero-based and defaults to 0. Size defaults to 25 and accepts values from 1 to 100. An empty page returns 200 with `items: []` and `hasMore: false`. Invalid parameters return 400 and guests receive 401. Private responses disallow caching.
+The response uses the catalog film page shape with `items`, `page`, `size`, `hasMore`, `totalItems`, and `totalPages`. Totals reflect the signed-in member's eligible films after the viewing-status and runtime filters. It contains film facts and director links. The page is zero-based and defaults to 0. Size defaults to 25 and accepts values from 1 to 100. An empty page returns 200 with `items: []` and `hasMore: false`. Invalid parameters return 400 and guests receive 401. Private responses disallow caching.
+
+The Recommendations page shows six films per page. Members can use Previous and Next, select a numbered page, or enter a page number. Navigation retains the active runtime limit and fetches candidates without another model request. Applying a new runtime limit opens the first page.
 
 #### M3 baseline ranking
 

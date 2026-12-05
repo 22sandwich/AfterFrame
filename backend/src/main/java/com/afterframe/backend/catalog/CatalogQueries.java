@@ -31,6 +31,12 @@ public class CatalogQueries {
                 )
               )
             """;
+    private static final String CANDIDATE_FILTER = """
+            FROM movies m
+            LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
+            WHERE viewing.status IS DISTINCT FROM 'WATCHED'
+              AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
+            """;
 
     private final JdbcClient jdbc;
 
@@ -114,8 +120,14 @@ public class CatalogQueries {
     }
 
     public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
+        long total = jdbc.sql("SELECT count(*) " + CANDIDATE_FILTER)
+                .param("owner", owner).param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .query(Long.class).single();
         var candidates = jdbc.sql("""
-                WITH director_ratings AS (
+                WITH eligible_movies AS (
+                    SELECT m.*, viewing.status AS viewing_status
+                """ + CANDIDATE_FILTER + """
+                ), director_ratings AS (
                     SELECT md.director_id, sum(r.half_stars) AS total, count(*) AS samples
                     FROM movie_ratings r JOIN movie_directors md ON md.movie_id = r.movie_id
                     WHERE r.user_id = :owner
@@ -130,8 +142,7 @@ public class CatalogQueries {
                            CASE WHEN preference.score > 5.5 THEN preference.director_id END AS evidence_director_id,
                            preference.rated_film_count, coalesce(preference.score, 5.5) AS baseline_score,
                            interest.director_id AS watchlist_director_id
-                    FROM movies m
-                    LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
+                    FROM eligible_movies m
                     LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = m.id
                     LEFT JOIN LATERAL (
                         -- Use ratings of other films by each candidate director.
@@ -148,10 +159,8 @@ public class CatalogQueries {
                         SELECT min(md.director_id) AS director_id
                         FROM movie_directors md JOIN watchlist_directors wd ON wd.director_id = md.director_id
                         WHERE md.movie_id = m.id
-                          AND wd.films > CASE WHEN viewing.status = 'WATCHLIST' THEN 1 ELSE 0 END
+                          AND wd.films > CASE WHEN m.viewing_status = 'WATCHLIST' THEN 1 ELSE 0 END
                     ) interest ON true
-                    WHERE viewing.status IS DISTINCT FROM 'WATCHED'
-                      AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
                 )
                 SELECT eligible.*,
                        -- Explain the tie-break only when this film passes an otherwise earlier candidate.
@@ -164,7 +173,7 @@ public class CatalogQueries {
                 """)
                 .param("owner", owner)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
-                .param("limit", size + 1)
+                .param("limit", size)
                 .param("offset", (long) page * size)
                 .query((result, row) -> {
                     Long directorId = result.getObject("evidence_director_id", Long.class);
@@ -172,12 +181,13 @@ public class CatalogQueries {
                             directorId == null ? null : new DirectorEvidence(directorId, result.getLong("rated_film_count")),
                             result.getObject("watchlist_evidence_director_id", Long.class));
                 }).list();
-        FilmPage films = filmPage(candidates.stream().map(RecommendationCandidate::film).toList(), page, size);
-        var evidence = candidates.stream().limit(size).filter(candidate -> candidate.evidence() != null)
+        long totalPages = Math.ceilDiv(total, size);
+        var evidence = candidates.stream().filter(candidate -> candidate.evidence() != null)
                 .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::evidence));
-        var watchlistEvidence = candidates.stream().limit(size).filter(candidate -> candidate.watchlistDirectorId() != null)
+        var watchlistEvidence = candidates.stream().filter(candidate -> candidate.watchlistDirectorId() != null)
                 .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::watchlistDirectorId));
-        return new RecommendationPage(films.items(), films.page(), films.size(), films.hasMore(),
+        var films = summaries(candidates.stream().map(RecommendationCandidate::film).toList());
+        return new RecommendationPage(films, page, size, (long) page + 1 < totalPages, total, totalPages,
                 maxRuntimeMinutes, evidence, watchlistEvidence);
     }
 
@@ -267,7 +277,8 @@ public class CatalogQueries {
                               long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
     public record RecommendationPage(List<FilmSummary> items, int page, int size, boolean hasMore,
-                                     Integer maxRuntimeMinutes, Map<Long, DirectorEvidence> directorEvidence,
+                                     long totalItems, long totalPages, Integer maxRuntimeMinutes,
+                                     Map<Long, DirectorEvidence> directorEvidence,
                                      Map<Long, Long> watchlistEvidence) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
     record DirectorDetails(Director director, List<Source> sources, FilmPage collectedFilms) {}
