@@ -170,7 +170,9 @@ Guests receive 401 when reading private records. Changes require a valid CSRF he
 
 #### Member director films
 
-`GET /api/me/directors/{id}/movies` returns the same director facts and collected-film page as the public route, plus a `viewingStatuses` map keyed by film ID. The map contains only the current member's saved statuses for that page. The optional `status` filter accepts `WATCHED` or `WATCHLIST` and applies before pagination. The response covers films collected by AfterFrame. Guests use the original public route.
+`GET /api/me/directors/{id}/movies` returns the same director facts and collected-film page as the public route, plus a `viewingStatuses` map keyed by film ID. The map contains only the current member's saved statuses for that page. The optional `status` filter accepts `WATCHED` or `WATCHLIST` and applies before calculating totals and selecting the page. The response covers films collected by AfterFrame. Guests use the public route.
+
+Both routes include `totalItems` and `totalPages` inside `collectedFilms`. The director page displays up to 12 collected films and supports numbered links and direct page jumps. Navigation retains the current viewing-status filter. Changing the filter opens page one.
 
 ### M2 private ratings and notes API
 
