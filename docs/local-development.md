@@ -127,6 +127,33 @@ The HTTPS endpoint is the only published port. It serves frontend links and asse
 
 For a hosted rehearsal, build the API from [backend/Dockerfile](../backend/Dockerfile) and the web service from [frontend/Dockerfile](../frontend/Dockerfile) with their respective directories as build roots. Use the host's public HTTPS termination in front of Caddy. Its default listener is HTTP port `8080`. Set `AFTERFRAME_BACKEND_UPSTREAM` to the private API address, such as `api.railway.internal:8080` for a service named `api`. Give the API one private replica. The container binds to `::` to accept private-network traffic. Configure `SPRING_PROFILES_ACTIVE=local-db`, the PostgreSQL JDBC settings, and `AFTERFRAME_SESSION_COOKIE_SECURE=true`. The hosted route, request throttling, and trial settings still need staging verification. [Railway Docker builds](https://docs.railway.com/builds/dockerfiles) · [Railway private networking](https://docs.railway.com/networking/private-networking)
 
+### Configure Railway and Resend staging
+
+Use this setup if the owner approves the [proposed trial providers](04-delivery-and-acceptance.md#proposed-hosting-and-mail-for-the-invited-trial). Deploy a reviewed `main` revision into a staging environment with its own database. Keep the simulator active for the first rehearsal.
+
+| Service | Build and networking | Health check |
+| --- | --- | --- |
+| `Postgres` | PostgreSQL 18 with a persistent volume. Use its private endpoint. | Confirm readiness through the API health check. |
+| `api` | Build root `/backend`, one private replica, internal port `8080`. | `/actuator/health` |
+| `web` | Build root `/frontend`, target port `8080`, and a generated Railway HTTPS domain. Leave `AFTERFRAME_WEB_ADDRESS` unset so Caddy uses its default HTTP listener behind Railway. Use `AFTERFRAME_BACKEND_UPSTREAM=api.railway.internal:8080`. | `/healthz` |
+
+If the PostgreSQL service is named `Postgres`, set these variables on `api`. Adjust the reference name if the service has a different name.
+
+```dotenv
+SPRING_PROFILES_ACTIVE=local-db
+SPRING_DATASOURCE_URL=jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+SPRING_DATASOURCE_USERNAME=${{Postgres.PGUSER}}
+SPRING_DATASOURCE_PASSWORD=${{Postgres.PGPASSWORD}}
+AFTERFRAME_SESSION_COOKIE_SECURE=true
+```
+
+Railway resolves the service references at deployment. Only `web` needs a public endpoint. [Railway service variables](https://docs.railway.com/variables) · [Railway PostgreSQL](https://docs.railway.com/databases/postgresql) · [Railway domains](https://docs.railway.com/networking/domains/working-with-domains)
+
+1. Enable `AFTERFRAME_REGISTRATION_ENABLED`, `AFTERFRAME_PASSWORD_RESET_ENABLED`, and `AFTERFRAME_MAIL_RESEND_ENABLED` on `api`. Set `AFTERFRAME_PASSWORD_RESET_FRONTEND_ORIGIN` to the generated web HTTPS origin.
+2. Set `AFTERFRAME_REGISTRATION_FROM` and, if needed, `AFTERFRAME_PASSWORD_RESET_FROM`. Store the sending key in the API service as `AFTERFRAME_RESEND_API_KEY`. For the operator's first inbox check, Resend's `onboarding@resend.dev` can send to the address on the Resend account. Verify a domain you control before sending to other trial participants. [Resend test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) · [Resend domain verification](https://resend.com/docs/dashboard/domains/introduction)
+3. Use a test account and a small catalog fixture to check the HTTPS homepage and direct links, secure session cookie, invitation verification, and reset link delivery. Save a viewing record, restore a staging backup into a separate database, then reconnect a test API instance and verify sign-in, record persistence, and account isolation.
+4. Record the deployed revision, public URL, delivery results, and restore outcome. Verify public request throttling and monitoring before sending trial invitations. Keep API keys, passwords, and email tokens out of the record.
+
 With the `local-db` backend running, use [Sign in](http://127.0.0.1:5173/sign-in) for an existing member. To create a test account, configure [registration email](#configure-registration-email), then choose **Use an invitation** and copy the token from the test inbox. The site header shows the signed-in member and provides **Sign out**.
 
 After signing in, open a film and use **My viewing record** to save it as **Watched** or **Watchlist**. **My films** in the header shows your saved films and status filters.
