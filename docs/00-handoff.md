@@ -14,6 +14,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Film exploration | Search films, view details, follow a director link, and browse all of that director's films collected by the platform. |
 | Spanish title search | On 2026-12-04, the owner confirmed that the Wikidata importer should include available Spanish labels and aliases in search. As with Chinese, missing names remain absent. UI copy remains English-first. |
 | Pre-launch catalog target | On 2026-12-05, the owner asked for approximately 5,000 distinct films before launch and suggested a six-group allocation. See the [catalog scope and verification](trial-catalog.md#m5-pre-launch-catalog-expansion). Treat the allocation as an editorial target. |
+| Invited-trial providers | On 2026-12-06, the owner selected Railway Hobby for M5 staging and Resend for account email. Start with the owner's inbox, then verify a sender domain before inviting other participants. [Hosting and mail for the invited trial](04-delivery-and-acceptance.md#proposed-hosting-and-mail-for-the-invited-trial) |
 | Personal records | Watched/watchlist status, ratings, viewing dates, and reviews/notes. Data is private by default and isolated by account. |
 | Rating scale | On 2026-12-02, the owner chose option A in the project chat: 0.5 to 5 stars in half-star increments. |
 | Recommendations | Prioritize personal ratings, notes, and director signals. Metatake supplies available interpretations and related candidates; Spring AI provides natural-language interaction and sourced explanations. |
@@ -27,7 +28,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Area | Technical baseline or constraint |
 | --- | --- |
 | Frontend and backend | React + TypeScript + Vite; Java 21 + Spring Boot modular monolith + Spring Security. |
-| Database and deployment | PostgreSQL + Flyway; independently deployed frontend/backend. Neon, Railway, and Cloudflare Pages are candidates, not final selections. |
+| Database and deployment | PostgreSQL + Flyway with separate frontend and backend services. The M5 invited trial uses Railway Hobby. |
 | Film facts | Primarily Wikidata structured data under CC0. Wikipedia prose requires a separate license review; do not conflate the two. |
 | Images and posters | Prefer verified reusable images; otherwise use an AfterFrame text cover. Retain source, author, license, and links. |
 | Metatake | Use original reviews/Kindred Films only after noncommercial use, attribution, and traffic requirements are satisfied. Provide a missing-data fallback. |

@@ -186,14 +186,14 @@ The local acceptance records support the core journey on development data. Befor
 
 | Area | Pending work and evidence |
 | --- | --- |
-| Hosting and HTTPS (AT-09) | Choose hosting, deploy the frontend, backend, and database, then verify HTTPS, secure session cookies, monitoring, and a redeployment. |
+| Hosting and HTTPS (AT-09) | Deploy the frontend, backend, and database to Railway staging, then verify HTTPS, secure session cookies, monitoring, and a redeployment. |
 | Catalog (AT-03 / AT-04) | Load and verify the [pre-launch catalog manifest](trial-catalog.md#m5-pre-launch-catalog-expansion) in the hosted database before inviting participants. The [catalog-only transfer](trial-catalog.md#transfer-the-verified-catalog-to-an-empty-database) has passed a local restore rehearsal. Count unique films and check title search and director links in staging. |
 | Invitations and account recovery (AT-01) | Configure the trial mail provider and public request throttling. Exercise invitation redemption, verification, sign-in, and password reset against the trial URLs. |
 | Database recovery and privacy (AT-02 / AT-09) | Restore a backup into a separate database and verify the core journey, including isolation between accounts, against the restored data. Finalize the privacy notice, retention, and deletion procedure. |
 | Recommendations (AT-06 / AT-07 / AT-08) | Confirm the trial model mode and apply the [proposed limits](#proposed-trial-model-limits) if live calls are enabled. [Metatake access](05-data-sources-and-compliance.md#metatake-admission-review) is pending provider clarification; any trial with baseline recommendations and text covers needs an explicit scope decision. Confirm how the trial presents source attribution and unavailable fields. |
 | Invited-user acceptance | After operational checks pass, have 5–10 invited participants complete the core journey and record outcomes before closing M5. |
 
-Confirm the [proposed trial hosting and mail configuration](#proposed-hosting-and-mail-for-the-invited-trial) before verifying HTTPS, invitation delivery, and recovery together in staging.
+Use the [confirmed trial hosts and mail provider](#proposed-hosting-and-mail-for-the-invited-trial) for the combined staging check of HTTPS, invitation delivery, and recovery.
 
 ### Spoiler-free baseline acceptance
 
@@ -311,7 +311,7 @@ Pending approval: authentication email delivery, default supported languages, AI
 
 ### Proposed hosting and mail for the invited trial
 
-Reviewed 2026-12-03 for M5 and AT-09. The proposal covers a trial with 5–10 invited friends and one operator. Provider accounts, billing, and deployment remain pending.
+Reviewed 2026-12-03 for M5 and AT-09. On 2026-12-06, the owner confirmed Railway Hobby and Resend for the trial with 5–10 invited friends and one operator. Provider account access, deployment, and live verification remain pending. The first hosted mail check can use Resend's test sender with the operator's Resend account email. Verify a sender domain before sending to other trial participants. [Resend test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
 
 | Component | Proposed setup | Reason and validation |
 | --- | --- | --- |
