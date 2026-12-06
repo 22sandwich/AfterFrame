@@ -87,3 +87,26 @@ java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=
 Confirm every QID in the manifest exists exactly once in the target database. On a catalog containing only this manifest, browse shows 5,000 films across 278 pages at 18 per page. Verify the last page, director links, and title searches before recording the expanded catalog as ready for a hosted trial.
 
 On 2026-12-05, the local preview database reached 5,000 distinct films at the six target counts. The import preserved all 371 previous internal film IDs and the existing viewing records, ratings, and notes. The preview returned the expected 278 pages, including 14 films on the last page. API checks passed for English, Chinese, and Spanish title search, Spirited Away, My Neighbor Totoro, and director links. Edge verified the last-page jump, reload, and recommendation paging with a runtime filter. The hosted database import remains pending.
+
+### Transfer the verified catalog to an empty database
+
+Use a data-only PostgreSQL archive to transfer the verified catalog without fetching Wikidata again. Use separate source and destination connections. Prepare the destination by starting the reviewed application revision with Flyway. Verify that all six catalog tables are empty before restoring, and let Flyway manage the destination schema.
+
+With the PostgreSQL client connected to the verified source, export the six catalog tables and their two identity sequences.
+
+```text
+pg_dump --data-only --format=custom --no-owner --no-privileges --strict-names --table=public.movies --table=public.directors --table=public.movie_directors --table=public.movie_external_ids --table=public.movie_title_variants --table=public.wikidata_catalog_sources --table=public.movies_id_seq --table=public.directors_id_seq --file=afterframe-catalog-5000.dump
+pg_restore --list afterframe-catalog-5000.dump
+```
+
+Check the archive inventory for exactly those six table data and two sequence entries. This transfer excludes accounts, invitations, journal records, and Flyway history. Keep the archive with the deployment artifacts.
+
+Switch the client connection to the prepared empty destination. Use the destination's database name in this command.
+
+```text
+pg_restore --data-only --no-owner --no-privileges --single-transaction --exit-on-error --dbname=afterframe afterframe-catalog-5000.dump
+```
+
+Compare the restored film QIDs against the manifest and confirm both identity sequences are at or above the maximum stored ID. Check the last browse page, title variants, director links, and source attribution through the destination API.
+
+On 2026-12-06, the archive restored into a separate PostgreSQL 18 database initialized by Flyway. All six catalog tables matched the source by row count and content fingerprint. Both identity sequences were valid. The destination had zero users, invitations, viewing records, ratings, and notes. The API returned 5,000 films and 278 pages, and the last-page, Chinese and Spanish search, director links, and Wikidata attribution checks passed.
