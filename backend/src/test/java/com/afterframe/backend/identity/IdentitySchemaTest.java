@@ -4,6 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -47,6 +48,24 @@ class IdentitySchemaTest {
                 VALUES ('member@example.test', 'fixture-hash', CURRENT_TIMESTAMP)
                 RETURNING id
                 """, Long.class);
+        Flyway.configure().dataSource(dataSource).target("10").load().migrate();
+        var current = Flyway.configure().dataSource(dataSource).load();
+        assertEquals(1, current.migrate().migrationsExecuted);
+        assertEquals(0, current.migrate().migrationsExecuted);
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM movies WHERE title = 'Migration fixture'", Long.class));
+        assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM users", Long.class));
+    }
+
+    @Test
+    void auditEventsCannotBeEditedOrDeleted() {
+        jdbc.update("""
+                INSERT INTO admin_audit_events (actor_id, action, target_type, target_id, result, request_id)
+                VALUES (?, 'REVOKE_INVITATION', 'INVITATION', 11, 'SUCCEEDED', gen_random_uuid())
+                """, issuer);
+        assertThrows(DataAccessException.class, () -> jdbc.update("UPDATE admin_audit_events SET target_id = 12"));
+        assertThrows(DataAccessException.class, () -> jdbc.update("DELETE FROM admin_audit_events"));
+        assertThrows(DataAccessException.class, () -> jdbc.execute("TRUNCATE admin_audit_events"));
+        assertEquals(11L, jdbc.queryForObject("SELECT target_id FROM admin_audit_events", Long.class));
     }
 
     @Test

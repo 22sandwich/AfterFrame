@@ -1,5 +1,6 @@
 package com.afterframe.backend.identity;
 
+import java.time.Instant;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,6 +65,7 @@ class MemberSessionController {
             context.setAuthentication(result);
             SecurityContextHolder.setContext(context);
             contexts.saveContext(context, request, response);
+            request.getSession(false).setAttribute(AdminConfirmations.SIGNED_IN_AT, Instant.now());
             return session((IdentitySecurity.MemberPrincipal) result.getPrincipal());
         } catch (AuthenticationServiceException exception) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Sign-in is temporarily unavailable.");

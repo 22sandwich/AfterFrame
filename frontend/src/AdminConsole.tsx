@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 type Access = 'loading' | 'ready' | 'guest' | 'denied' | 'error'
 
-export function AdminConsole({ invitations, children }: { invitations: boolean; children?: ReactNode }) {
+export function AdminConsole({ page, children }: { page: 'overview' | 'invitations' | 'audit'; children?: ReactNode }) {
   const [access, setAccess] = useState<Access>('loading')
 
   useEffect(() => {
@@ -58,15 +58,16 @@ export function AdminConsole({ invitations, children }: { invitations: boolean; 
   return (
     <>
       <nav className="admin-nav" aria-label="Admin Console">
-        <a href="/admin/overview" aria-current={invitations ? undefined : 'page'}>Overview</a>
-        <a href="/admin/invitations" aria-current={invitations ? 'page' : undefined}>Invitations</a>
+        <a href="/admin/overview" aria-current={page === 'overview' ? 'page' : undefined}>Overview</a>
+        <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>Invitations</a>
+        <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>Audit Logs</a>
       </nav>
-      {invitations ? children : (
+      {page === 'overview' ? (
         <section className="hero">
           <h1>Admin Console</h1>
-          <p className="original-title">Create and manage trial invitations.</p>
+          <p className="original-title">Manage trial invitations and review administrator activity.</p>
         </section>
-      )}
+      ) : children}
     </>
   )
 }

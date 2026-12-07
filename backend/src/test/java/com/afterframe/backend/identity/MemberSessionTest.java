@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -33,6 +34,8 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -345,6 +348,114 @@ class MemberSessionTest {
             assertEquals(200, admin.login(email, PASSWORD, admin.csrf()).statusCode());
             jdbc.update("UPDATE users SET status = 'DISABLED' WHERE email = ?", email);
             assertEquals(401, admin.get(path).statusCode());
+        }
+    }
+
+    @Test
+    void auditAndConfirmationsAreAdminOnlyAndExposeBoundedMetadata() throws Exception {
+        String logs = "/api/admin/audit-logs";
+        String confirm = "/api/admin/confirmations";
+        var payload = Map.of("action", "REVOKE_INVITATION", "targetId", 71);
+        long actor = jdbc.queryForObject("SELECT id FROM users WHERE email = 'director-admin@example.test'", Long.class);
+        var audit = context.getBean(AdminAudit.class);
+        var transactions = context.getBean(TransactionTemplate.class);
+        for (int i = 0; i < 26; i++) {
+            transactions.executeWithoutResult(tx ->
+                    audit.record(actor, AdminAction.REVOKE_INVITATION, 71, AdminAudit.Result.SUCCEEDED, UUID.randomUUID()));
+        }
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(logs).statusCode());
+            assertEquals(401, guest.write("POST", confirm, payload, guest.csrf()).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(logs).statusCode());
+            assertEquals(403, member.write("POST", confirm, payload, member.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            assertEquals(403, admin.write("POST", confirm, payload, null).statusCode());
+
+            var issued = admin.write("POST", confirm, payload, admin.csrf());
+            assertEquals(201, issued.statusCode(), issued::body);
+            String token = json.readTree(issued.body()).path("token").stringValue();
+            assertTrue(IdentityToken.wellFormed(token));
+            assertTrue(issued.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertEquals(400, admin.write("POST", confirm, Map.of("action", "ISSUE_INVITATION", "targetId", 71),
+                    admin.csrf()).statusCode());
+            assertEquals(201, admin.write("POST", confirm, Map.of("action", "DISABLE_MEMBER", "targetId", 72),
+                    admin.csrf()).statusCode());
+
+            String query = logs + "?action=REVOKE_INVITATION&actorId=" + actor;
+            var response = admin.get(query);
+            assertEquals(200, response.statusCode(), response::body);
+            assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var body = json.readTree(response.body());
+            assertEquals(25, body.path("items").size());
+            assertEquals(8, body.path("items").get(0).size());
+            assertFalse(response.body().contains(token));
+            assertFalse(response.body().contains("@example.test"));
+            assertEquals(1, json.readTree(admin.get(query + "&beforeId=" + body.path("nextBeforeId").longValue()).body())
+                    .path("items").size());
+            assertEquals(0, json.readTree(admin.get(query + "&to=2000-01-01").body()).path("items").size());
+            assertEquals(400, admin.get(logs + "?from=2026-01-01&to=2025-01-01").statusCode());
+            assertEquals(400, admin.get(logs + "?actorId=-1").statusCode());
+        }
+    }
+
+    @Test
+    void confirmationIsBoundToTheChangeAndRollsBackWithAnUnauditedWrite() throws Exception {
+        long actor = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);
+        var confirmations = context.getBean(AdminConfirmations.class);
+        var audit = context.getBean(AdminAudit.class);
+        var transactions = context.getBean(TransactionTemplate.class);
+        String session = UUID.randomUUID().toString();
+        var action = AdminAction.REVOKE_INVITATION;
+        assertThrows(ResponseStatusException.class,
+                () -> confirmations.issue(actor, session, null, AdminAction.DISABLE_MEMBER, 1));
+        assertThrows(ResponseStatusException.class,
+                () -> confirmations.issue(actor, session, Instant.now().minusSeconds(360), AdminAction.DISABLE_MEMBER, 1));
+
+        Instant recent = Instant.now().minusSeconds(270);
+        var highImpact = confirmations.issue(actor, session, recent, AdminAction.DISABLE_MEMBER, 1);
+        assertTrue(Duration.between(recent.plusSeconds(300), highImpact.expiresAt().toInstant()).abs()
+                .compareTo(Duration.ofMillis(1)) < 0);
+        var expired = confirmations.issue(actor, session, null, action, 81);
+        jdbc.update("UPDATE admin_action_confirmations SET expires_at = now() - interval '1 second' WHERE token_hash = ?",
+                IdentityToken.digest(expired.token()));
+        assertThrows(ResponseStatusException.class, () -> transactions.executeWithoutResult(tx ->
+                confirmations.consume(actor, session, action, 81, expired.token())));
+        var replaced = confirmations.issue(actor, session, null, action, 81);
+        var issued = confirmations.issue(actor, session, null, action, 81);
+        assertThrows(ResponseStatusException.class, () -> transactions.executeWithoutResult(tx ->
+                confirmations.consume(actor, session, action, 81, replaced.token())));
+        assertThrows(ResponseStatusException.class, () -> transactions.executeWithoutResult(tx ->
+                confirmations.consume(actor, session, action, 82, issued.token())));
+        assertThrows(ResponseStatusException.class, () -> transactions.executeWithoutResult(tx ->
+                confirmations.consume(actor, UUID.randomUUID().toString(), action, 81, issued.token())));
+        assertThrows(ResponseStatusException.class, () -> transactions.executeWithoutResult(tx ->
+                confirmations.consume(actor, session, AdminAction.RESTORE_MEMBER, 81, issued.token())));
+
+        UUID requestId = UUID.randomUUID();
+        transactions.executeWithoutResult(tx -> audit.record(actor, action, 81, AdminAudit.Result.SUCCEEDED, requestId));
+        assertThrows(DuplicateKeyException.class, () -> transactions.executeWithoutResult(tx -> {
+            confirmations.consume(actor, session, action, 81, issued.token());
+            jdbc.update("UPDATE movies SET title = 'Audit rollback fixture' WHERE id = 1");
+            audit.record(actor, action, 81, AdminAudit.Result.SUCCEEDED, requestId);
+        }));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movies WHERE title = 'Audit rollback fixture'", Long.class));
+
+        var start = new CyclicBarrier(2);
+        Callable<Boolean> useToken = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            try {
+                transactions.executeWithoutResult(tx -> confirmations.consume(actor, session, action, 81, issued.token()));
+                return true;
+            } catch (ResponseStatusException rejected) {
+                assertEquals(409, rejected.getStatusCode().value());
+                return false;
+            }
+        };
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(useToken);
+            var second = workers.submit(useToken);
+            assertNotEquals(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
         }
     }
 
