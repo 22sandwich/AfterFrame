@@ -462,7 +462,8 @@ class MemberSessionTest {
     @Test
     void administratorCanIssueListAndRevokeWithoutRevealingStoredCodes() throws Exception {
         String path = "/api/admin/invitations";
-        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser();
+             var otherSession = new Browser()) {
             assertEquals(401, guest.get(path).statusCode());
             assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
             assertEquals(403, member.get(path).statusCode());
@@ -483,10 +484,49 @@ class MemberSessionTest {
             assertFalse(list.body().contains(code));
             assertFalse(list.body().contains("code_hash"));
             assertEquals("ACTIVE", json.readTree(list.body()).path("items").get(0).path("status").stringValue());
-            assertEquals(204, admin.post(path + "/" + id + "/revoke", Map.of(), admin.csrf()).statusCode());
-            assertEquals(409, admin.post(path + "/" + id + "/revoke", Map.of(), admin.csrf()).statusCode());
+            String revoke = path + "/" + id + "/revoke";
+            assertEquals(401, guest.post(revoke, Map.of(), guest.csrf()).statusCode());
+            assertEquals(403, member.post(revoke, Map.of(), member.csrf()).statusCode());
+            assertEquals(403, admin.post(revoke, Map.of(), null).statusCode());
+            assertEquals(409, admin.post(revoke, Map.of(), admin.csrf()).statusCode());
+            var confirmation = admin.write("POST", "/api/admin/confirmations",
+                    Map.of("action", "REVOKE_INVITATION", "targetId", id), admin.csrf());
+            assertEquals(201, confirmation.statusCode(), confirmation::body);
+            String token = json.readTree(confirmation.body()).path("token").stringValue();
+            assertEquals(200, otherSession.login("administrator@example.test", PASSWORD, otherSession.csrf()).statusCode());
+            assertEquals(409, otherSession.post(revoke, Map.of("token", token), otherSession.csrf()).statusCode());
+            assertEquals(409, admin.post(path + "/" + (id + 1) + "/revoke", Map.of("token", token), admin.csrf()).statusCode());
+            assertEquals(204, admin.post(revoke, Map.of("token", token), admin.csrf()).statusCode());
+            assertEquals(409, admin.post(revoke, Map.of("token", token), admin.csrf()).statusCode());
             assertEquals("REVOKED", json.readTree(admin.get(path).body()).path("items").get(0).path("status").stringValue());
-            assertTrue(json.readTree(admin.get(path + "?beforeId=" + id).body()).path("items").isEmpty());
+
+            long actor = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);
+            var logs = admin.get("/api/admin/audit-logs?actorId=" + actor);
+            assertEquals(200, logs.statusCode(), logs::body);
+            var events = json.readTree(logs.body()).path("items");
+            assertEquals("REVOKE_INVITATION", events.get(0).path("action").stringValue());
+            assertEquals("ISSUE_INVITATION", events.get(1).path("action").stringValue());
+            for (int index = 0; index < 2; index++) {
+                assertEquals(id, events.get(index).path("targetId").longValue());
+                assertEquals("SUCCEEDED", events.get(index).path("result").stringValue());
+            }
+            assertEquals(2L, jdbc.queryForObject("""
+                    SELECT count(*) FROM admin_audit_events WHERE actor_id = ? AND target_id = ?
+                      AND target_type = 'INVITATION'
+                    """, Long.class, actor, id));
+            assertFalse(logs.body().contains(code));
+            assertFalse(logs.body().contains(token));
+            assertFalse(logs.body().contains("hash"));
+            assertThrows(InvitationService.InvalidInvitationException.class, () -> context.getBean(InvitationService.class)
+                    .registerVerifiedAccount(code, "revoked-admin-flow@example.test", Instant.now(), "fixture-hash"));
+
+            var invitations = context.getBean(InvitationService.class);
+            for (int i = 0; i < 25; i++) invitations.issue(actor, Instant.now().plusSeconds(3600));
+            var first = json.readTree(admin.get(path).body());
+            assertEquals(25, first.path("items").size());
+            var older = json.readTree(admin.get(path + "?beforeId=" + first.path("nextBeforeId").longValue()).body());
+            assertEquals(id, older.path("items").get(0).path("id").longValue());
+            assertFalse(older.toString().contains(code));
         }
     }
 

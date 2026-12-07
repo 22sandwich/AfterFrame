@@ -155,7 +155,7 @@ The Spring Security member chain requires the ADMIN role for the entire `/api/ad
 
 `POST /api/admin/confirmations` accepts an allowlisted `action` and positive `targetId`, and returns a token and expiry. The server derives the change from the action. It stores token and session digests and accepts each token once, for that administrator, session, target, and change. Confirmation expires in two minutes. A new confirmation replaces the previous one in the session and clears expired rows. Disabling an account requires sign-in within five minutes. The action handler remains responsible for authorization and checking the current target state before mutation.
 
-Flyway V11 creates the audit and confirmation tables. Write handlers consume confirmation, apply the mutation, and record success in one transaction. PostgreSQL rejects ordinary updates, deletes, and truncation of audit events. The audit retention policy remains open for review before broader rollout. Existing invitation actions are connected to this infrastructure in [Issue #68](https://github.com/22sandwich/AfterFrame/issues/68), so past application logs do not appear in the console.
+Flyway V11 creates the audit and confirmation tables. Write handlers consume confirmation, apply the mutation, and record success in one transaction. PostgreSQL rejects ordinary updates, deletes, and truncation of audit events. The audit retention policy remains open for review before broader rollout. The console shows new invitation issuance and revocation events from [Issue #68](https://github.com/22sandwich/AfterFrame/issues/68) onward.
 
 ### M2 administrator invitation API
 
@@ -165,9 +165,9 @@ The service checks the authenticated account's current administrator role for al
 | --- | --- |
 | `GET /api/admin/invitations` | Lists invitation IDs, timestamps, and current status. Pages contain up to 25 items. Pass the response's `nextBeforeId` as `beforeId` to load older entries. |
 | `POST /api/admin/invitations` | Accepts positive whole-number `expiresInHours`. Returns 201 with `id`, `code`, and `expiresAt`. The code is returned only in this response. |
-| `POST /api/admin/invitations/{id}/revoke` | Returns 204 when an active invitation is revoked and 409 when the invitation is unavailable or inactive. |
+| `POST /api/admin/invitations/{id}/revoke` | Accepts the `token` returned by `POST /api/admin/confirmations` for action `REVOKE_INVITATION` and this invitation ID. Returns 204 when revoked, or 409 if the confirmation is invalid or the invitation is inactive. |
 
-Guest requests to the list return 401. Signed-in members without administrator permission receive 403. Application audit entries record issuance and revocation with numeric invitation and administrator IDs. The database calculates status as active, redeemed, revoked, or expired.
+Guest requests to the list return 401. Signed-in members without administrator permission receive 403. A successful issue or revocation is stored with numeric invitation and administrator IDs in the same database transaction as the invitation change. The database calculates status as active, redeemed, revoked, or expired.
 
 ### M2 private viewing records API
 

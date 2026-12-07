@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { field, postIdentity, useIdentityAction } from './identity'
+import { AdminActionConfirmation } from './AdminActionConfirmation'
 
 type Invitation = {
   id: number
@@ -18,12 +19,14 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [refresh, setRefresh] = useState(0)
   const [issued, setIssued] = useState<IssuedInvitation | null>(null)
+  const [revokeId, setRevokeId] = useState<number | null>(null)
   const { pending, error, run } = useIdentityAction()
 
   useEffect(() => {
     function restore(event: PageTransitionEvent) {
       if (event.persisted) {
         setIssued(null)
+        setRevokeId(null)
         setList({ status: 'loading' })
         setRefresh(value => value + 1)
       }
@@ -66,12 +69,13 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
     })
   }
 
-  function revoke(id: number) {
-    void run(async () => {
-      await postIdentity(`/api/admin/invitations/${id}/revoke`)
+  async function revoke(id: number, token: string) {
+    try {
+      await postIdentity(`/api/admin/invitations/${id}/revoke`, { token })
       if (issued?.id === id) setIssued(null)
+    } finally {
       setRefresh(value => value + 1)
-    })
+    }
   }
 
   return (
@@ -108,7 +112,7 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
                   </div>
                   <span>{labels[item.status]}</span>
                   {item.status === 'ACTIVE' && (
-                    <button className="text-button" type="button" disabled={pending} onClick={() => revoke(item.id)}>
+                    <button className="text-button" type="button" disabled={pending} onClick={() => setRevokeId(item.id)}>
                       Revoke<span className="screen-reader-only"> invitation {item.id}</span>
                     </button>
                   )}
@@ -123,6 +127,12 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
             )}
           </section>
         </>
+      )}
+      {revokeId !== null && (
+        <AdminActionConfirmation action="REVOKE_INVITATION" targetId={revokeId}
+          title={`Revoke invitation ${revokeId}?`}
+          description="This invitation code will no longer work."
+          onConfirm={token => revoke(revokeId, token)} onClose={() => setRevokeId(null)} />
       )}
     </section>
   )
