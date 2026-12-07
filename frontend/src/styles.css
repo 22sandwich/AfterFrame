@@ -95,6 +95,19 @@ a:hover { color: var(--accent); }
 }
 .admin-user-details dd { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
 .admin-user-details dt { color: var(--muted); }
+.admin-overview { padding-top: clamp(2rem, 5vw, 4rem); }
+.admin-overview > section { margin-top: 2rem; }
+.admin-overview h2 { margin-bottom: 0.85rem; }
+.overview-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+.overview-totals > div { padding: 1rem; border: 1px solid var(--rule); border-radius: 0.45rem; }
+.overview-totals dt { color: var(--muted); }
+.overview-totals dd { margin: 0.4rem 0 0; font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.overview-totals .overview-status { font-size: 1.1rem; }
 
 .original-title {
   margin: 1rem 0 0;

@@ -62,6 +62,8 @@ The owner approved an English Admin Console for invited-trial operations on 2026
 
 The first slice delivers the console entry and access boundary. See the [delivery sequence](04-delivery-and-acceptance.md#m5-admin-console-delivery) for the individual work items.
 
+For the M5 Overview, the owner approved showing the exact global count of watched records to administrators even during a small trial. The count covers watched status entries, including entries without a viewing date. It excludes watchlist entries. The Overview provides no user, film, or date breakdown.
+
 ## 04 Core business rules
 
 ### 4.1 Personal records and privacy

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { AdminOverview } from './AdminOverview'
 
 type Access = 'loading' | 'ready' | 'guest' | 'denied' | 'error'
 
@@ -66,12 +67,7 @@ export function AdminConsole({ page, children }: {
         <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>Invitations</a>
         <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>Audit Logs</a>
       </nav>
-      {page === 'overview' ? (
-        <section className="hero">
-          <h1>Admin Console</h1>
-          <p className="original-title">Manage member accounts and trial invitations, and review administrator activity.</p>
-        </section>
-      ) : children}
+      {page === 'overview' ? <AdminOverview /> : children}
     </>
   )
 }
