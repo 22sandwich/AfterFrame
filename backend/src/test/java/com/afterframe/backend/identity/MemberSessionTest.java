@@ -379,7 +379,8 @@ class MemberSessionTest {
             assertTrue(issued.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
             assertEquals(400, admin.write("POST", confirm, Map.of("action", "ISSUE_INVITATION", "targetId", 71),
                     admin.csrf()).statusCode());
-            assertEquals(201, admin.write("POST", confirm, Map.of("action", "DISABLE_MEMBER", "targetId", 72),
+            long memberId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'active@example.test'", Long.class);
+            assertEquals(201, admin.write("POST", confirm, Map.of("action", "DISABLE_MEMBER", "targetId", memberId),
                     admin.csrf()).statusCode());
 
             String query = logs + "?action=REVOKE_INVITATION&actorId=" + actor;
@@ -528,6 +529,110 @@ class MemberSessionTest {
             assertEquals(id, older.path("items").get(0).path("id").longValue());
             assertFalse(older.toString().contains(code));
         }
+    }
+
+    @Test
+    void adminCanSearchDisableAndRestoreMembersWithoutExposingPrivateData() throws Exception {
+        String email = "admin-directory-fixture@example.test";
+        long id = addDirectoryMember(email);
+        String path = "/api/admin/users";
+        String detail = path + "/" + id;
+        try (var guest = new Browser(); var user = new Browser(); var admin = new Browser();
+             var secondAdminSession = new Browser(); var staleAdminSession = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(401, guest.get(detail).statusCode());
+            assertEquals(200, user.login(email, PASSWORD, user.csrf()).statusCode());
+            assertEquals(403, user.get(path).statusCode());
+            assertEquals(403, user.get(detail).statusCode());
+            assertEquals(403, user.post(detail + "/disable", Map.of(), user.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            assertEquals(200, secondAdminSession.login("administrator@example.test", PASSWORD, secondAdminSession.csrf()).statusCode());
+            assertEquals(200, staleAdminSession.login("administrator@example.test", PASSWORD, staleAdminSession.csrf()).statusCode());
+            var searched = admin.get(path + "?query=ADMIN-DIRECTORY-FIXTURE&status=ACTIVE");
+            assertEquals(200, searched.statusCode(), searched::body);
+            assertTrue(searched.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertEquals(1, json.readTree(searched.body()).path("items").size());
+            assertEquals(id, json.readTree(admin.get(path + "?query=" + id).body()).path("items").get(0).path("id").longValue());
+            assertEquals(0, json.readTree(admin.get(path + "?query=%25").body()).path("items").size());
+            assertEquals(400, admin.get(path + "?beforeId=0").statusCode());
+            assertEquals(404, admin.get(path + "/" + Long.MAX_VALUE).statusCode());
+            var account = json.readTree(admin.get(detail).body());
+            assertEquals(6, account.size());
+            assertEquals(email, account.path("email").stringValue());
+            assertFalse(account.path("emailVerifiedAt").isNull());
+            long adminId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);
+            assertEquals(409, admin.write("POST", "/api/admin/confirmations", Map.of("action", "DISABLE_MEMBER",
+                    "targetId", adminId), admin.csrf()).statusCode());
+
+            String reset = context.getBean(PasswordRecovery.class).requestReset(email).orElseThrow().token();
+            String stale = userConfirmation(staleAdminSession, "DISABLE_MEMBER", id);
+            String disable = userConfirmation(admin, "DISABLE_MEMBER", id);
+            assertEquals(403, admin.post(detail + "/disable", Map.of("token", disable), null).statusCode());
+            assertEquals(204, admin.post(detail + "/disable", Map.of("token", disable), admin.csrf()).statusCode());
+            assertEquals(409, admin.post(detail + "/disable", Map.of("token", disable), admin.csrf()).statusCode());
+            assertEquals(401, user.get("/api/auth/session").statusCode());
+            assertEquals(401, user.login(email, PASSWORD, user.csrf()).statusCode());
+            assertEquals(400, user.confirmReset(reset, NEW_PASSWORD).statusCode());
+            assertEquals("DISABLED", json.readTree(admin.get(path + "?query=" + id + "&status=DISABLED").body())
+                    .path("items").get(0).path("status").stringValue());
+
+            String restore = userConfirmation(admin, "RESTORE_MEMBER", id);
+            String competingRestore = userConfirmation(secondAdminSession, "RESTORE_MEMBER", id);
+            try (var workers = Executors.newFixedThreadPool(2)) {
+                var first = workers.submit(() -> admin.post(detail + "/restore", Map.of("token", restore), admin.csrf()).statusCode());
+                var second = workers.submit(() -> secondAdminSession.post(detail + "/restore",
+                        Map.of("token", competingRestore), secondAdminSession.csrf()).statusCode());
+                var statuses = new java.util.TreeSet<>(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)));
+                assertEquals(java.util.Set.of(204, 409), statuses);
+            }
+            assertEquals(401, user.get("/api/auth/session").statusCode());
+            assertEquals(400, user.confirmReset(reset, NEW_PASSWORD).statusCode());
+            assertEquals(200, user.login(email, PASSWORD, user.csrf()).statusCode());
+
+            // A confirmation from the prior active period may not disable this restored member.
+            assertEquals(409, staleAdminSession.post(detail + "/disable", Map.of("token", stale),
+                    staleAdminSession.csrf()).statusCode());
+            assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM admin_audit_events WHERE target_type = 'USER' AND target_id = ?",
+                    Long.class, id));
+        }
+    }
+
+    @Test
+    void failedAuditRollsBackMemberStatusAndRecoveryChanges() {
+        String email = "admin-rollback-fixture@example.test";
+        long id = addDirectoryMember(email);
+        long actor = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);
+        long version = jdbc.queryForObject("SELECT credential_version FROM users WHERE id = ?", Long.class, actor);
+        UUID usedRequest = UUID.randomUUID();
+        var audit = context.getBean(AdminAudit.class);
+        context.getBean(TransactionTemplate.class).executeWithoutResult(tx ->
+                audit.record(actor, AdminAction.ISSUE_INVITATION, 99, AdminAudit.Result.SUCCEEDED, usedRequest));
+        context.getBean(PasswordRecovery.class).requestReset(email).orElseThrow();
+        String session = UUID.randomUUID().toString();
+        String token = context.getBean(AdminConfirmations.class)
+                .issue(actor, session, Instant.now(), AdminAction.DISABLE_MEMBER, id).token();
+        var users = context.getBean(AdminUsers.class);
+        assertThrows(DuplicateKeyException.class, () ->
+                users.change(actor, version, session, AdminAction.DISABLE_MEMBER, id, token, usedRequest));
+        assertEquals("ACTIVE", users.get(id).status());
+        assertEquals(0L, jdbc.queryForObject("SELECT credential_version FROM users WHERE id = ?", Long.class, id));
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM password_resets WHERE user_id = ?", Long.class, id));
+        users.change(actor, version, session, AdminAction.DISABLE_MEMBER, id, token, UUID.randomUUID());
+        assertEquals("DISABLED", users.get(id).status());
+    }
+
+    private long addDirectoryMember(String email) {
+        return jdbc.queryForObject("""
+                INSERT INTO users (email, password_hash, email_verified_at)
+                VALUES (?, ?, statement_timestamp()) RETURNING id
+                """, Long.class, email, context.getBean(PasswordEncoder.class).encode(PASSWORD));
+    }
+
+    private String userConfirmation(Browser admin, String action, long id) throws Exception {
+        var response = admin.write("POST", "/api/admin/confirmations",
+                Map.of("action", action, "targetId", id), admin.csrf());
+        assertEquals(201, response.statusCode(), response::body);
+        return json.readTree(response.body()).path("token").stringValue();
     }
 
     @Test

@@ -169,6 +169,12 @@ The service checks the authenticated account's current administrator role for al
 
 Guest requests to the list return 401. Signed-in members without administrator permission receive 403. A successful issue or revocation is stored with numeric invitation and administrator IDs in the same database transaction as the invitation change. The database calculates status as active, redeemed, revoked, or expired.
 
+### M5 administrator user directory
+
+The `/admin/users` directory calls `GET /api/admin/users`. It supports a case-insensitive literal email fragment or an exact numeric account ID in `query`, an optional `ACTIVE` or `DISABLED` status, and `beforeId` paging with up to 25 results. `GET /api/admin/users/{id}` returns the same limited fields: account ID, email, role, status, registration time, and email verification time.
+
+`POST /api/admin/users/{id}/disable` and `/restore` accept the corresponding confirmation `token`. Only member accounts can change state. Confirmations bind to the target account's credential version, so a token from before a disable and restore cycle cannot change the account again. Each transition increments the version, invalidating older sessions. Disable clears pending password reset credentials. The confirmation, status change, any reset deletion, and audit record commit together. A conflicting transition returns 409.
+
 ### M2 private viewing records API
 
 The authenticated session supplies the owner for every read and write, including administrator sessions. A member has at most one record per catalog film. A record is either `WATCHED` or `WATCHLIST`. A viewing date is optional for `WATCHED`, and switching to `WATCHLIST` clears it.

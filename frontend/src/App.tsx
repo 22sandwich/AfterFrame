@@ -5,6 +5,7 @@ import { AccountProfile } from './AccountProfile'
 import { AdminInvitations } from './AdminInvitations'
 import { AdminConsole } from './AdminConsole'
 import { AdminAuditLogs } from './AdminAuditLogs'
+import { AdminUserDetails, AdminUsers } from './AdminUsers'
 import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal, ratings } from './FilmJournal'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
@@ -510,6 +511,7 @@ export function App() {
   const { pathname, search } = window.location
   const params = new URLSearchParams(search)
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
+  const adminUser = /^\/admin\/users\/([1-9]\d*)\/?$/.exec(pathname)
   let page: ReactNode
   if (pathname === '/') page = <SearchPage params={params} />
   else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'} />
@@ -524,6 +526,8 @@ export function App() {
   else if (pathname === '/admin/audit-logs') {
     page = <AdminConsole page="audit"><AdminAuditLogs params={params} /></AdminConsole>
   }
+  else if (pathname === '/admin/users') page = <AdminConsole page="users"><AdminUsers params={params} /></AdminConsole>
+  else if (adminUser) page = <AdminConsole page="users"><AdminUserDetails id={adminUser[1]} /></AdminConsole>
   else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />

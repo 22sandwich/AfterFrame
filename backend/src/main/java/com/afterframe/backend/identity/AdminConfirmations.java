@@ -34,6 +34,11 @@ class AdminConfirmations {
         }
         OffsetDateTime recentSignInUntil = action.recentSignInRequired
                 ? signedIn.plus(RECENT_SIGN_IN).atOffset(ZoneOffset.UTC) : null;
+        String requiredStatus = action.requiredMemberStatus();
+        Long targetVersion = requiredStatus == null ? null : jdbc.sql("""
+                SELECT credential_version FROM users WHERE id = :target AND role = 'MEMBER' AND status = :status
+                """).param("target", targetId).param("status", requiredStatus).query(Long.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The member status has changed."));
 
         jdbc.sql("DELETE FROM admin_action_confirmations WHERE expires_at <= statement_timestamp()").update();
         String token = IdentityToken.generate();
@@ -47,7 +52,7 @@ class AdminConfirmations {
                     change_key = EXCLUDED.change_key, expires_at = EXCLUDED.expires_at
                 RETURNING expires_at
                 """).param("actor", actorId).param("session", IdentityToken.digest(sessionId))
-                .param("token", IdentityToken.digest(token)).param("action", action.name())
+                .param("token", tokenDigest(token, targetVersion)).param("action", action.name())
                 .param("target", targetId).param("change", action.changeKey).param("recentSignInUntil", recentSignInUntil)
                 .query(OffsetDateTime.class).single();
         return new Issued(token, expiresAt);
@@ -55,16 +60,27 @@ class AdminConfirmations {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void consume(long actorId, String sessionId, AdminAction action, long targetId, String token) {
-        if (!IdentityToken.wellFormed(token)) throw invalid();
+        consume(actorId, sessionId, action, targetId, token, null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void consume(long actorId, String sessionId, AdminAction action, long targetId, String token, Long targetVersion) {
+        if (!IdentityToken.wellFormed(token) || (action.requiredMemberStatus() != null && targetVersion == null)) {
+            throw invalid();
+        }
         int deleted = jdbc.sql("""
                 DELETE FROM admin_action_confirmations
                 WHERE actor_id = :actor AND session_hash = :session AND token_hash = :token
                   AND action = :action AND target_id = :target AND change_key = :change
                   AND expires_at > clock_timestamp()
                 """).param("actor", actorId).param("session", IdentityToken.digest(sessionId))
-                .param("token", IdentityToken.digest(token)).param("action", action.name())
+                .param("token", tokenDigest(token, targetVersion)).param("action", action.name())
                 .param("target", targetId).param("change", action.changeKey).update();
         if (deleted != 1) throw invalid();
+    }
+
+    private static byte[] tokenDigest(String token, Long targetVersion) {
+        return IdentityToken.digest(targetVersion == null ? token : token + ":" + targetVersion);
     }
 
     private static ResponseStatusException invalid() {
