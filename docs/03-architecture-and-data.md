@@ -161,6 +161,14 @@ Flyway V11 creates the audit and confirmation tables. Write handlers consume con
 
 `GET /api/admin/overview` returns total, active, and disabled accounts, film and director counts, and the exact count of rows with `WATCHED` status. Account totals include administrators. Following the owner's approval for [Issue #70](https://github.com/22sandwich/AfterFrame/issues/70), the watched total is visible even to an administrator of a small trial. The endpoint accepts no filters, returns only site-wide counts, and sends `Cache-Control: no-store`. AI usage reports `UNAVAILABLE` until reliable metering is delivered.
 
+### M5 administrator catalog
+
+The English Catalog section lists films and directors over `GET /api/admin/catalog/movies` and `/directors`. Lists accept a literal search and `beforeId` cursor and return up to 25 entries. Film search includes stored title variants. The film `quality` filter finds missing year, missing runtime, missing director links, or a matching normalized title and known year on another film. Possible duplicates stay separate for review.
+
+GET and PATCH on the respective item routes use the internal ID. A PATCH includes the current revision and changed fields after review. Films allow title, original title, year, and runtime edits. Directors allow name edits. Optional fields can be explicitly set to unknown. Stale edits return 409. Successful changes preserve internal IDs and relationships and record an audit event in the same transaction.
+
+Flyway V12 records edited fields and the last edit time alongside existing source metadata. The Wikidata importer updates unedited fields and source facts while preserving manual corrections, including values explicitly set to unknown.
+
 ### M2 administrator invitation API
 
 The service checks the authenticated account's current administrator role for all invitation operations. Issuance and revocation require CSRF protection. The [local administrator setup](local-development.md#bootstrap-the-first-administrator) documents the one-off first-account command.

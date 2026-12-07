@@ -598,6 +598,64 @@ class MemberSessionTest {
     }
 
     @Test
+    void administratorCanReviewCatalogQualityAndEditWithoutChangingFilmIdentity() throws Exception {
+        String base = "/api/admin/catalog";
+        String film = base + "/movies/1";
+        String director = base + "/directors/1";
+        jdbc.update("UPDATE movies SET title = 'Public film', year = 2010 WHERE id = 2");
+        jdbc.update("INSERT INTO movie_title_variants (movie_id, language_tag, title) VALUES (1, 'es', 'Corrección de cine')");
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(base + "/movies").statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(film).statusCode());
+            assertEquals(403, member.write("PATCH", director, Map.of("name", "Denied"), member.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            var duplicates = admin.get(base + "/movies?query=Public+film&quality=POSSIBLE_DUPLICATE");
+            assertEquals(200, duplicates.statusCode(), duplicates::body);
+            assertEquals(2, json.readTree(duplicates.body()).path("items").size());
+            var missing = admin.get(base + "/movies?query=Public+film&quality=MISSING_RUNTIME");
+            assertEquals(2, json.readTree(missing.body()).path("items").size());
+            assertEquals(2, json.readTree(admin.get(base + "/movies?query=Public+film&quality=MISSING_DIRECTOR").body())
+                    .path("items").size());
+            var stored = json.readTree(admin.get(film).body());
+            long revision = stored.path("revision").longValue();
+            var changes = new java.util.HashMap<String, Object>();
+            changes.put("revision", revision);
+            changes.put("title", "Reviewed public film");
+            changes.put("year", null);
+            assertEquals(403, admin.write("PATCH", film, changes, null).statusCode());
+            assertEquals(400, admin.write("PATCH", film, Map.of("revision", revision, "runtimeMinutes", 0), admin.csrf()).statusCode());
+            assertEquals(400, admin.write("PATCH", film, Map.of("revision", revision, "wikidataQid", "Q1"), admin.csrf()).statusCode());
+            var saved = admin.write("PATCH", film, changes, admin.csrf());
+            assertEquals(200, saved.statusCode(), saved::body);
+            assertEquals(409, admin.write("PATCH", film, changes, admin.csrf()).statusCode());
+            var updated = json.readTree(saved.body());
+            assertEquals(1L, updated.path("id").longValue());
+            assertTrue(updated.path("year").isNull());
+            assertEquals(revision + 1, updated.path("revision").longValue());
+            assertEquals(2, updated.path("provenance").path("editorialFields").size());
+            var found = json.readTree(guest.get("/api/movies?query=Correcci%C3%B3n").body()).path("items").get(0);
+            assertEquals(1L, found.path("id").longValue());
+            assertEquals("Reviewed public film", found.path("title").stringValue());
+            assertEquals(1, json.readTree(admin.get(base + "/movies?query=Reviewed&quality=MISSING_YEAR").body()).path("items").size());
+
+            long directorRevision = json.readTree(admin.get(director).body()).path("revision").longValue();
+            var renamed = admin.write("PATCH", director, Map.of("revision", directorRevision, "name", "Reviewed director"), admin.csrf());
+            assertEquals(200, renamed.statusCode(), renamed::body);
+            assertEquals(3L, json.readTree(renamed.body()).path("filmCount").longValue());
+            assertEquals("Reviewed director", json.readTree(guest.get("/api/directors/1/movies").body())
+                    .path("director").path("name").stringValue());
+            assertEquals(1, json.readTree(admin.get("/api/admin/audit-logs?action=EDIT_MOVIE").body()).path("items").size());
+            assertEquals(1, json.readTree(admin.get("/api/admin/audit-logs?action=EDIT_DIRECTOR").body()).path("items").size());
+        } finally {
+            jdbc.update("DELETE FROM movie_title_variants WHERE movie_id = 1 AND title = 'Corrección de cine'");
+            jdbc.update("UPDATE movies SET title = 'Public film', year = 2010, editorial_fields = '{}', edited_at = NULL WHERE id = 1");
+            jdbc.update("UPDATE movies SET title = 'Another film', year = 2015 WHERE id = 2");
+            jdbc.update("UPDATE directors SET display_name = 'Fixture director', editorial_fields = '{}', edited_at = NULL WHERE id = 1");
+        }
+    }
+
+    @Test
     void adminOverviewReturnsExactTotalsWithoutPrivateDrillDown() throws Exception {
         long memberId = addDirectoryMember("overview-fixture@example.test");
         jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, 1, 'WATCHED'), (?, 2, 'WATCHLIST')",

@@ -5,7 +5,7 @@ import { AdminOverview } from './AdminOverview'
 type Access = 'loading' | 'ready' | 'guest' | 'denied' | 'error'
 
 export function AdminConsole({ page, children }: {
-  page: 'overview' | 'invitations' | 'audit' | 'users'
+  page: 'overview' | 'invitations' | 'audit' | 'users' | 'catalog'
   children?: ReactNode
 }) {
   const [access, setAccess] = useState<Access>('loading')
@@ -65,6 +65,7 @@ export function AdminConsole({ page, children }: {
         <a href="/admin/overview" aria-current={page === 'overview' ? 'page' : undefined}>Overview</a>
         <a href="/admin/users" aria-current={page === 'users' ? 'page' : undefined}>Users</a>
         <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>Invitations</a>
+        <a href="/admin/catalog/movies" aria-current={page === 'catalog' ? 'page' : undefined}>Catalog</a>
         <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>Audit Logs</a>
       </nav>
       {page === 'overview' ? <AdminOverview /> : children}

@@ -5,6 +5,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.afterframe.backend.AfterFrameBackendApplication;
 import org.junit.jupiter.api.AfterAll;
@@ -13,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -21,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -72,6 +78,45 @@ class CatalogApiTest {
         if (context != null) {
             context.close();
         }
+    }
+
+    @Test
+    void reimportPreservesEditedFieldsAndUpdatesUneditedSourceFacts() {
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var transactions = context.getBean(TransactionTemplate.class);
+        var importer = new WikidataImport(jdbc, transactions, context.getEnvironment(), "catalog test");
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            long memberId = jdbc.queryForObject("""
+                    INSERT INTO users (email, password_hash, email_verified_at)
+                    VALUES ('catalog-reimport@example.test', 'fixture-hash', statement_timestamp()) RETURNING id
+                    """, Long.class);
+            jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, 1, 'WATCHED')", memberId);
+            jdbc.update("""
+                    UPDATE movies SET title = 'Reviewed Title', runtime_minutes = NULL,
+                        editorial_fields = ARRAY['title', 'runtimeMinutes'] WHERE wikidata_qid = 'Q100'
+                    """);
+            jdbc.update("UPDATE directors SET display_name = 'Reviewed Name', editorial_fields = ARRAY['name'] WHERE id = 1");
+            Instant retrieved = Instant.parse("2025-02-01T00:00:00Z");
+            long directorId = importer.saveDirector("Q101", "New source director", retrieved);
+            importer.saveMovie(new WikidataFilm("Q100", "New source title", "New original", 2001, 103,
+                    List.of("Q101"), List.of(), Set.of(new WikidataFilm.TitleVariant("es", "Título nuevo"))),
+                    Map.of("Q101", directorId), retrieved);
+
+            assertEquals(1, directorId);
+            assertEquals("Reviewed Name", jdbc.queryForObject("SELECT display_name FROM directors WHERE id = 1", String.class));
+            var updated = jdbc.queryForMap("SELECT id, title, original_title, year, runtime_minutes FROM movies WHERE wikidata_qid = 'Q100'");
+            assertEquals(1L, updated.get("id"));
+            assertEquals("Reviewed Title", updated.get("title"));
+            assertEquals("New original", updated.get("original_title"));
+            assertEquals(2001, updated.get("year"));
+            assertNull(updated.get("runtime_minutes"));
+            assertEquals("Título nuevo",
+                    jdbc.queryForObject("SELECT title FROM movie_title_variants WHERE movie_id = 1 AND language_tag = 'es'", String.class));
+            assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM movie_directors WHERE movie_id = 1 AND director_id = 1", Long.class));
+            assertEquals("WATCHED", jdbc.queryForObject("SELECT status FROM user_movies WHERE user_id = ? AND movie_id = 1",
+                    String.class, memberId));
+        });
     }
 
     @Test

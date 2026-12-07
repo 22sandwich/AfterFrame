@@ -102,26 +102,31 @@ final class WikidataImport implements ApplicationRunner {
         });
     }
 
-    private long saveDirector(String qid, String name, Instant retrievedAt) {
+    long saveDirector(String qid, String name, Instant retrievedAt) {
         if (!saveSource(qid, retrievedAt)) {
             return jdbc.queryForObject("SELECT id FROM directors WHERE wikidata_qid = ?", Long.class, qid);
         }
         return jdbc.queryForObject("""
                 INSERT INTO directors (wikidata_qid, display_name) VALUES (?, ?)
-                ON CONFLICT (wikidata_qid) DO UPDATE SET display_name = EXCLUDED.display_name
+                ON CONFLICT (wikidata_qid) DO UPDATE SET display_name =
+                    CASE WHEN 'name' = ANY(directors.editorial_fields) THEN directors.display_name ELSE EXCLUDED.display_name END
                 RETURNING id
                 """, Long.class, qid, name);
     }
 
-    private void saveMovie(WikidataFilm film, Map<String, Long> directorIds, Instant retrievedAt) {
+    void saveMovie(WikidataFilm film, Map<String, Long> directorIds, Instant retrievedAt) {
         if (!saveSource(film.qid(), retrievedAt)) {
             return;
         }
         long id = jdbc.queryForObject("""
                 INSERT INTO movies (wikidata_qid, title, original_title, year, runtime_minutes) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (wikidata_qid) DO UPDATE SET title = EXCLUDED.title,
-                    original_title = EXCLUDED.original_title, year = EXCLUDED.year,
-                    runtime_minutes = EXCLUDED.runtime_minutes
+                ON CONFLICT (wikidata_qid) DO UPDATE SET
+                    title = CASE WHEN 'title' = ANY(movies.editorial_fields) THEN movies.title ELSE EXCLUDED.title END,
+                    original_title = CASE WHEN 'originalTitle' = ANY(movies.editorial_fields)
+                        THEN movies.original_title ELSE EXCLUDED.original_title END,
+                    year = CASE WHEN 'year' = ANY(movies.editorial_fields) THEN movies.year ELSE EXCLUDED.year END,
+                    runtime_minutes = CASE WHEN 'runtimeMinutes' = ANY(movies.editorial_fields)
+                        THEN movies.runtime_minutes ELSE EXCLUDED.runtime_minutes END
                 RETURNING id
                 """, Long.class, film.qid(), film.title(), film.originalTitle(), film.year(), film.runtime());
         jdbc.update("DELETE FROM movie_directors WHERE movie_id = ?", id);

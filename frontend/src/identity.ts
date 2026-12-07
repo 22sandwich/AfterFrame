@@ -15,7 +15,7 @@ export async function postIdentity(path: string, data: Record<string, string | n
   return writeWithCsrf(path, 'POST', data)
 }
 
-export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: Record<string, unknown> | Blob) {
+export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', data?: Record<string, unknown> | Blob) {
   const response = await send(path, method, data).catch(() => { throw new Error(unavailable) })
   if (response.ok) return response
   if (response.status === 403) {

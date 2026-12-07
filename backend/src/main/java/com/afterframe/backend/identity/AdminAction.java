@@ -4,7 +4,9 @@ enum AdminAction {
     ISSUE_INVITATION("INVITATION", null, false),
     REVOKE_INVITATION("INVITATION", "ACTIVE_TO_REVOKED", false),
     DISABLE_MEMBER("USER", "ACTIVE_TO_DISABLED", true),
-    RESTORE_MEMBER("USER", "DISABLED_TO_ACTIVE", false);
+    RESTORE_MEMBER("USER", "DISABLED_TO_ACTIVE", false),
+    EDIT_MOVIE("MOVIE", null, false),
+    EDIT_DIRECTOR("DIRECTOR", null, false);
 
     final String targetType;
     final String changeKey;
