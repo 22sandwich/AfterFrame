@@ -31,8 +31,10 @@ final class MemberSessionValidityFilter extends OncePerRequestFilter {
             try {
                 current = jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM users
-                            WHERE id = :id AND credential_version = :version AND status = 'ACTIVE')
+                            WHERE id = :id AND credential_version = :version
+                              AND role = :role AND status = 'ACTIVE')
                         """).param("id", member.id()).param("version", member.credentialVersion())
+                        .param("role", member.role())
                         .query(Boolean.class).single();
             } catch (DataAccessException exception) {
                 response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

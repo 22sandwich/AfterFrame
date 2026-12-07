@@ -143,6 +143,12 @@ Both POST requests require the same session cookie and CSRF header as registrati
 
 Each account allows at most one reset email per minute. An accepted resend replaces the previous token. The local validity default is 30 minutes. The link uses the configured frontend origin and carries its token in the URL fragment. The page clears the fragment and submits the token in the confirmation body. A password change does not create a session. Existing sessions are rejected on their next request when their credential version no longer matches.
 
+### M5 Admin Console access
+
+The existing React app serves `/admin` and `/admin/overview`, with `/admin/invitations` retaining its existing route. The console checks `GET /api/admin/session` before rendering its navigation. An active administrator receives an empty 204 response with `Cache-Control: no-store`. Guests receive 401 and signed-in members receive 403.
+
+The Spring Security member chain requires the ADMIN role for the entire `/api/admin` namespace. The validity filter checks the active status, credential version, and current role against PostgreSQL. If any of these no longer match, the session is invalidated. Administrator controllers are available only in the database-backed web runtime and the standalone security chain denies the administrator namespace. Existing session-based CSRF protection applies to writes. Account-private queries continue to derive ownership from the signed-in account.
+
 ### M2 administrator invitation API
 
 The service checks the authenticated account's current administrator role for all invitation operations. Issuance and revocation require CSRF protection. The [local administrator setup](local-development.md#bootstrap-the-first-administrator) documents the one-off first-account command.

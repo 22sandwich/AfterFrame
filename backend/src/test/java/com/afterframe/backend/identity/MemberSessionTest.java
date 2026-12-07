@@ -311,6 +311,44 @@ class MemberSessionTest {
     }
 
     @Test
+    void adminConsoleRequiresACurrentActiveAdministratorSession() throws Exception {
+        String path = "/api/admin/session";
+        String email = "console-admin@example.test";
+        String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at, role)
+                VALUES (?, ?, CURRENT_TIMESTAMP, 'ADMIN')
+                """, email, hash);
+
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(401, guest.get("/api/admin/future/route").statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(path).statusCode());
+            assertEquals(403, member.get("/api/admin/future/route").statusCode());
+
+            assertEquals(200, admin.login(email, PASSWORD, admin.csrf()).statusCode());
+            var access = admin.get(path);
+            assertEquals(204, access.statusCode());
+            assertTrue(access.body().isEmpty());
+            assertTrue(access.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+
+            jdbc.update("UPDATE users SET credential_version = credential_version + 1 WHERE email = ?", email);
+            assertEquals(401, admin.get(path).statusCode());
+            assertEquals(200, admin.login(email, PASSWORD, admin.csrf()).statusCode());
+            jdbc.update("UPDATE users SET role = 'MEMBER' WHERE email = ?", email);
+            assertEquals(401, admin.get(path).statusCode());
+            assertEquals(200, admin.login(email, PASSWORD, admin.csrf()).statusCode());
+            assertEquals(403, admin.get(path).statusCode());
+
+            jdbc.update("UPDATE users SET role = 'ADMIN' WHERE email = ?", email);
+            assertEquals(200, admin.login(email, PASSWORD, admin.csrf()).statusCode());
+            jdbc.update("UPDATE users SET status = 'DISABLED' WHERE email = ?", email);
+            assertEquals(401, admin.get(path).statusCode());
+        }
+    }
+
+    @Test
     void administratorCanIssueListAndRevokeWithoutRevealingStoredCodes() throws Exception {
         String path = "/api/admin/invitations";
         try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {

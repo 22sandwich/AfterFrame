@@ -63,7 +63,7 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/interpret").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/me/recommendations/interpret").authenticated()
-                        .requestMatchers("/api/admin/invitations", "/api/admin/invitations/{id}/revoke").hasRole("ADMIN")
+                        .requestMatchers("/api/admin", "/api/admin/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .requestCache(AbstractHttpConfigurer::disable)
@@ -78,7 +78,9 @@ class IdentitySecurity {
     @Bean
     @Profile("!local-db | wikidata-import")
     SecurityFilterChain standaloneFilterChain(HttpSecurity http) throws Exception {
-        return http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        return http.authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/admin", "/api/admin/**").denyAll()
+                        .anyRequest().permitAll())
                 .requestCache(AbstractHttpConfigurer::disable)
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
