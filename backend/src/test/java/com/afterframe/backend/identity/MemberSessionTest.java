@@ -1854,6 +1854,15 @@ class MemberSessionTest {
             var refresh = member.post("/api/me/recommendations/curated/refresh", null, member.csrf());
             assertEquals(200, refresh.statusCode(), refresh::body);
             assertEquals("unavailable", json.readTree(refresh.body()).path("mode").stringValue());
+
+            // Ask endpoint auth, validation, and CatalogQueries.askCandidates hard filters.
+            assertEquals(401, guest.post("/api/me/recommendations/ask", Map.of("prompt", "sci-fi"), guest.csrf()).statusCode());
+            assertEquals(400, member.post("/api/me/recommendations/ask", Map.of("prompt", "   "), member.csrf()).statusCode());
+            assertEquals(503, member.post("/api/me/recommendations/ask", Map.of("prompt", "90s drama"), member.csrf()).statusCode());
+
+            var askMatches = catalog.askCandidates(owner, 120, 1990, 2005, List.of("drama"), 10);
+            assertTrue(askMatches.stream().allMatch(f -> f.runtimeMinutes() != null && f.runtimeMinutes() <= 120));
+            assertTrue(askMatches.stream().allMatch(f -> f.year() != null && f.year() >= 1990 && f.year() <= 2005));
         } finally {
             jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 2");
             jdbc.update("DELETE FROM user_movies WHERE movie_id = 1");

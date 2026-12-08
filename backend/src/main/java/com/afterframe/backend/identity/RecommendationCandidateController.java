@@ -68,6 +68,20 @@ class RecommendationCandidateController {
         return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), true);
     }
 
+    @PostMapping("/api/me/recommendations/ask")
+    AiRecommendationCurator.AskResponse ask(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                            @RequestBody RecommendationRequest request) {
+        String prompt = request.prompt();
+        if (prompt == null || prompt.isBlank() || prompt.length() > 300) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a request of 1 to 300 characters.");
+        }
+        if (curator == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Live AI search is not enabled in this environment.");
+        }
+        return curator.ask(member.id(), prompt.strip());
+    }
+
     @PostMapping("/api/me/recommendations/interpret")
     InterpretedConstraints interpret(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                     @RequestBody RecommendationRequest request) {

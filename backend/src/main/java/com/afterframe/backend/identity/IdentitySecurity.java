@@ -79,6 +79,7 @@ class IdentitySecurity {
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/me/recommendations/interpret",
+                                "/api/me/recommendations/ask",
                                 "/api/me/recommendations/curated/refresh").authenticated()
                         .requestMatchers("/api/admin", "/api/admin/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
