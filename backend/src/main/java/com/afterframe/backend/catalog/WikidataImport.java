@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 final class WikidataImport implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(WikidataImport.class);
     private static final int FILMS_PER_BATCH = 10;
+    private static final int MAX_MANIFEST_BATCH_SIZE = 50;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final Environment environment;
@@ -47,9 +48,10 @@ final class WikidataImport implements ApplicationRunner {
             throw new IllegalArgumentException("Enable local-db with the wikidata-import profile.");
         }
         List<String> qids = loadQids(arguments);
+        int batchSize = manifestBatchSize(arguments);
         try (WikidataClient client = new WikidataClient(userAgent)) {
-            for (int start = 0; start < qids.size(); start += FILMS_PER_BATCH) {
-                int end = Math.min(start + FILMS_PER_BATCH, qids.size());
+            for (int start = 0; start < qids.size(); start += batchSize) {
+                int end = Math.min(start + batchSize, qids.size());
                 List<String> batch = qids.subList(start, end);
                 try {
                     importBatch(client, batch);
@@ -60,6 +62,22 @@ final class WikidataImport implements ApplicationRunner {
                 log.info("Processed {} of {} requested Wikidata films.", end, qids.size());
             }
         }
+    }
+
+    static int manifestBatchSize(ApplicationArguments arguments) {
+        List<String> values = arguments.getOptionValues("film-batch-size");
+        if (values == null) {
+            return FILMS_PER_BATCH;
+        }
+        if (arguments.containsOption("film-qids-file") && values.size() == 1
+                && values.getFirst().matches("[1-9][0-9]?")) {
+            int size = Integer.parseInt(values.getFirst());
+            if (size <= MAX_MANIFEST_BATCH_SIZE) {
+                return size;
+            }
+        }
+        throw new IllegalArgumentException("Pass --film-batch-size=1 through "
+                + MAX_MANIFEST_BATCH_SIZE + " once with --film-qids-file.");
     }
 
     static List<String> loadQids(ApplicationArguments arguments) throws IOException {
@@ -88,7 +106,7 @@ final class WikidataImport implements ApplicationRunner {
                 .map(qid -> WikidataFilm.from(qid, movieItems.get(qid).data())).toList();
         List<String> directorQids = films.stream().flatMap(film -> film.directors().stream())
                 .distinct().sorted().toList();
-        var directorItems = client.fetch(directorQids);
+        var directorItems = client.fetchDirectorLabels(directorQids);
         Map<String, String> names = new TreeMap<>();
         directorItems.forEach((qid, item) -> names.put(qid, WikidataFilm.directorName(qid, item.data())));
 

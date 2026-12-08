@@ -47,4 +47,17 @@ class WikidataImportTest {
         assertThrows(IllegalArgumentException.class,
                 () -> WikidataImport.loadQids(new DefaultApplicationArguments("--film-qids=" + qids)));
     }
+
+    @Test
+    void acceptsLargerBatchesOnlyForManifestImports() {
+        String file = "--film-qids-file=films.txt";
+        assertEquals(10, WikidataImport.manifestBatchSize(new DefaultApplicationArguments(file)));
+        assertEquals(50, WikidataImport.manifestBatchSize(new DefaultApplicationArguments(file, "--film-batch-size=50")));
+        for (String size : List.of("0", "51", "99999999999999", "bad")) {
+            assertThrows(IllegalArgumentException.class, () -> WikidataImport.manifestBatchSize(
+                    new DefaultApplicationArguments(file, "--film-batch-size=" + size)));
+        }
+        assertThrows(IllegalArgumentException.class, () -> WikidataImport.manifestBatchSize(
+                new DefaultApplicationArguments("--film-qids=Q100", "--film-batch-size=50")));
+    }
 }
