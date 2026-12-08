@@ -98,27 +98,38 @@ final class WikidataFeatureEnrichment implements ApplicationRunner {
                 }
             }
 
-            int batchFeatures = transactions.execute(status -> {
-                int count = 0;
-                for (var entry : extractedByMovie.entrySet()) {
-                    long movieId = entry.getKey();
-                    jdbc.update("DELETE FROM movie_features WHERE movie_id = ?", movieId);
-                    for (FeatureRef ref : entry.getValue()) {
-                        String label = labelCache.getOrDefault(ref.qid(), "");
-                        if (label.isBlank()) {
-                            continue;
-                        }
-                        jdbc.update("""
-                                INSERT INTO movie_features (movie_id, feature_type, wikidata_qid, label)
-                                VALUES (?, ?, ?, ?)
-                                ON CONFLICT (movie_id, feature_type, wikidata_qid) DO UPDATE SET label = EXCLUDED.label
-                                """, movieId, ref.type(), ref.qid(), label);
-                        count++;
+            List<FeatureRow> batchRows = new ArrayList<>();
+            Long[] movieIds = extractedByMovie.keySet().toArray(Long[]::new);
+            for (var entry : extractedByMovie.entrySet()) {
+                long movieId = entry.getKey();
+                for (FeatureRef ref : entry.getValue()) {
+                    String label = labelCache.getOrDefault(ref.qid(), "");
+                    if (!label.isBlank()) {
+                        batchRows.add(new FeatureRow(movieId, ref.type(), ref.qid(), label));
                     }
                 }
-                return count;
+            }
+
+            transactions.executeWithoutResult(status -> {
+                jdbc.update(connection -> {
+                    var ps = connection.prepareStatement("DELETE FROM movie_features WHERE movie_id = ANY(?)");
+                    ps.setArray(1, connection.createArrayOf("bigint", movieIds));
+                    return ps;
+                });
+                if (!batchRows.isEmpty()) {
+                    jdbc.batchUpdate("""
+                            INSERT INTO movie_features (movie_id, feature_type, wikidata_qid, label)
+                            VALUES (?, ?, ?, ?)
+                            ON CONFLICT (movie_id, feature_type, wikidata_qid) DO UPDATE SET label = EXCLUDED.label
+                            """, batchRows, 500, (ps, row) -> {
+                        ps.setLong(1, row.movieId());
+                        ps.setString(2, row.type());
+                        ps.setString(3, row.qid());
+                        ps.setString(4, row.label());
+                    });
+                }
             });
-            storedFeatures += batchFeatures;
+            storedFeatures += batchRows.size();
             log.info("Enriched {} of {} catalog films ({} feature links so far).",
                     Math.min(start + batchSize, films.size()), films.size(), storedFeatures);
         }
@@ -152,6 +163,7 @@ final class WikidataFeatureEnrichment implements ApplicationRunner {
     }
 
     private record CatalogFilm(long id, String qid) {}
+    private record FeatureRow(long movieId, String type, String qid, String label) {}
     record FeatureRef(String type, String qid) {}
     record Summary(int filmsProcessed, int featuresStored) {}
 }

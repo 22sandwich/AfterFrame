@@ -96,19 +96,21 @@ final class ImdbRatingsImport implements ApplicationRunner {
             }
         }
 
-        transactions.executeWithoutResult(status -> {
-            for (RatingRow row : matched.values()) {
-                jdbc.update("""
-                        INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes, imported_at)
-                        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-                        ON CONFLICT (movie_id) DO UPDATE SET
-                            imdb_id = EXCLUDED.imdb_id,
-                            average_rating = EXCLUDED.average_rating,
-                            num_votes = EXCLUDED.num_votes,
-                            imported_at = EXCLUDED.imported_at
-                        """, row.movieId(), row.imdbId(), row.averageRating(), row.numVotes());
-            }
-        });
+        List<RatingRow> rows = List.copyOf(matched.values());
+        transactions.executeWithoutResult(status -> jdbc.batchUpdate("""
+                INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes, imported_at)
+                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT (movie_id) DO UPDATE SET
+                    imdb_id = EXCLUDED.imdb_id,
+                    average_rating = EXCLUDED.average_rating,
+                    num_votes = EXCLUDED.num_votes,
+                    imported_at = EXCLUDED.imported_at
+                """, rows, 500, (ps, row) -> {
+            ps.setLong(1, row.movieId());
+            ps.setString(2, row.imdbId());
+            ps.setBigDecimal(3, row.averageRating());
+            ps.setInt(4, row.numVotes());
+        }));
         return new Summary(matched.size(), imdbToMovie.size(), scanned);
     }
 
