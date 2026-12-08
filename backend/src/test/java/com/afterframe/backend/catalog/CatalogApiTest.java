@@ -284,6 +284,32 @@ class CatalogApiTest {
         get("/api/directors/999/movies", 404);
     }
 
+    @Test
+    void returnsImdbRatingsInBrowseAndFilmDetailsWhenAvailable() throws Exception {
+        var jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("""
+                INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes)
+                VALUES (1, 'tt0000001', 8.7, 250000)
+                """);
+        try {
+            var browse = get("/api/movies/browse", 200).path("items");
+            JsonNode unrated = browse.get(0);
+            JsonNode rated = browse.get(1);
+            assertEquals(2, unrated.path("id").longValue());
+            assertTrue(unrated.path("imdbRating").isNull());
+            assertTrue(unrated.path("imdbVotes").isNull());
+            assertEquals(1, rated.path("id").longValue());
+            assertEquals(8.7, rated.path("imdbRating").doubleValue(), 0.001);
+            assertEquals(250000, rated.path("imdbVotes").intValue());
+
+            JsonNode details = get("/api/movies/1", 200).path("movie");
+            assertEquals(8.7, details.path("imdbRating").doubleValue(), 0.001);
+            assertEquals(250000, details.path("imdbVotes").intValue());
+        } finally {
+            jdbc.update("DELETE FROM movie_imdb_ratings WHERE movie_id = 1");
+        }
+    }
+
     private JsonNode get(String path, int status) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path)).timeout(Duration.ofSeconds(10)).build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofString());

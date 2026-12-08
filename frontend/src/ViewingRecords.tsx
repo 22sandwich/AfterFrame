@@ -6,7 +6,13 @@ import type { PageTotals } from './FilmPagination'
 
 export type ViewingStatus = 'WATCHED' | 'WATCHLIST'
 type ViewingRecord = { movieId: number; status: ViewingStatus; watchedOn: string | null }
-type FilmEntry = { record: ViewingRecord; title: string; year: number | null }
+type FilmEntry = {
+  record: ViewingRecord
+  title: string
+  year: number | null
+  imdbRating?: number | null
+  imdbVotes?: number | null
+}
 type FilmPage = PageTotals<FilmEntry>
 type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready'; data: T | null }
 
@@ -73,10 +79,13 @@ export function RecentWatchedFilms() {
     <section className="catalog-section" aria-labelledby="recently-watched">
       <h2 id="recently-watched">Recently watched</h2>
       <ul className="film-list">
-        {state.data.items.slice(0, 3).map(({ record, title, year }) => (
+        {state.data.items.slice(0, 3).map(({ record, title, year, imdbRating }) => (
           <li key={record.movieId}>
             <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
-            <p className="film-meta">{year ?? 'Year unknown'}</p>
+            <p className="film-meta">
+              <span>{year ?? 'Year unknown'}</span>
+              {imdbRating != null && <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span>}
+            </p>
           </li>
         ))}
       </ul>
@@ -156,10 +165,13 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
           <FilmPageSummary data={page} />
           {page.items.length ? (
             <ul className="film-list">
-              {page.items.map(({ record, title, year }) => (
+              {page.items.map(({ record, title, year, imdbRating }) => (
                 <li key={record.movieId}>
                   <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
-                  <p>{[year ?? 'Year unknown', statusLabels[record.status], record.watchedOn].filter(Boolean).join(' · ')}</p>
+                  <p>
+                    {[year ?? 'Year unknown', statusLabels[record.status], record.watchedOn].filter(Boolean).join(' · ')}
+                    {imdbRating != null && <> · <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span></>}
+                  </p>
                 </li>
               ))}
             </ul>
