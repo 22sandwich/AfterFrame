@@ -598,6 +598,39 @@ class MemberSessionTest {
     }
 
     @Test
+    void adminOverviewReturnsExactTotalsWithoutPrivateDrillDown() throws Exception {
+        long memberId = addDirectoryMember("overview-fixture@example.test");
+        jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, 1, 'WATCHED'), (?, 2, 'WATCHLIST')",
+                memberId, memberId);
+        String path = "/api/admin/overview";
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(200, member.login("overview-fixture@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(path).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            var response = admin.get(path);
+            assertEquals(200, response.statusCode(), response::body);
+            assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var totals = json.readTree(response.body());
+            assertEquals(7, totals.size());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM users", Long.class), totals.path("accounts").longValue());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM users WHERE status = 'ACTIVE'", Long.class),
+                    totals.path("activeAccounts").longValue());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM users WHERE status = 'DISABLED'", Long.class),
+                    totals.path("disabledAccounts").longValue());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM movies", Long.class), totals.path("films").longValue());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM directors", Long.class), totals.path("directors").longValue());
+            assertEquals(jdbc.queryForObject("SELECT count(*) FROM user_movies WHERE status = 'WATCHED'", Long.class),
+                    totals.path("viewingRecords").longValue());
+            assertEquals("UNAVAILABLE", totals.path("aiUsageStatus").stringValue());
+            assertFalse(response.body().contains("@example.test"));
+            assertEquals(400, admin.get(path + "?userId=" + memberId).statusCode());
+            assertEquals(400, admin.get(path + "?movieId=1").statusCode());
+            assertEquals(400, admin.get(path + "?from=2026-01-01").statusCode());
+        }
+    }
+
+    @Test
     void failedAuditRollsBackMemberStatusAndRecoveryChanges() {
         String email = "admin-rollback-fixture@example.test";
         long id = addDirectoryMember(email);

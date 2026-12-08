@@ -157,6 +157,10 @@ The Spring Security member chain requires the ADMIN role for the entire `/api/ad
 
 Flyway V11 creates the audit and confirmation tables. Write handlers consume confirmation, apply the mutation, and record success in one transaction. PostgreSQL rejects ordinary updates, deletes, and truncation of audit events. The audit retention policy remains open for review before broader rollout. The console shows new invitation issuance and revocation events from [Issue #68](https://github.com/22sandwich/AfterFrame/issues/68) onward.
 
+### M5 administrator overview
+
+`GET /api/admin/overview` returns total, active, and disabled accounts, film and director counts, and the exact count of rows with `WATCHED` status. Account totals include administrators. Following the owner's approval for [Issue #70](https://github.com/22sandwich/AfterFrame/issues/70), the watched total is visible even to an administrator of a small trial. The endpoint accepts no filters, returns only site-wide counts, and sends `Cache-Control: no-store`. AI usage reports `UNAVAILABLE` until reliable metering is delivered.
+
 ### M2 administrator invitation API
 
 The service checks the authenticated account's current administrator role for all invitation operations. Issuance and revocation require CSRF protection. The [local administrator setup](local-development.md#bootstrap-the-first-administrator) documents the one-off first-account command.

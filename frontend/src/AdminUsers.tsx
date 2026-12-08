@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AdminActionConfirmation } from './AdminActionConfirmation'
+import { useAdminRead } from './adminRead'
 import { postIdentity } from './identity'
 
 type User = {
@@ -11,31 +12,7 @@ type User = {
   emailVerifiedAt: string
 }
 type UserPage = { items: User[]; nextBeforeId: number | null }
-type ReadState<T> = { status: 'loading' | 'invalid' | 'missing' | 'error' } | { status: 'ready'; data: T }
 const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
-
-function useAdminRead<T>(url: string) {
-  const [state, setState] = useState<ReadState<T>>({ status: 'loading' })
-  useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(url, {
-          cache: 'no-store',
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-        })
-        const next: ReadState<T> = response.ok ? { status: 'ready', data: await response.json() }
-          : { status: response.status === 400 ? 'invalid' : response.status === 404 ? 'missing' : 'error' }
-        if (!controller.signal.aborted) setState(next)
-      } catch {
-        if (!controller.signal.aborted) setState({ status: 'error' })
-      }
-    }
-    void load()
-    return () => controller.abort()
-  }, [url])
-  return state
-}
 
 function statusLabel(user: User) {
   return user.status === 'ACTIVE' ? 'Active' : 'Disabled'
