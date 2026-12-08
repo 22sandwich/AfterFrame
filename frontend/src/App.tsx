@@ -172,14 +172,16 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
           <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
         </a>
       )}
-      <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
-      <div className="recommendation-details">
-        <p>
-          {film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}
-          {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
-        </p>
-        <p><DirectorLinks directors={film.directors} /></p>
-        {children}
+      <div className="recommendation-body">
+        <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
+        <div className="recommendation-details">
+          <p>
+            {film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}
+            {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
+          </p>
+          <p><DirectorLinks directors={film.directors} /></p>
+          {children}
+        </div>
       </div>
     </li>
   )
@@ -466,7 +468,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
                 <>
                   <FilmPageSummary data={data} />
                   {data.items.length ? (
-                    <ul className="recommendation-grid">
+                    <ul className="catalog-grid">
                       {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
                     </ul>
                   ) : <p className="notice" role="status">{data.totalItems ? 'No films on this page.' : 'The catalog has no films yet.'}</p>}
