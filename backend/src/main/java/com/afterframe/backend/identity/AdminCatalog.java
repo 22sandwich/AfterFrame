@@ -2,7 +2,6 @@ package com.afterframe.backend.identity;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +14,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -38,6 +38,17 @@ class AdminCatalog {
                    (SELECT s.retrieved_at FROM wikidata_catalog_sources s WHERE s.qid = d.wikidata_qid) AS source_retrieved_at
             FROM directors d
             """;
+    private static final String FILM_FILTER = """
+            WHERE (:query = '' OR lower(m.wikidata_qid) = lower(:query)
+                 OR strpos(lower(m.title), lower(:query)) > 0
+                 OR strpos(lower(m.original_title), lower(:query)) > 0
+                 OR EXISTS (SELECT 1 FROM movie_title_variants v
+                            WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0))
+            """;
+    private static final String DIRECTOR_FILTER = """
+            WHERE (:query = '' OR lower(d.wikidata_qid) = lower(:query)
+                 OR strpos(lower(d.display_name), lower(:query)) > 0)
+            """;
     private final JdbcClient jdbc;
     private final AdminAudit audit;
 
@@ -46,30 +57,33 @@ class AdminCatalog {
         this.audit = audit;
     }
 
-    Page<Film> films(String query, Quality quality, Long beforeId) {
-        String predicate = quality == null ? "" : " AND " + quality.predicate;
-        var films = jdbc.sql(FILMS + """
-                WHERE (:before IS NULL OR m.id < :before)
-                  AND (:query = '' OR lower(m.wikidata_qid) = lower(:query)
-                       OR strpos(lower(m.title), lower(:query)) > 0
-                       OR strpos(lower(m.original_title), lower(:query)) > 0
-                       OR EXISTS (SELECT 1 FROM movie_title_variants v
-                                  WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0))
-                """ + predicate + " ORDER BY m.id DESC LIMIT :limit")
-                .param("query", search(query)).param("before", cursor(beforeId), Types.BIGINT).param("limit", PAGE_SIZE + 1)
-                .query((row, index) -> film(row)).list();
-        return page(films);
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Film> films(String query, Quality quality, int page) {
+        int current = pageNumber(page);
+        String term = search(query);
+        String where = FILM_FILTER + (quality == null ? "" : " AND " + quality.predicate);
+        long total = jdbc.sql("SELECT count(*) FROM movies m " + where)
+                .param("query", term).query(Long.class).single();
+        long offset = (long) current * PAGE_SIZE;
+        List<Film> films = total == 0 || offset >= total ? List.of()
+                : jdbc.sql(FILMS + where + " ORDER BY m.id DESC LIMIT :limit OFFSET :offset")
+                        .param("query", term).param("limit", PAGE_SIZE).param("offset", offset)
+                        .query((row, index) -> film(row)).list();
+        return page(films, current, total);
     }
 
-    Page<Director> directors(String query, Long beforeId) {
-        var directors = jdbc.sql(DIRECTORS + """
-                WHERE (:before IS NULL OR d.id < :before)
-                  AND (:query = '' OR lower(d.wikidata_qid) = lower(:query)
-                       OR strpos(lower(d.display_name), lower(:query)) > 0)
-                ORDER BY d.id DESC LIMIT :limit
-                """).param("query", search(query)).param("before", cursor(beforeId), Types.BIGINT).param("limit", PAGE_SIZE + 1)
-                .query((row, index) -> director(row)).list();
-        return page(directors);
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Page<Director> directors(String query, int page) {
+        int current = pageNumber(page);
+        String term = search(query);
+        long total = jdbc.sql("SELECT count(*) FROM directors d " + DIRECTOR_FILTER)
+                .param("query", term).query(Long.class).single();
+        long offset = (long) current * PAGE_SIZE;
+        List<Director> directors = total == 0 || offset >= total ? List.of()
+                : jdbc.sql(DIRECTORS + DIRECTOR_FILTER + " ORDER BY d.id DESC LIMIT :limit OFFSET :offset")
+                        .param("query", term).param("limit", PAGE_SIZE).param("offset", offset)
+                        .query((row, index) -> director(row)).list();
+        return page(directors, current, total);
     }
 
     Film film(long id) {
@@ -179,14 +193,14 @@ class AdminCatalog {
         return term;
     }
 
-    private static Long cursor(Long before) {
-        if (before != null && before < 1) throw badInput("Enter a valid page cursor.");
-        return before;
+    private static int pageNumber(int page) {
+        if (page < 0) throw badInput("Page must be zero or greater.");
+        return page;
     }
 
-    private static <T extends Entry> Page<T> page(List<T> entries) {
-        if (entries.size() <= PAGE_SIZE) return new Page<>(entries, null);
-        return new Page<>(entries.subList(0, PAGE_SIZE), entries.get(PAGE_SIZE - 1).id());
+    private static <T> Page<T> page(List<T> entries, int page, long total) {
+        long totalPages = Math.ceilDiv(total, PAGE_SIZE);
+        return new Page<>(entries, page, PAGE_SIZE, (long) page + 1 < totalPages, total, totalPages);
     }
 
     private static Film film(ResultSet row) throws SQLException {
@@ -228,11 +242,10 @@ class AdminCatalog {
         Quality(String predicate) { this.predicate = predicate; }
     }
 
-    interface Entry { long id(); }
     record Film(long id, String wikidataQid, long revision, String title, String originalTitle,
-                Integer year, Integer runtimeMinutes, long directorCount, Provenance provenance) implements Entry {}
+                Integer year, Integer runtimeMinutes, long directorCount, Provenance provenance) {}
     record Director(long id, String wikidataQid, long revision, String name, long filmCount,
-                    Provenance provenance) implements Entry {}
+                    Provenance provenance) {}
     record Provenance(List<String> editorialFields, OffsetDateTime editedAt, OffsetDateTime sourceRetrievedAt) {}
-    record Page<T>(List<T> items, Long nextBeforeId) {}
+    record Page<T>(List<T> items, int page, int size, boolean hasMore, long totalItems, long totalPages) {}
 }

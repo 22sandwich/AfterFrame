@@ -31,14 +31,14 @@ class AdminCatalogController {
 
     @GetMapping("/movies")
     ResponseEntity<AdminCatalog.Page<AdminCatalog.Film>> films(@RequestParam(required = false) String query,
-            @RequestParam(required = false) AdminCatalog.Quality quality, @RequestParam(required = false) Long beforeId) {
-        return uncached(catalog.films(query, quality, beforeId));
+            @RequestParam(required = false) AdminCatalog.Quality quality, @RequestParam(defaultValue = "0") int page) {
+        return uncached(catalog.films(query, quality, page));
     }
 
     @GetMapping("/directors")
     ResponseEntity<AdminCatalog.Page<AdminCatalog.Director>> directors(@RequestParam(required = false) String query,
-            @RequestParam(required = false) Long beforeId) {
-        return uncached(catalog.directors(query, beforeId));
+            @RequestParam(defaultValue = "0") int page) {
+        return uncached(catalog.directors(query, page));
     }
 
     @GetMapping("/movies/{id}")

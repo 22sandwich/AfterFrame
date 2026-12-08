@@ -897,6 +897,106 @@ class MemberSessionTest {
     }
 
     @Test
+    void adminCatalogSupportsNumberedPaginationAndFilteredTotals() throws Exception {
+        String base = "/api/admin/catalog";
+        long existingMovies = jdbc.queryForObject("SELECT count(*) FROM movies", Long.class);
+        for (int i = 1; i <= 55; i++) {
+            Integer year = i <= 27 ? null : 2000 + i;
+            jdbc.update("INSERT INTO movies (id, wikidata_qid, title, year) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?)",
+                    1000L + i, "Q9900" + i, "Paged Film " + i, year);
+        }
+        for (int i = 1; i <= 28; i++) {
+            jdbc.update("INSERT INTO directors (id, wikidata_qid, display_name) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
+                    1000L + i, "Q9800" + i, "Paged Director " + i);
+        }
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(base + "/movies?page=0").statusCode());
+            assertEquals(401, guest.get(base + "/directors?page=0").statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(base + "/movies?page=0").statusCode());
+            assertEquals(403, member.get(base + "/directors?page=0").statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+
+            var allPage0 = json.readTree(admin.get(base + "/movies").body());
+            long totalMovies = existingMovies + 55;
+            assertEquals(0, allPage0.path("page").intValue());
+            assertEquals(25, allPage0.path("size").intValue());
+            assertEquals(totalMovies, allPage0.path("totalItems").longValue());
+            assertEquals(Math.ceilDiv(totalMovies, 25), allPage0.path("totalPages").longValue());
+            assertTrue(allPage0.path("hasMore").booleanValue());
+            assertEquals(25, allPage0.path("items").size());
+            assertEquals(1055L, allPage0.path("items").get(0).path("id").longValue());
+
+            var filteredFirst = json.readTree(admin.get(base + "/movies?query=Paged+Film&page=0").body());
+            assertEquals(55L, filteredFirst.path("totalItems").longValue());
+            assertEquals(3L, filteredFirst.path("totalPages").longValue());
+            assertTrue(filteredFirst.path("hasMore").booleanValue());
+            assertEquals(25, filteredFirst.path("items").size());
+            assertEquals(1055L, filteredFirst.path("items").get(0).path("id").longValue());
+            assertEquals(1031L, filteredFirst.path("items").get(24).path("id").longValue());
+
+            var filteredLast = json.readTree(admin.get(base + "/movies?query=Paged+Film&page=2").body());
+            assertEquals(2, filteredLast.path("page").intValue());
+            assertEquals(55L, filteredLast.path("totalItems").longValue());
+            assertEquals(3L, filteredLast.path("totalPages").longValue());
+            assertFalse(filteredLast.path("hasMore").booleanValue());
+            assertEquals(5, filteredLast.path("items").size());
+            assertEquals(1005L, filteredLast.path("items").get(0).path("id").longValue());
+            assertEquals(1001L, filteredLast.path("items").get(4).path("id").longValue());
+
+            var qualityPage1 = json.readTree(admin.get(base + "/movies?query=Paged+Film&quality=MISSING_YEAR&page=1").body());
+            assertEquals(27L, qualityPage1.path("totalItems").longValue());
+            assertEquals(2L, qualityPage1.path("totalPages").longValue());
+            assertFalse(qualityPage1.path("hasMore").booleanValue());
+            assertEquals(2, qualityPage1.path("items").size());
+            assertEquals(1002L, qualityPage1.path("items").get(0).path("id").longValue());
+            assertEquals(1001L, qualityPage1.path("items").get(1).path("id").longValue());
+
+            var empty = json.readTree(admin.get(base + "/movies?query=NoSuchPagedFilm").body());
+            assertEquals(0, empty.path("items").size());
+            assertEquals(0L, empty.path("totalItems").longValue());
+            assertEquals(0L, empty.path("totalPages").longValue());
+            assertFalse(empty.path("hasMore").booleanValue());
+
+            var outOfRange = json.readTree(admin.get(base + "/movies?query=Paged+Film&page=9").body());
+            assertEquals(9, outOfRange.path("page").intValue());
+            assertEquals(0, outOfRange.path("items").size());
+            assertEquals(55L, outOfRange.path("totalItems").longValue());
+            assertEquals(3L, outOfRange.path("totalPages").longValue());
+            assertFalse(outOfRange.path("hasMore").booleanValue());
+
+            assertEquals(400, admin.get(base + "/movies?page=-1").statusCode());
+            assertEquals(400, admin.get(base + "/movies?page=abc").statusCode());
+
+            var directorsPage0 = json.readTree(admin.get(base + "/directors?query=Paged+Director").body());
+            assertEquals(28L, directorsPage0.path("totalItems").longValue());
+            assertEquals(2L, directorsPage0.path("totalPages").longValue());
+            assertTrue(directorsPage0.path("hasMore").booleanValue());
+            assertEquals(25, directorsPage0.path("items").size());
+            assertEquals(1028L, directorsPage0.path("items").get(0).path("id").longValue());
+
+            var directorsLast = json.readTree(admin.get(base + "/directors?query=Paged+Director&page=1").body());
+            assertEquals(1, directorsLast.path("page").intValue());
+            assertEquals(28L, directorsLast.path("totalItems").longValue());
+            assertEquals(2L, directorsLast.path("totalPages").longValue());
+            assertFalse(directorsLast.path("hasMore").booleanValue());
+            assertEquals(3, directorsLast.path("items").size());
+            assertEquals(1003L, directorsLast.path("items").get(0).path("id").longValue());
+            assertEquals(1001L, directorsLast.path("items").get(2).path("id").longValue());
+
+            var directorsOutOfRange = json.readTree(admin.get(base + "/directors?query=Paged+Director&page=5").body());
+            assertEquals(0, directorsOutOfRange.path("items").size());
+            assertEquals(28L, directorsOutOfRange.path("totalItems").longValue());
+            assertEquals(2L, directorsOutOfRange.path("totalPages").longValue());
+            assertFalse(directorsOutOfRange.path("hasMore").booleanValue());
+            assertEquals(400, admin.get(base + "/directors?page=-1").statusCode());
+        } finally {
+            jdbc.update("DELETE FROM movies WHERE id BETWEEN 1001 AND 1055");
+            jdbc.update("DELETE FROM directors WHERE id BETWEEN 1001 AND 1028");
+        }
+    }
+
+    @Test
     void adminOverviewReturnsExactTotalsWithoutPrivateDrillDown() throws Exception {
         long memberId = addDirectoryMember("overview-fixture@example.test");
         jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, 1, 'WATCHED'), (?, 2, 'WATCHLIST')",
