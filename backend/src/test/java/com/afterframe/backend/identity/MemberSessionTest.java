@@ -78,7 +78,8 @@ class MemberSessionTest {
                 "--spring.datasource.username=" + postgres.getUsername(),
                 "--spring.datasource.password=" + postgres.getPassword(),
                 "--afterframe.password-reset.enabled=true", "--afterframe.password-reset.from=afterframe@example.test",
-                "--afterframe.password-reset.frontend-origin=http://127.0.0.1:5173");
+                "--afterframe.password-reset.frontend-origin=http://127.0.0.1:5173",
+                "--afterframe.auth.rate-limit.enabled=false");
         origin = "http://127.0.0.1:" + context.getWebServer().getPort();
         jdbc = context.getBean(JdbcTemplate.class);
         String hash = context.getBean(PasswordEncoder.class).encode(PASSWORD);
