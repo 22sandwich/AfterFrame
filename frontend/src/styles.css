@@ -306,6 +306,34 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   text-decoration: none;
 }
 .recommendation-card :is(h2, h3) a:hover { text-decoration: underline; }
+.film-poster-cover {
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 0.3rem 0.3rem 0 0;
+  background: #1a1110;
+}
+.film-poster-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.recommendation-card.has-poster :is(h2, h3) {
+  flex: 0 0 auto;
+  background: transparent;
+  border-radius: 0;
+}
+.recommendation-card.has-poster :is(h2, h3) a {
+  min-height: auto;
+  padding: 0.9rem 1rem 0.25rem;
+}
+.film-detail-poster { width: min(100%, 13rem); }
+.film-detail-poster img {
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+}
 .catalog-artwork { margin: 0; min-width: 0; }
 .catalog-artwork img { display: block; width: 100%; height: auto; border-radius: 0.3rem; }
 .catalog-artwork figcaption { margin-top: 0.45rem; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
