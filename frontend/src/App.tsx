@@ -234,7 +234,10 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
   )
 }
 
-function CuratedRecommendationsSection({ maxRuntime }: { maxRuntime: string }) {
+function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
+  maxRuntime: string
+  onVisibleIds: (ids: readonly number[]) => void
+}) {
   const query = maxRuntime ? `?${new URLSearchParams({ maxRuntimeMinutes: maxRuntime })}` : ''
   const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`, 20000)
   const [override, setOverride] = useState<CuratedRecommendations | null>(null)
@@ -244,8 +247,17 @@ function CuratedRecommendationsSection({ maxRuntime }: { maxRuntime: string }) {
     setOverride(null)
   }, [query])
 
-  if (initial.status !== 'ready' || !initial.data) return null
-  const data = override ?? initial.data
+  const data = initial.status === 'ready' ? (override ?? initial.data) : null
+
+  useEffect(() => {
+    if (data?.mode === 'openai' && data.items.length > 0) {
+      onVisibleIds(data.items.map(item => item.id))
+    } else {
+      onVisibleIds([])
+    }
+  }, [data, onVisibleIds])
+
+  if (!data) return null
   if (data.mode === 'unavailable' || data.mode === 'empty') return null
 
   function refresh() {
@@ -333,6 +345,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const page = params.get('page')
   const isFirstPage = page === null || page === '0'
   const [askResult, setAskResult] = useState<AskResult<Film> | null>(null)
+  const [curatedIds, setCuratedIds] = useState<readonly number[]>([])
   const filters = new URLSearchParams()
   if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
   const query = new URLSearchParams(filters)
@@ -344,6 +357,10 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const fallbackLimit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2147483647
     ? requestedLimit : null
   const appliedLimit = result?.maxRuntimeMinutes === undefined ? fallbackLimit : result.maxRuntimeMinutes
+  const curatedIdSet = isFirstPage && !askResult ? new Set(curatedIds) : null
+  const visibleCatalogItems = result
+    ? (curatedIdSet && curatedIdSet.size > 0 ? result.items.filter(film => !curatedIdSet.has(film.id)) : result.items)
+    : []
 
   return (
     <>
@@ -371,13 +388,16 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
         )}
       </section>
       {askResult && <AskResultsSection result={askResult} onClear={() => setAskResult(null)} />}
-      {result && isFirstPage && !askResult && <CuratedRecommendationsSection maxRuntime={maxRuntime} />}
+      {result && isFirstPage && !askResult && (
+        <CuratedRecommendationsSection maxRuntime={maxRuntime} onVisibleIds={setCuratedIds} />
+      )}
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label="Recommended films">
+          {curatedIdSet && curatedIdSet.size > 0 && <h2>More recommendations</h2>}
           <FilmPageSummary data={result} />
-          {result.items.length ? (
+          {visibleCatalogItems.length ? (
             <ul className="recommendation-grid">
-              {result.items.map(film => (
+              {visibleCatalogItems.map(film => (
                 <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
                   watchlistDirectorId={result.watchlistEvidence?.[film.id]}
                   featureEvidence={result.featureEvidence?.[film.id]}
@@ -387,7 +407,9 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
             </ul>
           ) : (
             <p className="notice" role="status">{result.totalItems > 0
-              ? 'No recommendations on this page.'
+              ? (curatedIdSet && curatedIdSet.size > 0
+                ? 'All top recommendations on this page are shown in AI curated for you above.'
+                : 'No recommendations on this page.')
               : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
           )}
           <NumberedPagination data={result} params={filters} label="Recommendation pages" resultsId="recommendation-results" />
