@@ -6,6 +6,8 @@ export type AskFilters = {
   maxRuntimeMinutes: number | null
   minYear: number | null
   maxYear: number | null
+  languages: string[]
+  countries: string[]
   keywords: string[]
 }
 

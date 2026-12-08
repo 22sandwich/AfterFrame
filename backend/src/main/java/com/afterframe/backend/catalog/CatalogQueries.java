@@ -349,13 +349,11 @@ public class CatalogQueries {
     }
 
     public List<FilmSummary> askCandidates(long owner, Integer maxRuntimeMinutes, Integer minYear, Integer maxYear,
+                                           List<String> languages, List<String> countries,
                                            List<String> keywords, int limit) {
-        String[] normalizedKeywords = keywords == null ? new String[0] : keywords.stream()
-                .filter(kw -> kw != null && !kw.isBlank())
-                .map(kw -> kw.strip().toLowerCase())
-                .distinct()
-                .limit(5)
-                .toArray(String[]::new);
+        String[] normalizedLanguages = normalizeTerms(languages, 3);
+        String[] normalizedCountries = normalizeTerms(countries, 3);
+        String[] normalizedKeywords = normalizeTerms(keywords, 5);
         var films = jdbc.sql("""
                 WITH kw AS (
                     SELECT unnest(CAST(:keywords AS text[])) AS term
@@ -387,6 +385,22 @@ public class CatalogQueries {
                       AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
                       AND (:minYear IS NULL OR m.year >= :minYear)
                       AND (:maxYear IS NULL OR m.year <= :maxYear)
+                      AND (cardinality(CAST(:languages AS text[])) = 0 OR EXISTS (
+                          SELECT 1 FROM movie_features fl
+                          WHERE fl.movie_id = m.id AND fl.feature_type = 'LANGUAGE'
+                            AND EXISTS (
+                                SELECT 1 FROM unnest(CAST(:languages AS text[])) AS lang(term)
+                                WHERE strpos(lower(fl.label), lang.term) > 0
+                            )
+                      ))
+                      AND (cardinality(CAST(:countries AS text[])) = 0 OR EXISTS (
+                          SELECT 1 FROM movie_features fc
+                          WHERE fc.movie_id = m.id AND fc.feature_type = 'COUNTRY'
+                            AND EXISTS (
+                                SELECT 1 FROM unnest(CAST(:countries AS text[])) AS country(term)
+                                WHERE strpos(lower(fc.label), country.term) > 0
+                            )
+                      ))
                 )
                 SELECT id, wikidata_qid, title, original_title, year, runtime_minutes
                 FROM matched
@@ -397,11 +411,23 @@ public class CatalogQueries {
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("minYear", minYear, Types.INTEGER)
                 .param("maxYear", maxYear, Types.INTEGER)
+                .param("languages", normalizedLanguages)
+                .param("countries", normalizedCountries)
                 .param("keywords", normalizedKeywords)
                 .param("limit", limit)
                 .query(this::readFilm)
                 .list();
         return summaries(films);
+    }
+
+    private static String[] normalizeTerms(List<String> terms, int max) {
+        if (terms == null) return new String[0];
+        return terms.stream()
+                .filter(term -> term != null && !term.isBlank())
+                .map(term -> term.strip().toLowerCase())
+                .distinct()
+                .limit(max)
+                .toArray(String[]::new);
     }
 
     private Optional<Director> directorById(long id) {
