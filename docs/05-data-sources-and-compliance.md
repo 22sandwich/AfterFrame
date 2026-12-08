@@ -50,7 +50,17 @@ Reviewed on 2026-12-04 for FR-11 and AT-07. This register preserves the file-spe
 | Christopher Nolan (`Q25191`) | [ChristopherNolan-byPhilipRomano (cropped)](https://commons.wikimedia.org/wiki/File:ChristopherNolan-byPhilipRomano_(cropped).jpg). The file page credits the photographer, records the crop, and identifies the author's release. | PhilipRomano · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Bong Joon-ho (`Q495980`) | [Bong Joon-ho 2017](https://commons.wikimedia.org/wiki/File:Bong_Joon-ho_2017.jpg). The file page identifies the photographer and records a license review for the Flickr source. | Dick Thomas Johnson · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 
-The owner paused film poster display pending TMDB permission. The Big Buck Bunny poster remains in the rights register, and the UI uses text covers for films. The [reviewed portrait list](../frontend/src/CatalogArtwork.tsx) controls portrait display. If clearance changes, remove the entry and its bundled file, rebuild, and purge any deployed copies or caches. Director pages use initials when a portrait is unavailable.
+The owner paused film poster display pending TMDB permission. The Big Buck Bunny poster remains in the rights register, and films use text covers. The file pages above were rechecked for the initial Admin Console register on 2026-12-08.
+
+### Review and withdraw artwork
+
+Open **Admin Console → Assets** to see how many catalog records have approved display rights and how many currently display artwork. Counts are per film or director. A source can be approved for display before a local image is packaged. Reference-only rights do not count toward display coverage.
+
+Record a candidate using a Commons file URL, QID, author credit, license, intended use, and any modifications. The register saves evidence only. Administrators open the source and verify the rights for the intended use before approval. Approving or withdrawing a record requires confirmation and produces an audit event. Withdrawn records stay in the register for review history.
+
+The public director image and attribution endpoints both check the current rights state and send `Cache-Control: no-store`. After withdrawal they return HTTP 404. Director pages show initials when a portrait is unavailable. Purge previously published static copies from any release cache, and remove packaged bytes in a follow-up release if required by the withdrawal.
+
+The admin-only API is rooted at `/api/admin/assets`. `GET /coverage` returns counts. `GET /` accepts an optional `state` and `beforeId`, and `GET /{id}` returns the source and rights record. `POST /` records a candidate in `PENDING` and returns HTTP 201. `POST /{id}/approve` and `POST /{id}/withdraw` require CSRF and a `token` from `/api/admin/confirmations` for `APPROVE_CATALOG_ASSET` or `WITHDRAW_CATALOG_ASSET`. Invalid input returns 400, a missing detail returns 404, and a duplicate, invalid confirmation or invalid transition returns 409.
 
 ## 03 Pre-release Go / No-Go checklist
 
