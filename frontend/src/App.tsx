@@ -33,6 +33,8 @@ type Film = {
   year: number | null
   runtimeMinutes: number | null
   directors: Director[]
+  imdbRating?: number | null
+  imdbVotes?: number | null
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type CountedFilmPage = PageTotals<Film> & { size: number }
@@ -138,6 +140,7 @@ function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: Film
             <p className="film-meta">
               <span>{film.year ?? 'Year unknown'}</span>
               <span><DirectorLinks directors={film.directors} /></span>
+              {film.imdbRating != null && <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span>}
               {status && <span className="film-status">{statusLabels[status]}</span>}
             </p>
           </li>
@@ -154,7 +157,10 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
     <li className="recommendation-card">
       <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
       <div className="recommendation-details">
-        <p>{film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}</p>
+        <p>
+          {film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}
+          {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
+        </p>
         <p><DirectorLinks directors={film.directors} /></p>
         {children}
       </div>
@@ -258,9 +264,6 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
               : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
           )}
           <NumberedPagination data={result} params={filters} label="Recommendation pages" resultsId="recommendation-results" />
-          {result.qualityPriorEvidence && Object.keys(result.qualityPriorEvidence).length > 0 && (
-            <p className="notice">Information courtesy of <a href="https://www.imdb.com">IMDb</a>.</p>
-          )}
         </section>
       )}
     </>
@@ -408,7 +411,13 @@ function OnboardingPage() {
                 const choice = selected.find(item => item.movieId === film.id)
                 return (
                   <li key={film.id}>
-                    <div><h3>{film.title}</h3><p>{film.year ?? 'Year unknown'}</p></div>
+                    <div>
+                      <h3>{film.title}</h3>
+                      <p>
+                        {film.year ?? 'Year unknown'}
+                        {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
+                      </p>
+                    </div>
                     <div className="onboarding-controls">
                       <label>Status
                         <select aria-label={`Status for ${film.title}`} value={choice?.status ?? ''} disabled={pending}
@@ -478,6 +487,17 @@ function FilmPageView({ id }: { id: string }) {
           <dl className="facts">
             <div><dt>Release year</dt><dd>{movie.year ?? 'Unknown'}</dd></div>
             <div><dt>Runtime</dt><dd>{movie.runtimeMinutes === null ? 'Unknown' : `${movie.runtimeMinutes} min`}</dd></div>
+            <div>
+              <dt>IMDb rating</dt>
+              <dd>
+                {movie.imdbRating != null ? (
+                  <>
+                    <span className="imdb-rating">{movie.imdbRating.toFixed(1)}</span> / 10
+                    {movie.imdbVotes != null && ` (${movie.imdbVotes.toLocaleString('en-US')} votes)`}
+                  </>
+                ) : 'Unavailable'}
+              </dd>
+            </div>
             <div><dt>{movie.directors.length > 1 ? 'Directors' : 'Director'}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
           </dl>
           <Sources sources={sources} />
@@ -602,6 +622,7 @@ export function App() {
       <main>{page}</main>
       <footer className="site-footer">
         <a href="/privacy" aria-current={pathname === '/privacy' ? 'page' : undefined}>Privacy &amp; data</a>
+        <span>Information courtesy of <a href="https://www.imdb.com">IMDb</a>.</span>
       </footer>
     </div>
   )

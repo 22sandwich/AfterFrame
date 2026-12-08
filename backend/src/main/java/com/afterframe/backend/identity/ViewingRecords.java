@@ -1,5 +1,6 @@
 package com.afterframe.backend.identity;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -58,14 +59,20 @@ class ViewingRecords {
                 .param("owner", owner).param("status", filterStatus, Types.VARCHAR)
                 .query(Long.class).single();
         var items = jdbc.sql("""
-                SELECT r.movie_id, r.status, r.watched_on, m.title, m.year
-                """ + SAVED_FILM_FILTER + """
+                SELECT r.movie_id, r.status, r.watched_on, m.title, m.year,
+                       imdb.average_rating AS imdb_rating, imdb.num_votes AS imdb_votes
+                FROM user_movies r
+                JOIN movies m ON m.id = r.movie_id
+                LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                WHERE r.user_id = :owner AND (:status IS NULL OR r.status = :status)
                 ORDER BY r.updated_at DESC, r.movie_id DESC
                 LIMIT :limit OFFSET :offset
                 """).param("owner", owner).param("status", filterStatus, Types.VARCHAR)
                 .param("limit", PAGE_SIZE).param("offset", (long) page * PAGE_SIZE)
                 .query((row, index) -> new ListedFilm(record(row), row.getString("title"),
-                        row.getObject("year", Integer.class))).list();
+                        row.getObject("year", Integer.class),
+                        row.getBigDecimal("imdb_rating"),
+                        row.getObject("imdb_votes", Integer.class))).list();
         long totalPages = Math.ceilDiv(totalItems, PAGE_SIZE);
         return new RecordPage(items, page, (long) page + 1 < totalPages, totalItems, totalPages);
     }
@@ -77,6 +84,6 @@ class ViewingRecords {
 
     enum Status { WATCHED, WATCHLIST }
     record ViewingRecord(long movieId, Status status, LocalDate watchedOn) {}
-    record ListedFilm(ViewingRecord record, String title, Integer year) {}
+    record ListedFilm(ViewingRecord record, String title, Integer year, BigDecimal imdbRating, Integer imdbVotes) {}
     record RecordPage(List<ListedFilm> items, int page, boolean hasMore, long totalItems, long totalPages) {}
 }

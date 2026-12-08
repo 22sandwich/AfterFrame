@@ -259,6 +259,7 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   font-size: 0.95rem;
 }
 .film-status { grid-column: 1 / -1; color: var(--accent); }
+.imdb-rating { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 500; }
 
 .recommendation-filter, .recommendation-prompt-controls {
   display: flex;
@@ -334,7 +335,7 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(7rem, 1fr)) minmax(10rem, 2fr);
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 1.2rem;
   padding-block: 1.4rem 1.8rem;
   margin: 0;
@@ -396,6 +397,10 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 }
 
 .site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
   margin-top: 3rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--rule);

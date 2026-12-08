@@ -339,8 +339,22 @@ public class CatalogQueries {
                         new DirectorLink(result.getLong("id"), result.getString("display_name"))))
                 .list().stream().collect(Collectors.groupingBy(FilmDirector::movieId,
                         Collectors.mapping(FilmDirector::director, Collectors.toList())));
-        return films.stream().map(film -> new FilmSummary(film.id(), film.wikidataQid(), film.title(), film.originalTitle(), film.year(),
-                film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()))).toList();
+        Map<Long, ImdbRating> ratings = jdbc.sql("""
+                SELECT movie_id, average_rating, num_votes
+                FROM movie_imdb_ratings
+                WHERE movie_id IN (:ids)
+                """)
+                .param("ids", ids)
+                .query((result, row) -> new FilmImdbRating(result.getLong("movie_id"),
+                        new ImdbRating(result.getBigDecimal("average_rating"), result.getInt("num_votes"))))
+                .list().stream().collect(Collectors.toMap(FilmImdbRating::movieId, FilmImdbRating::rating));
+        return films.stream().map(film -> {
+            ImdbRating rating = ratings.get(film.id());
+            return new FilmSummary(film.id(), film.wikidataQid(), film.title(), film.originalTitle(), film.year(),
+                    film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()),
+                    rating == null ? null : rating.averageRating(),
+                    rating == null ? null : rating.numVotes());
+        }).toList();
     }
 
     private List<Source> sources(String qid) {
@@ -368,13 +382,15 @@ public class CatalogQueries {
                         Integer runtimeMinutes) {}
     private record Director(long id, String name, String wikidataQid) {}
     private record FilmDirector(long movieId, DirectorLink director) {}
+    private record ImdbRating(BigDecimal averageRating, int numVotes) {}
+    private record FilmImdbRating(long movieId, ImdbRating rating) {}
     private record MemberFilm(Film film, String status) {}
     private record RecommendationCandidate(Film film, DirectorEvidence evidence, Long watchlistDirectorId,
                                            FeatureEvidence featureEvidence, QualityPriorEvidence qualityPrior) {}
 
     record DirectorLink(long id, String name) {}
     record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
-                       List<DirectorLink> directors) {}
+                       List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes) {}
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                               long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
