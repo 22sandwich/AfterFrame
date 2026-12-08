@@ -1,12 +1,16 @@
 package com.afterframe.backend.identity;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.afterframe.backend.catalog.CatalogQueries;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -111,6 +115,56 @@ class OpenAiRecommendationInterpreterTest {
             assertEquals(OpenAiUsage.Outcome.INVALID_REPLY, interpreter.interpret(prompt).outcome());
             assertEquals(OpenAiUsage.Outcome.PROVIDER_REJECTED, interpreter.interpret(prompt).outcome());
             assertEquals(8, calls.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void rerankerFiltersUnknownIdsDeduplicatesAndRecordsTokenUsage() throws IOException {
+        var json = JsonMapper.builder().build();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                String content = """
+                        {"picks":[
+                          {"movieId":101,"reason":"Shares Wong Kar-wai's melancholic neon atmosphere from In the Mood for Love."},
+                          {"movieId":999,"reason":"Hallucinated film not in candidate list."},
+                          {"movieId":101,"reason":"Duplicate pick should be ignored."},
+                          {"movieId":102,"reason":"Another lush 1990s romance that echoes your watchlist."}
+                        ]}
+                        """;
+                String reply = """
+                        {"id":"fixture-rerank","object":"chat.completion","created":1,"model":"gpt-6-luna",
+                         "choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],
+                         "usage":{"prompt_tokens":420,"completion_tokens":85,"total_tokens":505}}
+                        """.formatted(json.writeValueAsString(content));
+                byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            var reranker = new OpenAiRecommendationReranker("fixture-key", origin);
+            var taste = List.of(new CatalogQueries.TasteSignal(
+                    50L, "In the Mood for Love", 2000, "Wong Kar-wai", "WATCHLIST", null));
+            var candidates = List.of(
+                    new CatalogQueries.FilmSummary(101L, "Q101", "Chungking Express", null, 1994, 102,
+                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("8.0"), 100000),
+                    new CatalogQueries.FilmSummary(102L, "Q102", "Fallen Angels", null, 1995, 99,
+                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("7.6"), 50000));
+            var result = reranker.rerank(taste, candidates, Map.of(101L, List.of("romance film")), 120);
+
+            assertEquals(OpenAiUsage.Outcome.SUCCEEDED, result.outcome());
+            assertEquals(420, result.inputTokens());
+            assertEquals(85, result.outputTokens());
+            assertEquals(2, result.picks().size());
+            assertEquals(101L, result.picks().get(0).movieId());
+            assertEquals(102L, result.picks().get(1).movieId());
         } finally {
             server.stop(0);
         }

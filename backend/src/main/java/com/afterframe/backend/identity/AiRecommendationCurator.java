@@ -1,0 +1,178 @@
+package com.afterframe.backend.identity;
+
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import com.afterframe.backend.catalog.CatalogQueries;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@Profile("local-db & !wikidata-import & !bootstrap-admin")
+class AiRecommendationCurator {
+    private static final int CANDIDATE_POOL_SIZE = 25;
+    private static final int TASTE_PROFILE_LIMIT = 15;
+    private final CatalogQueries catalog;
+    private final JdbcClient jdbc;
+    private final OpenAiRecommendationReranker reranker;
+    private final OpenAiUsage usage;
+    private final JsonMapper json;
+
+    AiRecommendationCurator(CatalogQueries catalog,
+                            JdbcClient jdbc,
+                            ObjectProvider<OpenAiRecommendationReranker> rerankerProvider,
+                            OpenAiUsage usage,
+                            JsonMapper json) {
+        this.catalog = catalog;
+        this.jdbc = jdbc;
+        this.reranker = rerankerProvider.getIfAvailable();
+        this.usage = usage;
+        this.json = json;
+    }
+
+    CuratedResponse curated(long owner, Integer maxRuntimeMinutes, boolean forceRefresh) {
+        if (reranker == null || !usage.isLiveEnabled()) {
+            return CuratedResponse.unavailable();
+        }
+        var taste = catalog.memberTasteProfile(owner, TASTE_PROFILE_LIMIT);
+        if (taste.isEmpty()) {
+            return new CuratedResponse("cold_start", false, List.of(), Map.of(), null,
+                    "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
+        }
+        var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, 0, CANDIDATE_POOL_SIZE);
+        var candidates = candidatePage.items();
+        if (candidates.isEmpty()) {
+            return new CuratedResponse("empty", false, List.of(), Map.of(), null, null);
+        }
+        Map<Long, CatalogQueries.FilmSummary> byId = candidates.stream()
+                .collect(Collectors.toMap(CatalogQueries.FilmSummary::id, Function.identity(), (a, b) -> a));
+        int runtimeKey = maxRuntimeMinutes == null ? 0 : maxRuntimeMinutes;
+        String fingerprint = catalog.memberTasteFingerprint(owner);
+
+        if (!forceRefresh) {
+            Optional<CachedEntry> cached = readCache(owner, runtimeKey, fingerprint);
+            if (cached.isPresent()) {
+                var resolved = resolvePicks(cached.get().picks(), byId);
+                if (!resolved.items().isEmpty()) {
+                    return new CuratedResponse("openai", true, resolved.items(), resolved.reasons(),
+                            cached.get().generatedAt(), null);
+                }
+            }
+        }
+
+        Long reservation;
+        try {
+            reservation = usage.reserve(owner);
+        } catch (ResponseStatusException quotaOrBudget) {
+            return new CuratedResponse("fallback", false, List.of(), Map.of(), null,
+                    quotaOrBudget.getReason());
+        }
+        if (reservation == null) {
+            return CuratedResponse.unavailable();
+        }
+
+        var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
+        var result = reranker.rerank(taste, candidates, genres, maxRuntimeMinutes);
+        usage.finish(reservation, result.outcome(), result.inputTokens(), result.outputTokens());
+
+        if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED || result.picks().isEmpty()) {
+            return new CuratedResponse("fallback", false, List.of(), Map.of(), null,
+                    "AI curation could not be generated right now. Showing standard recommendations below.");
+        }
+
+        OffsetDateTime generatedAt = writeCache(owner, runtimeKey, fingerprint, result.picks());
+        var resolved = resolvePicks(result.picks(), byId);
+        return new CuratedResponse("openai", false, resolved.items(), resolved.reasons(), generatedAt, null);
+    }
+
+    private Optional<CachedEntry> readCache(long owner, int runtimeKey, String fingerprint) {
+        return jdbc.sql("""
+                SELECT picks_json::text AS picks_json, generated_at
+                FROM user_ai_recommendation_cache
+                WHERE user_id = :owner AND max_runtime_minutes = :runtime AND taste_fingerprint = :fingerprint
+                """)
+                .param("owner", owner)
+                .param("runtime", runtimeKey)
+                .param("fingerprint", fingerprint)
+                .query((row, index) -> new CachedEntry(
+                        parseCachedPicks(row.getString("picks_json")),
+                        row.getObject("generated_at", OffsetDateTime.class)))
+                .optional();
+    }
+
+    private OffsetDateTime writeCache(long owner, int runtimeKey, String fingerprint,
+                                      List<OpenAiRecommendationReranker.Pick> picks) {
+        String picksJson = json.writeValueAsString(picks);
+        return jdbc.sql("""
+                INSERT INTO user_ai_recommendation_cache
+                    (user_id, max_runtime_minutes, taste_fingerprint, picks_json, model, generated_at)
+                VALUES (:owner, :runtime, :fingerprint, CAST(:picks AS jsonb), :model, statement_timestamp())
+                ON CONFLICT (user_id, max_runtime_minutes) DO UPDATE SET
+                    taste_fingerprint = EXCLUDED.taste_fingerprint,
+                    picks_json = EXCLUDED.picks_json,
+                    model = EXCLUDED.model,
+                    generated_at = statement_timestamp()
+                RETURNING generated_at
+                """)
+                .param("owner", owner)
+                .param("runtime", runtimeKey)
+                .param("fingerprint", fingerprint)
+                .param("picks", picksJson)
+                .param("model", OpenAiUsage.MODEL)
+                .query(OffsetDateTime.class)
+                .single();
+    }
+
+    private List<OpenAiRecommendationReranker.Pick> parseCachedPicks(String raw) {
+        try {
+            JsonNode array = json.readTree(raw);
+            if (!array.isArray()) return List.of();
+            List<OpenAiRecommendationReranker.Pick> picks = new ArrayList<>();
+            for (JsonNode item : array) {
+                if (item.has("movieId") && item.has("reason")
+                        && item.get("movieId").canConvertToLong() && item.get("reason").isString()) {
+                    picks.add(new OpenAiRecommendationReranker.Pick(
+                            item.get("movieId").longValue(), item.get("reason").stringValue()));
+                }
+            }
+            return picks;
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    private static Resolved resolvePicks(List<OpenAiRecommendationReranker.Pick> picks,
+                                         Map<Long, CatalogQueries.FilmSummary> byId) {
+        List<CatalogQueries.FilmSummary> items = new ArrayList<>();
+        Map<Long, String> reasons = new LinkedHashMap<>();
+        for (var pick : picks) {
+            CatalogQueries.FilmSummary film = byId.get(pick.movieId());
+            if (film != null && !reasons.containsKey(film.id())) {
+                items.add(film);
+                reasons.put(film.id(), pick.reason());
+            }
+        }
+        return new Resolved(items, reasons);
+    }
+
+    private record CachedEntry(List<OpenAiRecommendationReranker.Pick> picks, OffsetDateTime generatedAt) {}
+    private record Resolved(List<CatalogQueries.FilmSummary> items, Map<Long, String> reasons) {}
+
+    record CuratedResponse(String mode, boolean cached, List<CatalogQueries.FilmSummary> items,
+                           Map<Long, String> reasons, OffsetDateTime generatedAt, String notice) {
+        static CuratedResponse unavailable() {
+            return new CuratedResponse("unavailable", false, List.of(), Map.of(), null, null);
+        }
+    }
+}

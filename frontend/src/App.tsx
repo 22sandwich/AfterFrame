@@ -48,6 +48,14 @@ type RecommendationPage = CountedFilmPage & {
   featureEvidence?: Readonly<Partial<Record<number, FeatureEvidence>>>
   qualityPriorEvidence?: Readonly<Partial<Record<number, QualityPriorEvidence>>>
 }
+type CuratedRecommendations = {
+  mode: 'openai' | 'cold_start' | 'fallback' | 'empty' | 'unavailable'
+  cached: boolean
+  items: Film[]
+  reasons: Readonly<Partial<Record<number, string>>>
+  generatedAt: string | null
+  notice: string | null
+}
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
 type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: CountedFilmPage }
@@ -205,9 +213,66 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
   )
 }
 
+function CuratedRecommendationsSection({ maxRuntime }: { maxRuntime: string }) {
+  const query = maxRuntime ? `?${new URLSearchParams({ maxRuntimeMinutes: maxRuntime })}` : ''
+  const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`)
+  const [override, setOverride] = useState<CuratedRecommendations | null>(null)
+  const { pending, error, run } = useIdentityAction()
+
+  useEffect(() => {
+    setOverride(null)
+  }, [query])
+
+  if (initial.status !== 'ready' || !initial.data) return null
+  const data = override ?? initial.data
+  if (data.mode === 'unavailable' || data.mode === 'empty') return null
+
+  function refresh() {
+    void run(async () => {
+      const response = await writeWithCsrf(`/api/me/recommendations/curated/refresh${query}`, 'POST')
+      setOverride(await response.json())
+    })
+  }
+
+  if (data.mode === 'cold_start' || data.mode === 'fallback') {
+    return data.notice ? <p className="notice">{data.notice}</p> : null
+  }
+
+  return (
+    <section className="catalog-section" aria-labelledby="ai-curated-heading">
+      <div className="curated-header">
+        <div>
+          <h2 id="ai-curated-heading">AI curated for you</h2>
+          <p className="catalog-page-summary">
+            {data.cached
+              ? 'Cached for your current watchlist and ratings.'
+              : 'Freshly curated from your top catalog matches.'}
+          </p>
+        </div>
+        <button type="button" className="text-button" disabled={pending} onClick={refresh}>
+          {pending ? 'Refreshing…' : 'Refresh AI picks'}
+        </button>
+      </div>
+      {error && <p className="notice" role="alert">{error}</p>}
+      <ul className="recommendation-grid">
+        {data.items.map(film => (
+          <FilmCard key={film.id} film={film} heading="h3">
+            {data.reasons[film.id] && (
+              <div className="recommendation-reason">
+                <p>{data.reasons[film.id]}</p>
+              </div>
+            )}
+          </FilmCard>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
   const page = params.get('page')
+  const isFirstPage = page === null || page === '0'
   const filters = new URLSearchParams()
   if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
   const query = new URLSearchParams(filters)
@@ -245,6 +310,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
           </div>
         )}
       </section>
+      {result && isFirstPage && <CuratedRecommendationsSection maxRuntime={maxRuntime} />}
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label="Recommended films">
           <FilmPageSummary data={result} />

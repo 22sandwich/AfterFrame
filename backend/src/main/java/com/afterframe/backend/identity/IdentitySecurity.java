@@ -76,8 +76,10 @@ class IdentitySecurity {
                                 "/api/me/movies/{movieId}/note").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/directors/{id}/movies").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
+                                "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/me/recommendations/interpret").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/me/recommendations/interpret",
+                                "/api/me/recommendations/curated/refresh").authenticated()
                         .requestMatchers("/api/admin", "/api/admin/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

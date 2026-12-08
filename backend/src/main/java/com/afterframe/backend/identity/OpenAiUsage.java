@@ -74,16 +74,19 @@ class OpenAiUsage {
 
     @Transactional
     public void finish(long id, OpenAiRecommendationInterpreter.Result result) {
+        finish(id, result.outcome(), result.inputTokens(), result.outputTokens());
+    }
+
+    @Transactional
+    public void finish(long id, Outcome outcome, Integer input, Integer output) {
         // Use the same policy row lock as reservations so budget changes are serialized.
         readPolicy(true);
-        Integer input = result.inputTokens();
-        Integer output = result.outputTokens();
         Long estimate = input == null || output == null ? null : input * INPUT_RATE + output * OUTPUT_RATE;
         jdbc.sql("""
                 UPDATE ai_request_ledger SET outcome = :outcome, input_tokens = :input,
                     output_tokens = :output, estimated_nano_usd = :estimate
                 WHERE id = :id AND outcome = 'PENDING'
-                """).param("outcome", result.outcome().name()).param("input", input).param("output", output)
+                """).param("outcome", outcome.name()).param("input", input).param("output", output)
                 .param("estimate", estimate).param("id", id).update();
     }
 

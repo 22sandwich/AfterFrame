@@ -1702,16 +1702,28 @@ class MemberSessionTest {
             var page = candidatePage(member, path);
             assertEquals(List.of(early, promoted, rival, seed), candidateIds(page));
             var reason = page.path("watchlistEvidence");
-            assertEquals(1, reason.size());
+            assertEquals(2, reason.size());
+            assertEquals(shared, reason.path(Long.toString(early)).longValue());
             assertEquals(shared, reason.path(Long.toString(promoted)).longValue());
             assertEquals(List.of(promoted), candidateIds(candidatePage(member, path + "&page=1&size=1")));
             assertEquals(List.of(early, rival, promoted, seed), candidateIds(candidatePage(another, path)));
             assertTrue(candidatePage(another, path).path("watchlistEvidence").isEmpty());
 
+            // Even when rival has a high IMDb rating, Watchlist director affinity still outranks generic IMDb prior.
+            jdbc.update("""
+                    INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes)
+                    VALUES (?, 'tt0000902', 9.0, 500000)
+                    """, rival);
+            var vsImdb = candidatePage(member, path);
+            assertEquals(List.of(early, promoted, rival, seed), candidateIds(vsImdb));
+            jdbc.update("DELETE FROM movie_imdb_ratings WHERE movie_id = ?", rival);
+
+            // An explicit 5-star rated director still outranks a Watchlist-only director.
             saveRating(member, ratingSource, 5);
             var rated = candidatePage(member, path);
             assertEquals(List.of(rival, early, promoted, seed), candidateIds(rated));
-            assertTrue(rated.path("watchlistEvidence").isEmpty());
+            assertFalse(rated.path("watchlistEvidence").has(Long.toString(rival)));
+            assertEquals(shared, rated.path("watchlistEvidence").path(Long.toString(early)).longValue());
         } finally {
             jdbc.update("DELETE FROM user_movies WHERE movie_id BETWEEN 901 AND 908");
             jdbc.update("DELETE FROM movie_ratings WHERE movie_id BETWEEN 901 AND 908");
@@ -1815,6 +1827,20 @@ class MemberSessionTest {
             assertEquals(200, browser.login(email, PASSWORD, browser.csrf()).statusCode());
         } finally {
             jdbc.update("DELETE FROM users WHERE email = ?", email);
+        }
+    }
+
+    @Test
+    void curatedRecommendationsRequireSessionAndFallbackCleanlyWithoutOpenAi() throws Exception {
+        try (var guest = new Browser(); var member = new Browser()) {
+            assertEquals(401, guest.get("/api/me/recommendations/curated").statusCode());
+            assertEquals(200, member.login("candidate-viewer@example.test", PASSWORD, member.csrf()).statusCode());
+            var response = member.get("/api/me/recommendations/curated");
+            assertEquals(200, response.statusCode(), response::body);
+            assertEquals("unavailable", json.readTree(response.body()).path("mode").stringValue());
+            var refresh = member.post("/api/me/recommendations/curated/refresh", null, member.csrf());
+            assertEquals(200, refresh.statusCode(), refresh::body);
+            assertEquals("unavailable", json.readTree(refresh.body()).path("mode").stringValue());
         }
     }
 
