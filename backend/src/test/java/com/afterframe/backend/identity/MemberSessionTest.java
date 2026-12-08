@@ -1721,6 +1721,79 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void recommendationCandidatesUseMultiSignalRankingImdbPriorAndDirectorDiversityCap() throws Exception {
+        String viewer = "multisignal-viewer@example.test";
+        String other = "multisignal-other@example.test";
+        addDirectoryMember(viewer);
+        addDirectoryMember(other);
+        long dirA = 9501L;
+        long dirB = 9502L;
+        long dirC = 9503L;
+        jdbc.update("""
+                INSERT INTO directors (id, display_name) OVERRIDING SYSTEM VALUE VALUES
+                    (9501, 'Diversity Dir A'), (9502, 'Diversity Dir B'), (9503, 'Diversity Dir C')
+                """);
+        try (var member = new Browser(); var another = new Browser()) {
+            // Runtime = 17 isolates these fixture films cleanly.
+            long ratedSeed = watchlistFixtureFilm(950, "ms rated seed", 17, dirA);
+            long dirA1 = watchlistFixtureFilm(951, "ms dirA 1", 17, dirA);
+            long dirA2 = watchlistFixtureFilm(952, "ms dirA 2", 17, dirA);
+            long dirA3 = watchlistFixtureFilm(953, "ms dirA 3", 17, dirA);
+            long dirBClassic = watchlistFixtureFilm(954, "ms dirB classic", 17, dirB);
+            long dirCLow = watchlistFixtureFilm(955, "ms dirC low", 17, dirC);
+            jdbc.update("""
+                    INSERT INTO movie_features (movie_id, feature_type, wikidata_qid, label) VALUES
+                        (?, 'GENRE', 'Q471839', 'science fiction film'),
+                        (?, 'GENRE', 'Q471839', 'science fiction film')
+                    """, ratedSeed, dirBClassic);
+            jdbc.update("""
+                    INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes) VALUES
+                        (?, 'tt9500954', 8.9, 500000),
+                        (?, 'tt9500955', 5.2, 20000)
+                    """, dirBClassic, dirCLow);
+
+            assertEquals(200, member.login(viewer, PASSWORD, member.csrf()).statusCode());
+            assertEquals(200, another.login(other, PASSWORD, another.csrf()).statusCode());
+            saveStatus(member, ratedSeed, "WATCHED");
+            saveStatus(another, ratedSeed, "WATCHED");
+
+            // Cold-start user (another): IMDb classic ranks first with qualityPriorEvidence; low-rated film ranks last.
+            String path = "/api/me/recommendations/candidates?maxRuntimeMinutes=17";
+            var coldStart = candidatePage(another, path);
+            var coldIds = candidateIds(coldStart);
+            assertEquals(dirBClassic, coldIds.getFirst());
+            assertEquals(dirCLow, coldIds.getLast());
+            assertEquals(8.9, coldStart.path("qualityPriorEvidence").path(Long.toString(dirBClassic)).path("averageRating").doubleValue(), 0.01);
+            assertFalse(coldStart.path("qualityPriorEvidence").has(Long.toString(dirCLow)));
+            assertTrue(coldStart.path("featureEvidence").isEmpty());
+
+            // Member rates ratedSeed (Dir A + sci-fi) 5 stars:
+            // - dirBClassic has sci-fi feature match + 8.9 IMDb prior -> top wave with featureEvidence & qualityPriorEvidence.
+            // - dirA1 and dirA2 fill Dir A's max-2 wave-0 slots; dirA3 is deferred to wave 1 behind dirBClassic!
+            saveRating(member, ratedSeed, 5);
+            var ranked = candidatePage(member, path);
+            var rankedIds = candidateIds(ranked);
+            assertTrue(rankedIds.indexOf(dirBClassic) < rankedIds.indexOf(dirA3),
+                    "Dir A's 3rd film must be deferred by director diversity cap behind other wave-0 candidates: " + rankedIds);
+            assertEquals(dirCLow, rankedIds.getLast());
+            var featEv = ranked.path("featureEvidence").path(Long.toString(dirBClassic));
+            assertEquals("GENRE", featEv.path("featureType").stringValue());
+            assertEquals("science fiction film", featEv.path("label").stringValue());
+            assertEquals(1L, featEv.path("matchedFilmCount").longValue());
+            // Other account does not see member's feature preference evidence.
+            assertTrue(candidatePage(another, path).path("featureEvidence").isEmpty());
+        } finally {
+            jdbc.update("DELETE FROM movie_features WHERE movie_id BETWEEN 950 AND 955");
+            jdbc.update("DELETE FROM movie_imdb_ratings WHERE movie_id BETWEEN 950 AND 955");
+            jdbc.update("DELETE FROM user_movies WHERE movie_id BETWEEN 950 AND 955");
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id BETWEEN 950 AND 955");
+            jdbc.update("DELETE FROM users WHERE email IN (?, ?)", viewer, other);
+            jdbc.update("DELETE FROM movies WHERE id BETWEEN 950 AND 955");
+            jdbc.update("DELETE FROM directors WHERE id IN (?, ?, ?)", dirA, dirB, dirC);
+        }
+    }
+
     private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
         jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
                 id, "Watchlist fixture " + label, runtime);

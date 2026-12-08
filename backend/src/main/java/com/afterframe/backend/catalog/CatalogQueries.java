@@ -1,5 +1,6 @@
 package com.afterframe.backend.catalog;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -141,43 +142,126 @@ public class CatalogQueries {
                     FROM movie_ratings r JOIN movie_directors md ON md.movie_id = r.movie_id
                     WHERE r.user_id = :owner
                     GROUP BY md.director_id
+                ), feature_ratings AS (
+                    SELECT f.feature_type, f.wikidata_qid, max(f.label) AS label,
+                           sum(r.half_stars) AS total, count(*) AS samples
+                    FROM movie_ratings r JOIN movie_features f ON f.movie_id = r.movie_id
+                    WHERE r.user_id = :owner
+                    GROUP BY f.feature_type, f.wikidata_qid
+                ), decade_ratings AS (
+                    SELECT (m.year / 10) * 10 AS decade, sum(r.half_stars) AS total, count(*) AS samples
+                    FROM movie_ratings r JOIN movies m ON m.id = r.movie_id
+                    WHERE r.user_id = :owner AND m.year IS NOT NULL
+                    GROUP BY (m.year / 10) * 10
                 ), watchlist_directors AS (
                     SELECT md.director_id, count(*) AS films
                     FROM user_movies r JOIN movie_directors md ON md.movie_id = r.movie_id
                     WHERE r.user_id = :owner AND r.status = 'WATCHLIST'
                     GROUP BY md.director_id
-                ), eligible AS (
+                ), scored AS (
                     SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
-                           CASE WHEN preference.score > 5.5 THEN preference.director_id END AS evidence_director_id,
-                           preference.rated_film_count, coalesce(preference.score, 5.5) AS baseline_score,
-                           interest.director_id AS watchlist_director_id
+                           primary_dir.director_id AS primary_director_id,
+                           CASE WHEN preference.smoothed_score > 5.5 THEN preference.director_id END AS evidence_director_id,
+                           preference.rated_film_count,
+                           interest.director_id AS watchlist_director_id,
+                           feat_match.best_type AS feature_type,
+                           feat_match.best_label AS feature_label,
+                           feat_match.best_count AS feature_matched_count,
+                           imdb.average_rating AS imdb_rating,
+                           imdb.num_votes AS imdb_votes,
+                           CASE WHEN imdb.num_votes >= 10000
+                                 AND ((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) >= 7.5
+                                THEN true ELSE false END AS show_imdb_evidence,
+                           CASE WHEN preference.smoothed_score IS NOT NULL THEN (preference.smoothed_score - 1.0) / 9.0 END AS dir_norm,
+                           feat_match.avg_norm AS feat_norm,
+                           CASE WHEN imdb.movie_id IS NOT NULL
+                                THEN LEAST(1.0, GREATEST(0.0,
+                                     (((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) - 4.0) / 6.0))
+                           END AS imdb_norm,
+                           CASE WHEN era.samples IS NOT NULL AND (era.samples - (own.half_stars IS NOT NULL AND m.year IS NOT NULL)::int) > 0
+                                THEN ((((era.total - CASE WHEN own.half_stars IS NOT NULL AND m.year IS NOT NULL THEN own.half_stars ELSE 0 END) + 2.0 * 5.5)
+                                      / ((era.samples - (own.half_stars IS NOT NULL AND m.year IS NOT NULL)::int) + 2.0)) - 1.0) / 9.0
+                           END AS era_norm
                     FROM eligible_movies m
                     LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = m.id
+                    LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    LEFT JOIN decade_ratings era ON m.year IS NOT NULL AND era.decade = (m.year / 10) * 10
                     LEFT JOIN LATERAL (
-                        -- Use ratings of other films by each candidate director.
+                        SELECT min(md.director_id) AS director_id
+                        FROM movie_directors md
+                        WHERE md.movie_id = m.id
+                    ) primary_dir ON true
+                    LEFT JOIN LATERAL (
+                        -- Bayesian-smoothed ratings of other films by each candidate director (m = 2, mu = 5.5).
                         SELECT md.director_id,
                                dr.samples - (own.half_stars IS NOT NULL)::int AS rated_film_count,
-                               (dr.total - coalesce(own.half_stars, 0))::numeric /
-                               nullif(dr.samples - (own.half_stars IS NOT NULL)::int, 0) AS score
+                               ((dr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5) /
+                               ((dr.samples - (own.half_stars IS NOT NULL)::int) + 2.0) AS smoothed_score
                         FROM movie_directors md JOIN director_ratings dr ON dr.director_id = md.director_id
                         WHERE md.movie_id = m.id
-                        ORDER BY score DESC NULLS LAST, md.director_id
+                          AND dr.samples - (own.half_stars IS NOT NULL)::int > 0
+                        ORDER BY smoothed_score DESC, md.director_id
                         LIMIT 1
                     ) preference ON true
+                    LEFT JOIN LATERAL (
+                        SELECT avg(norm_score) AS avg_norm,
+                               (array_agg(feature_type ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_type,
+                               (array_agg(label ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_label,
+                               (array_agg(samples ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_count
+                        FROM (
+                            SELECT f.feature_type, f.wikidata_qid, fr.label,
+                                   fr.samples - (own.half_stars IS NOT NULL)::int AS samples,
+                                   ((((fr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5)
+                                     / ((fr.samples - (own.half_stars IS NOT NULL)::int) + 2.0)) - 1.0) / 9.0 AS norm_score
+                            FROM movie_features f
+                            JOIN feature_ratings fr ON fr.feature_type = f.feature_type AND fr.wikidata_qid = f.wikidata_qid
+                            WHERE f.movie_id = m.id
+                              AND fr.samples - (own.half_stars IS NOT NULL)::int > 0
+                        ) matched
+                    ) feat_match ON true
                     LEFT JOIN LATERAL (
                         SELECT min(md.director_id) AS director_id
                         FROM movie_directors md JOIN watchlist_directors wd ON wd.director_id = md.director_id
                         WHERE md.movie_id = m.id
                           AND wd.films > CASE WHEN m.viewing_status = 'WATCHLIST' THEN 1 ELSE 0 END
                     ) interest ON true
+                ), weighted AS (
+                    SELECT s.*,
+                           CASE WHEN active_weight > 0 THEN
+                               (coalesce(s.feat_norm * 0.35, 0)
+                                + coalesce(s.dir_norm * 0.25, 0)
+                                + coalesce(s.imdb_norm * 0.20, 0)
+                                + coalesce(s.era_norm * 0.20, 0)) / active_weight
+                           ELSE 0.5 END AS final_score
+                    FROM (
+                        SELECT scored.*,
+                               (CASE WHEN feat_norm IS NOT NULL THEN 0.35 ELSE 0 END)
+                               + (CASE WHEN dir_norm IS NOT NULL THEN 0.25 ELSE 0 END)
+                               + (CASE WHEN imdb_norm IS NOT NULL THEN 0.20 ELSE 0 END)
+                               + (CASE WHEN era_norm IS NOT NULL THEN 0.20 ELSE 0 END) AS active_weight
+                        FROM scored
+                    ) s
+                ), diversified AS (
+                    SELECT w.*,
+                           CASE WHEN w.final_score > 0.5 THEN 0
+                                WHEN w.final_score = 0.5 THEN 1
+                                ELSE 2 END AS score_tier,
+                           CASE WHEN w.final_score <= 0.5 OR w.primary_director_id IS NULL THEN 0
+                                ELSE ((row_number() OVER (
+                                    PARTITION BY (w.final_score > 0.5), w.primary_director_id
+                                    ORDER BY w.final_score DESC, (w.watchlist_director_id IS NOT NULL) DESC, w.id
+                                ) - 1) / 2)
+                           END AS director_wave
+                    FROM weighted w
                 )
-                SELECT eligible.*,
+                SELECT d.*,
                        -- Explain the tie-break only when this film passes an otherwise earlier candidate.
-                       CASE WHEN id > min(id) FILTER (WHERE watchlist_director_id IS NULL)
-                                        OVER (PARTITION BY baseline_score)
-                            THEN watchlist_director_id END AS watchlist_evidence_director_id
-                FROM eligible
-                ORDER BY baseline_score DESC, (watchlist_director_id IS NOT NULL) DESC, id
+                       CASE WHEN d.id > min(d.id) FILTER (WHERE d.watchlist_director_id IS NULL)
+                                        OVER (PARTITION BY d.score_tier, d.director_wave, d.final_score)
+                            THEN d.watchlist_director_id END AS watchlist_evidence_director_id
+                FROM diversified d
+                ORDER BY d.score_tier ASC, d.director_wave ASC, d.final_score DESC,
+                         (d.watchlist_director_id IS NOT NULL) DESC, d.id ASC
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("owner", owner)
@@ -186,18 +270,31 @@ public class CatalogQueries {
                 .param("offset", (long) page * size)
                 .query((result, row) -> {
                     Long directorId = result.getObject("evidence_director_id", Long.class);
+                    String featureType = result.getString("feature_type");
+                    String featureLabel = result.getString("feature_label");
+                    Long featureCount = result.getObject("feature_matched_count", Long.class);
+                    FeatureEvidence featureEvidence = featureType != null && featureLabel != null && featureCount != null
+                            ? new FeatureEvidence(featureType, featureLabel, featureCount) : null;
+                    QualityPriorEvidence qualityPrior = result.getBoolean("show_imdb_evidence")
+                            ? new QualityPriorEvidence(result.getBigDecimal("imdb_rating"), result.getInt("imdb_votes"))
+                            : null;
                     return new RecommendationCandidate(readFilm(result, row),
                             directorId == null ? null : new DirectorEvidence(directorId, result.getLong("rated_film_count")),
-                            result.getObject("watchlist_evidence_director_id", Long.class));
+                            result.getObject("watchlist_evidence_director_id", Long.class),
+                            featureEvidence, qualityPrior);
                 }).list();
         long totalPages = Math.ceilDiv(total, size);
         var evidence = candidates.stream().filter(candidate -> candidate.evidence() != null)
                 .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::evidence));
         var watchlistEvidence = candidates.stream().filter(candidate -> candidate.watchlistDirectorId() != null)
                 .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::watchlistDirectorId));
+        var featureEvidence = candidates.stream().filter(candidate -> candidate.featureEvidence() != null)
+                .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::featureEvidence));
+        var qualityPriorEvidence = candidates.stream().filter(candidate -> candidate.qualityPrior() != null)
+                .collect(Collectors.toMap(candidate -> candidate.film().id(), RecommendationCandidate::qualityPrior));
         var films = summaries(candidates.stream().map(RecommendationCandidate::film).toList());
         return new RecommendationPage(films, page, size, (long) page + 1 < totalPages, total, totalPages,
-                maxRuntimeMinutes, evidence, watchlistEvidence);
+                maxRuntimeMinutes, evidence, watchlistEvidence, featureEvidence, qualityPriorEvidence);
     }
 
     private Optional<Director> directorById(long id) {
@@ -272,7 +369,8 @@ public class CatalogQueries {
     private record Director(long id, String name, String wikidataQid) {}
     private record FilmDirector(long movieId, DirectorLink director) {}
     private record MemberFilm(Film film, String status) {}
-    private record RecommendationCandidate(Film film, DirectorEvidence evidence, Long watchlistDirectorId) {}
+    private record RecommendationCandidate(Film film, DirectorEvidence evidence, Long watchlistDirectorId,
+                                           FeatureEvidence featureEvidence, QualityPriorEvidence qualityPrior) {}
 
     record DirectorLink(long id, String name) {}
     record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
@@ -280,10 +378,14 @@ public class CatalogQueries {
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                               long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
+    record FeatureEvidence(String featureType, String label, long matchedFilmCount) {}
+    record QualityPriorEvidence(BigDecimal averageRating, int numVotes) {}
     public record RecommendationPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                                      long totalItems, long totalPages, Integer maxRuntimeMinutes,
                                      Map<Long, DirectorEvidence> directorEvidence,
-                                     Map<Long, Long> watchlistEvidence) {}
+                                     Map<Long, Long> watchlistEvidence,
+                                     Map<Long, FeatureEvidence> featureEvidence,
+                                     Map<Long, QualityPriorEvidence> qualityPriorEvidence) {}
     record FilmDetails(FilmSummary movie, List<Source> sources) {}
     record DirectorDetails(Director director, List<Source> sources, CatalogPage collectedFilms) {}
     public record MemberDirectorDetails(Director director, List<Source> sources, CatalogPage collectedFilms,
