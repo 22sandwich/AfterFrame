@@ -94,6 +94,16 @@ class WikidataFilmTest {
     }
 
     @Test
+    void acceptsAnExplicitAnimeFilm() {
+        var item = json.readTree("""
+                {"labels":{"en":{"value":"Anime feature"}},"claims":{
+                  "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q20650540"}}}}]
+                }}
+                """);
+        assertEquals("Anime feature", WikidataFilm.from("Q155653", item).title());
+    }
+
+    @Test
     void rejectsAnItemOutsideTheSupportedFilmClass() {
         var item = json.readTree("""
                 {"labels":{"en":{"value":"An item"}},"claims":{}}

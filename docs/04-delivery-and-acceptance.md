@@ -187,6 +187,7 @@ The local acceptance records support the core journey on development data. Befor
 | Area | Pending work and evidence |
 | --- | --- |
 | Hosting and HTTPS (AT-09) | Choose hosting, deploy the frontend, backend, and database, then verify HTTPS, secure session cookies, monitoring, and a redeployment. |
+| Catalog (AT-03 / AT-04) | Load and verify the [pre-launch catalog manifest](trial-catalog.md#m5-pre-launch-catalog-expansion) in the hosted database before inviting participants. Count unique films and check title search and director links. |
 | Invitations and account recovery (AT-01) | Configure the trial mail provider and public request throttling. Exercise invitation redemption, verification, sign-in, and password reset against the trial URLs. |
 | Database recovery and privacy (AT-02 / AT-09) | Restore a backup into a separate database and verify the core journey, including isolation between accounts, against the restored data. Finalize the privacy notice, retention, and deletion procedure. |
 | Recommendations (AT-06 / AT-07 / AT-08) | Confirm the trial model mode and apply the [proposed limits](#proposed-trial-model-limits) if live calls are enabled. [Metatake access](05-data-sources-and-compliance.md#metatake-admission-review) is pending provider clarification; any trial with baseline recommendations and text covers needs an explicit scope decision. Confirm how the trial presents source attribution and unavailable fields. |
