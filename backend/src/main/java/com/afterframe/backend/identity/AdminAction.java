@@ -6,7 +6,8 @@ enum AdminAction {
     DISABLE_MEMBER("USER", "ACTIVE_TO_DISABLED", true),
     RESTORE_MEMBER("USER", "DISABLED_TO_ACTIVE", false),
     EDIT_MOVIE("MOVIE", null, false),
-    EDIT_DIRECTOR("DIRECTOR", null, false);
+    EDIT_DIRECTOR("DIRECTOR", null, false),
+    APPLY_CATALOG_IMPORT("CATALOG_IMPORT", "PREVIEW_TO_APPLY", true);
 
     final String targetType;
     final String changeKey;

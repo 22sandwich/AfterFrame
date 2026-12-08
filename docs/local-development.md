@@ -207,6 +207,28 @@ In the local rehearsal, the seed and expansion produced 370 films linked to 147 
 
 The [reviewed Nolan and Bong Joon-ho portraits](05-data-sources-and-compliance.md#first-reviewed-catalog-artwork) ship with the frontend and match their director page IDs through Wikidata. The homepage shows up to six recent films with text covers while film poster display is paused.
 
+### Preview and apply Wikidata imports in the Admin Console
+
+Open **Admin Console → Catalog → Wikidata imports**. A job accepts up to 500 Wikidata film QIDs separated by whitespace or commas. Each unique QID gets one result, including the number of times a duplicate was entered. Malformed inputs are rejected before the job is queued.
+
+The worker persists the preview and checks canonical QIDs, direct film classification and usable source labels. The preview does not write movies or directors. After reviewing the per-film results, approve the eligible items with a recent administrator sign-in and the confirmation dialog. This queues the saved preview and records the approval in Audit Logs. Apply preserves stable catalog IDs and reviewed metadata. A newer import supersedes an older snapshot. A conflict in one film rolls back its writes and records a failure while the rest of the job continues.
+
+The worker processes one item at a time across application instances using a PostgreSQL advisory lock. An interrupted item rolls back and can be picked up again after restart. If the source is unavailable, the preview pauses with a retry time and can be resumed from the job page. Completed items keep their status.
+
+Jobs are disabled by default. To enable them for an approved environment, set `AFTERFRAME_CATALOG_IMPORT_ENABLED=true` and set `AFTERFRAME_WIKIDATA_USER_AGENT` to the app name, version, and a maintainer contact. The worker uses the fixed Wikidata entity endpoint with `maxlag=5` and observes `Retry-After`. Review the [Wikimedia API access policy](https://www.mediawiki.org/wiki/Wikimedia_APIs/Access_policy) and [maxlag guidance](https://www.mediawiki.org/wiki/Manual:Maxlag_parameter) before enabling hosted jobs. These jobs import structured film and director data. See [AF-05](05-data-sources-and-compliance.md) for separate asset rules.
+
+The admin-only API uses `/api/admin/catalog/imports` as its base. Writes require the session's CSRF token.
+
+| Method and path | Input | Success |
+| --- | --- | --- |
+| `GET /` | Optional `beforeId` cursor | Jobs, feature availability, and the next cursor |
+| `POST /` | JSON `{"qids":["Q25188"]}` | HTTP 201 with the job ID |
+| `GET /{id}` | Job ID | Job state and per-QID results |
+| `POST /{id}/resume` | Job ID | HTTP 202 after the provider cooldown |
+| `POST /{id}/apply` | JSON `{"token":"<confirmation token>"}` | HTTP 202 and an audit record |
+
+Create the apply token using `POST /api/admin/confirmations` with the action `APPLY_CATALOG_IMPORT` and the job ID as `targetId`. Invalid inputs return HTTP 400, detail requests for missing jobs return 404, conflicting state or expired confirmations return 409, and writes in a disabled environment return 503 after authorization and confirmation checks.
+
 ## Try the catalog API
 
 After importing films, start the backend with the `local-db` profile. In a second terminal, search for a film and use the returned internal IDs to follow its director:

@@ -598,6 +598,27 @@ class MemberSessionTest {
     }
 
     @Test
+    void wikidataImportsRequireAnAdministratorAndAnEnabledEnvironment() throws Exception {
+        String path = "/api/admin/catalog/imports";
+        var input = Map.of("qids", List.of("Q25188"));
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(path).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(path).statusCode());
+            assertEquals(403, member.write("POST", path, input, member.csrf()).statusCode());
+            assertEquals(403, member.post(path + "/1/resume", Map.of(), member.csrf()).statusCode());
+            assertEquals(403, member.post(path + "/1/apply", Map.of("token", "denied"), member.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            var jobs = admin.get(path);
+            assertEquals(200, jobs.statusCode(), jobs::body);
+            assertFalse(json.readTree(jobs.body()).path("enabled").booleanValue());
+            assertEquals(403, admin.write("POST", path, input, null).statusCode());
+            assertEquals(503, admin.write("POST", path, input, admin.csrf()).statusCode());
+            assertEquals(409, admin.post(path + "/1/apply", Map.of("token", "invalid"), admin.csrf()).statusCode());
+        }
+    }
+
+    @Test
     void administratorCanReviewCatalogQualityAndEditWithoutChangingFilmIdentity() throws Exception {
         String base = "/api/admin/catalog";
         String film = base + "/movies/1";

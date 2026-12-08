@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { postIdentity, useIdentityAction } from './identity'
 
-type ConfirmationAction = 'REVOKE_INVITATION' | 'DISABLE_MEMBER' | 'RESTORE_MEMBER'
+type ConfirmationAction = 'REVOKE_INVITATION' | 'DISABLE_MEMBER' | 'RESTORE_MEMBER' | 'APPLY_CATALOG_IMPORT'
 
 export function AdminActionConfirmation({ action, targetId, title, description, onConfirm, onClose }: {
   action: ConfirmationAction

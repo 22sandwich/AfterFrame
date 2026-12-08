@@ -51,6 +51,8 @@ class IdentitySchemaTest {
         Flyway.configure().dataSource(dataSource).target("10").load().migrate();
         var auditSchema = Flyway.configure().dataSource(dataSource).target("11").load();
         assertEquals(1, auditSchema.migrate().migrationsExecuted);
+        var catalogEdits = Flyway.configure().dataSource(dataSource).target("12").load();
+        assertEquals(1, catalogEdits.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);

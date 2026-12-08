@@ -48,6 +48,7 @@ export function AdminCatalogDirectory({ kind, params }: { kind: Kind; params: UR
       <nav className="account-links" aria-label="Catalog sections">
         <a href={base + 'movies'} aria-current={isFilm ? 'page' : undefined}>Films</a>
         <a href={base + 'directors'} aria-current={isFilm ? undefined : 'page'}>Directors</a>
+        <a href={base + 'imports'}>Wikidata imports</a>
       </nav>
       <form className="audit-filters" method="get" action={base + kind}>
         <label>{isFilm ? 'Title or Wikidata QID' : 'Name or Wikidata QID'}
