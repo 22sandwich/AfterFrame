@@ -27,12 +27,14 @@ class RecommendationCandidateController {
     private final CatalogQueries catalog;
     private final OpenAiRecommendationInterpreter openAi;
     private final OpenAiUsage usage;
+    private final AiRecommendationCurator curator;
 
     RecommendationCandidateController(CatalogQueries catalog, ObjectProvider<OpenAiRecommendationInterpreter> mode,
-                                      OpenAiUsage usage) {
+                                      OpenAiUsage usage, ObjectProvider<AiRecommendationCurator> curator) {
         this.catalog = catalog;
         this.openAi = mode.getIfAvailable();
         this.usage = usage;
+        this.curator = curator.getIfAvailable();
     }
 
     @GetMapping("/api/me/recommendations/candidates")
@@ -45,6 +47,25 @@ class RecommendationCandidateController {
                     "Page must be zero or greater. Size must be between 1 and 100.");
         }
         return catalog.recommendationCandidates(member.id(), parseRuntimeLimit(maxRuntimeMinutes), page, size);
+    }
+
+    @GetMapping("/api/me/recommendations/curated")
+    AiRecommendationCurator.CuratedResponse curated(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                                    @RequestParam(required = false) String maxRuntimeMinutes) {
+        if (curator == null) {
+            return AiRecommendationCurator.CuratedResponse.unavailable();
+        }
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), false);
+    }
+
+    @PostMapping("/api/me/recommendations/curated/refresh")
+    AiRecommendationCurator.CuratedResponse refreshCurated(
+            @AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+            @RequestParam(required = false) String maxRuntimeMinutes) {
+        if (curator == null) {
+            return AiRecommendationCurator.CuratedResponse.unavailable();
+        }
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), true);
     }
 
     @PostMapping("/api/me/recommendations/interpret")

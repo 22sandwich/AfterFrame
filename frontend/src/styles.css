@@ -348,6 +348,14 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .sources li a + a, .pagination span { color: var(--muted); font-size: 0.9rem; }
 .pagination { margin-top: 1.25rem; }
 .catalog-page-summary { color: var(--muted); margin: 0 0 1rem; }
+.curated-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+.curated-header h2 { margin-bottom: 0.35rem; }
 .catalog-pagination, .catalog-page-links, .catalog-page-jump {
   display: flex;
   flex-wrap: wrap;

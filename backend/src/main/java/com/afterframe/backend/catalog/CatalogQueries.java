@@ -227,20 +227,13 @@ public class CatalogQueries {
                     ) interest ON true
                 ), weighted AS (
                     SELECT s.*,
-                           CASE WHEN active_weight > 0 THEN
-                               (coalesce(s.feat_norm * 0.35, 0)
-                                + coalesce(s.dir_norm * 0.25, 0)
-                                + coalesce(s.imdb_norm * 0.20, 0)
-                                + coalesce(s.era_norm * 0.20, 0)) / active_weight
-                           ELSE 0.5 END AS final_score
-                    FROM (
-                        SELECT scored.*,
-                               (CASE WHEN feat_norm IS NOT NULL THEN 0.35 ELSE 0 END)
-                               + (CASE WHEN dir_norm IS NOT NULL THEN 0.25 ELSE 0 END)
-                               + (CASE WHEN imdb_norm IS NOT NULL THEN 0.20 ELSE 0 END)
-                               + (CASE WHEN era_norm IS NOT NULL THEN 0.20 ELSE 0 END) AS active_weight
-                        FROM scored
-                    ) s
+                           0.5
+                           + coalesce((s.dir_norm - 0.5) * 0.45, 0)
+                           + coalesce((s.feat_norm - 0.5) * 0.35, 0)
+                           + (CASE WHEN s.watchlist_director_id IS NOT NULL AND s.dir_norm IS NULL THEN 0.065 ELSE 0 END)
+                           + coalesce((s.era_norm - 0.5) * 0.15, 0)
+                           + coalesce((s.imdb_norm - 0.5) * 0.10, 0) AS final_score
+                    FROM scored s
                 ), diversified AS (
                     SELECT w.*,
                            CASE WHEN w.final_score > 0.5 THEN 0
@@ -255,9 +248,7 @@ public class CatalogQueries {
                     FROM weighted w
                 )
                 SELECT d.*,
-                       -- Explain the tie-break only when this film passes an otherwise earlier candidate.
-                       CASE WHEN d.id > min(d.id) FILTER (WHERE d.watchlist_director_id IS NULL)
-                                        OVER (PARTITION BY d.score_tier, d.director_wave, d.final_score)
+                       CASE WHEN d.watchlist_director_id IS NOT NULL AND d.dir_norm IS NULL
                             THEN d.watchlist_director_id END AS watchlist_evidence_director_id
                 FROM diversified d
                 ORDER BY d.score_tier ASC, d.director_wave ASC, d.final_score DESC,
@@ -295,6 +286,68 @@ public class CatalogQueries {
         var films = summaries(candidates.stream().map(RecommendationCandidate::film).toList());
         return new RecommendationPage(films, page, size, (long) page + 1 < totalPages, total, totalPages,
                 maxRuntimeMinutes, evidence, watchlistEvidence, featureEvidence, qualityPriorEvidence);
+    }
+
+    public List<TasteSignal> memberTasteProfile(long owner, int limit) {
+        return jdbc.sql("""
+                SELECT m.id, m.title, m.year,
+                       (SELECT string_agg(d.display_name, ', ' ORDER BY lower(d.display_name), d.id)
+                        FROM movie_directors md JOIN directors d ON d.id = md.director_id
+                        WHERE md.movie_id = m.id) AS directors,
+                       um.status,
+                       mr.half_stars
+                FROM movies m
+                LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = :owner
+                LEFT JOIN movie_ratings mr ON mr.movie_id = m.id AND mr.user_id = :owner
+                WHERE um.movie_id IS NOT NULL OR mr.movie_id IS NOT NULL
+                ORDER BY (mr.half_stars IS NOT NULL) DESC,
+                         coalesce(mr.half_stars, 0) DESC,
+                         GREATEST(coalesce(mr.updated_at, '-infinity'::timestamptz),
+                                  coalesce(um.updated_at, '-infinity'::timestamptz)) DESC,
+                         m.id ASC
+                LIMIT :limit
+                """)
+                .param("owner", owner)
+                .param("limit", limit)
+                .query((row, index) -> new TasteSignal(
+                        row.getLong("id"),
+                        row.getString("title"),
+                        row.getObject("year", Integer.class),
+                        row.getString("directors"),
+                        row.getString("status"),
+                        row.getObject("half_stars", Integer.class)))
+                .list();
+    }
+
+    public String memberTasteFingerprint(long owner) {
+        return jdbc.sql("""
+                SELECT concat_ws('|',
+                    (SELECT count(*) FROM user_movies WHERE user_id = :owner),
+                    coalesce((SELECT extract(epoch FROM max(updated_at))::text FROM user_movies WHERE user_id = :owner), '0'),
+                    (SELECT count(*) FROM movie_ratings WHERE user_id = :owner),
+                    coalesce((SELECT extract(epoch FROM max(updated_at))::text FROM movie_ratings WHERE user_id = :owner), '0')
+                )
+                """)
+                .param("owner", owner)
+                .query(String.class)
+                .single();
+    }
+
+    public Map<Long, List<String>> candidateGenres(List<Long> movieIds) {
+        if (movieIds.isEmpty()) {
+            return Map.of();
+        }
+        return jdbc.sql("""
+                SELECT movie_id, label
+                FROM movie_features
+                WHERE movie_id IN (:ids) AND feature_type = 'GENRE'
+                ORDER BY movie_id, label
+                """)
+                .param("ids", movieIds)
+                .query((row, index) -> Map.entry(row.getLong("movie_id"), row.getString("label")))
+                .list().stream()
+                .collect(Collectors.groupingBy(Map.Entry::getKey,
+                        Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
     private Optional<Director> directorById(long id) {
@@ -388,9 +441,10 @@ public class CatalogQueries {
     private record RecommendationCandidate(Film film, DirectorEvidence evidence, Long watchlistDirectorId,
                                            FeatureEvidence featureEvidence, QualityPriorEvidence qualityPrior) {}
 
-    record DirectorLink(long id, String name) {}
-    record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
-                       List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes) {}
+    public record DirectorLink(long id, String name) {}
+    public record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
+                              List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes) {}
+    public record TasteSignal(long movieId, String title, Integer year, String directors, String status, Integer halfStars) {}
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                               long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}
