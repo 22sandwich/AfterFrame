@@ -268,6 +268,26 @@ The owner approved the [Admin Console scope](02-product-requirements.md#m5-admin
 - Add [catalog operations](https://github.com/22sandwich/AfterFrame/issues/71), [Wikidata imports](https://github.com/22sandwich/AfterFrame/issues/72), [asset rights](https://github.com/22sandwich/AfterFrame/issues/73), [AI usage](https://github.com/22sandwich/AfterFrame/issues/74), and [system status](https://github.com/22sandwich/AfterFrame/issues/75) in dependency order. Finish with [site settings](https://github.com/22sandwich/AfterFrame/issues/76).
 - Verify each slice independently. The first slice uses AT-02 for server-side access and privacy regression checks and AT-09 for HTTPS direct navigation.
 
+### M5 staging acceptance record
+
+Staging verification on 2026-12-09 covered Railway staging (`web` public HTTPS + private `api` and `Postgres`) deployed through `main` at `d452ad1` (including the 5,000-film catalog PR #62, Admin Console PRs #77–#87, numbered Admin Catalog pagination [PR #89](https://github.com/22sandwich/AfterFrame/pull/89), and public auth rate limiting + `/privacy` [PR #91](https://github.com/22sandwich/AfterFrame/pull/91); 73 backend tests and the production frontend build passed).
+
+| Area | Staging result |
+| --- | --- |
+| Hosting, HTTPS, and Admin Console (AT-09 / FR-12) | Public HTTPS (`web-staging-189e9299.up.railway.app`) and private `api`/`Postgres` networking are active. All Admin Console read views (`Overview`, `Users`, `Invitations`, `Catalog`, `Wikidata imports`, `Assets`, `AI Usage`, `System`, `Settings`, `Audit Logs`) verified healthy; anonymous access to admin APIs returned `401`, member access returned `403`. |
+| 5,000-film catalog and pagination (AT-03 / AT-04) | Staging holds 5,000 films and 2,956 directors. Public catalog verified at 278 pages (18/page), including last page and English/Chinese/Spanish searches for **Inception**; Recommendations verified at 834 pages. Admin Catalog Films verified at `5,000 films · Page 1 of 200` (first/last page, `Go to page` jump to 42 with reload persistence, `Missing runtime` filtered paging `561 films · Page 1 of 23` and filter reset, plus 375×812 mobile viewport); Admin Catalog Directors verified at `2,956 directors · Page 1 of 119` (first/last page). |
+| Invitations and account recovery mail (AT-01 / FR-01 / FR-02) | Live Resend verification email, invitation redemption, member sign-in, live password-reset email, new-password login, and old-password `401` rejection passed on staging. |
+| Auth throttling and privacy notice (AT-01 / AT-02 / AF-05) | Per-IP sliding-window throttling (`AuthRateLimitFilter`) and the public `/privacy` notice page (plus site footer link) deployed in [PR #91](https://github.com/22sandwich/AfterFrame/pull/91). Staging `/privacy` returned HTTP 200 with all privacy, recommendation-usage, retention, and deletion sections rendered. |
+| Backup and isolated restore drill (AT-02 / AT-09) | Inspected Railway staging Postgres (`ghcr.io/railwayapp-templates/postgres-ssl:18`): Railway Hobby does not include Volume Backups (0 snapshots). Ran a logical `pg_dump` (`2026-12-08T18:46:40Z` UTC, closing the temporary public TCP proxy immediately afterward) and restored into an isolated local `ghcr.io/railwayapp-templates/postgres-ssl:18` container (`2026-12-08T18:48:09Z` UTC; note: restore requires the matching `postgres-ssl:18` image because older local `postgres:18` digests reject `pg_attver`). Verified Flyway 17/17 migrations with zero duplicates on boot, 5,000 films / 2,956 directors, `UP` health, public browse (`5,000` / `278` pages), and synthetic two-member login + cross-account viewing/rating/note isolation (`204`/`0`/`403`). Recorded both `POSTGRES_LOGICAL_BACKUP` and `ISOLATED_POSTGRES_RESTORE` in Staging Admin `System`, where both now show `Recent · Passed`. |
+
+M5 remains open pending the remaining pre-trial and launch items:
+
+- Enable `AFTERFRAME_AUTH_RATE_LIMIT_TRUST_FORWARDED_FOR=true` on the Railway staging `api` service (behind Caddy) and confirm Railway/Resend operational alerting.
+- Complete a live-staging two-test-account cross-isolation check with approved test accounts and synthetic viewing records (supplementing the restored-database isolation drill above).
+- Verify any remaining Admin Console write operations needed online (maintenance mode, account disable/re-enable, asset withdrawal, and audit trails) in a controlled test window and restore staging defaults afterward.
+- Run the [invited-trial participant walkthrough](#invited-trial-participant-walkthrough) with 5–10 invited friends and record outcomes.
+- Confirm pre-launch scope with the owner: expanding from 5,000 to ~10,000 films, cutting over to `afterframefilm.com`, enabling live AI model quotas/budgets, and clearing the remaining [AF-05 Go / No-Go checklist](05-data-sources-and-compliance.md#03-pre-release-go--no-go-checklist) items.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.
