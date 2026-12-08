@@ -179,7 +179,9 @@ class OpenAiRecommendationInterpreterTest {
                 exchange.getRequestBody().readAllBytes();
                 String content = """
                         {"maxRuntimeMinutes":120,"minYear":1999,"maxYear":1990,
-                         "keywords":["Hong Kong","drama","Wong Kar-wai","romance","1990s","extra-sixth"]}
+                         "languages":["Spanish-language"],
+                         "countries":["Spain"],
+                         "keywords":["drama","Wong Kar-wai","romance","thriller","action","extra-sixth"]}
                         """;
                 String reply = """
                         {"id":"fixture-parse","object":"chat.completion","created":1,"model":"gpt-6-luna",
@@ -201,8 +203,10 @@ class OpenAiRecommendationInterpreterTest {
             assertEquals(120, parsed.filters().maxRuntimeMinutes());
             assertEquals(1990, parsed.filters().minYear());
             assertEquals(1999, parsed.filters().maxYear());
+            assertEquals(List.of("Spanish"), parsed.filters().languages());
+            assertEquals(List.of("Spain"), parsed.filters().countries());
             assertEquals(5, parsed.filters().keywords().size());
-            assertEquals("Hong Kong", parsed.filters().keywords().getFirst());
+            assertEquals("drama", parsed.filters().keywords().getFirst());
             assertEquals(180, parsed.inputTokens());
             assertEquals(35, parsed.outputTokens());
         } finally {

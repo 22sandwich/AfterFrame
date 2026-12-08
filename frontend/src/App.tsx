@@ -277,6 +277,8 @@ function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onCle
   if (filters.minYear !== null && filters.maxYear !== null) chips.push(`${filters.minYear}–${filters.maxYear}`)
   else if (filters.minYear !== null) chips.push(`From ${filters.minYear}`)
   else if (filters.maxYear !== null) chips.push(`Up to ${filters.maxYear}`)
+  if (filters.languages?.length) chips.push(filters.languages.join(', '))
+  if (filters.countries?.length) chips.push(filters.countries.join(', '))
   if (filters.keywords.length) chips.push(filters.keywords.join(', '))
 
   return (

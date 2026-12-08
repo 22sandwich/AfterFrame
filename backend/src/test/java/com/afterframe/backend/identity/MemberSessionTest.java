@@ -1860,9 +1860,10 @@ class MemberSessionTest {
             assertEquals(400, member.post("/api/me/recommendations/ask", Map.of("prompt", "   "), member.csrf()).statusCode());
             assertEquals(503, member.post("/api/me/recommendations/ask", Map.of("prompt", "90s drama"), member.csrf()).statusCode());
 
-            var askMatches = catalog.askCandidates(owner, 120, 1990, 2005, List.of("drama"), 10);
+            var askMatches = catalog.askCandidates(owner, 120, 1990, 2005, List.of(), List.of(), List.of("drama"), 10);
             assertTrue(askMatches.stream().allMatch(f -> f.runtimeMinutes() != null && f.runtimeMinutes() <= 120));
             assertTrue(askMatches.stream().allMatch(f -> f.year() != null && f.year() >= 1990 && f.year() <= 2005));
+            assertTrue(catalog.askCandidates(owner, null, null, null, List.of("NonexistentLanguage"), List.of(), List.of(), 10).isEmpty());
         } finally {
             jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 2");
             jdbc.update("DELETE FROM user_movies WHERE movie_id = 1");

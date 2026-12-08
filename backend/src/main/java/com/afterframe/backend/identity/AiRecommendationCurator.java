@@ -115,7 +115,7 @@ class AiRecommendationCurator {
         }
         var filters = parsed.filters();
         var candidates = catalog.askCandidates(owner, filters.maxRuntimeMinutes(), filters.minYear(),
-                filters.maxYear(), filters.keywords(), CANDIDATE_POOL_SIZE);
+                filters.maxYear(), filters.languages(), filters.countries(), filters.keywords(), CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
             return new AskResponse(filters, List.of(), Map.of(),
                     "No unwatched films in the catalog match all of your constraints.");
@@ -137,7 +137,11 @@ class AiRecommendationCurator {
         var result = reranker.rerankForPrompt(prompt, taste, candidates, genres, filters.maxRuntimeMinutes());
         usage.finish(rerankReservation, result.outcome(), result.inputTokens(), result.outputTokens());
 
-        if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED || result.picks().isEmpty()) {
+        if (result.outcome() == OpenAiUsage.Outcome.SUCCEEDED && result.picks().isEmpty()) {
+            return new AskResponse(filters, List.of(), Map.of(),
+                    "No unwatched films in the catalog closely match your request.");
+        }
+        if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED) {
             return new AskResponse(filters, candidates.stream().limit(6).toList(), Map.of(),
                     "Showing catalog matches for your filters.");
         }
