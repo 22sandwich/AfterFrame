@@ -13,6 +13,7 @@ AfterFrame is an online film journal and personalized AI recommendation website 
 | Authentication and recovery | On 2026-12-02, the owner chose option A in the project chat. Invited members verify their email address and sign in with email and password. Recovery uses a time-limited, single-use reset link sent to that verified address. The owner later set the minimum password length to eight characters in the same chat. |
 | Film exploration | Search films, view details, follow a director link, and browse all of that director's films collected by the platform. |
 | Spanish title search | On 2026-12-04, the owner confirmed that the Wikidata importer should include available Spanish labels and aliases in search. As with Chinese, missing names remain absent. UI copy remains English-first. |
+| Pre-launch catalog target | On 2026-12-05, the owner asked for approximately 5,000 distinct films before launch and suggested a six-group allocation. See the [catalog scope and verification](trial-catalog.md#m5-pre-launch-catalog-expansion). Treat the allocation as an editorial target. |
 | Personal records | Watched/watchlist status, ratings, viewing dates, and reviews/notes. Data is private by default and isolated by account. |
 | Rating scale | On 2026-12-02, the owner chose option A in the project chat: 0.5 to 5 stars in half-star increments. |
 | Recommendations | Prioritize personal ratings, notes, and director signals. Metatake supplies available interpretations and related candidates; Spring AI provides natural-language interaction and sourced explanations. |
