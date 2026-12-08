@@ -288,6 +288,14 @@ M5 remains open pending the remaining pre-trial and launch items:
 - Run the [invited-trial participant walkthrough](#invited-trial-participant-walkthrough) with 5–10 invited friends and record outcomes.
 - Confirm pre-launch scope with the owner: expanding from 5,000 to ~10,000 films, cutting over to `afterframefilm.com`, enabling live AI model quotas/budgets, and clearing the remaining [AF-05 Go / No-Go checklist](05-data-sources-and-compliance.md#03-pre-release-go--no-go-checklist) items.
 
+### Planned recommendation engine upgrade
+
+On 2026-12-09, the owner confirmed upgrading the recommendation engine from director-only ordering to a multi-signal, diversity-controlled noncommercial ranking pipeline (not yet implemented). Deliver in bounded slices:
+
+1. **Data foundation & compliance review (PR 1 — FR-03, FR-04, FR-08, AF-05):** Verify current [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/) terms and record the noncommercial internal-prior boundary in [AF-05](05-data-sources-and-compliance.md#01-external-source-admission-matrix). Add Flyway migrations and one-off importers to enrich the 5,000-film catalog with Wikidata (CC0) genres (`P136`), countries (`P495`), original languages (`P364`), and key credits (`P58`/`P161`), plus IMDb `title.ratings.tsv.gz` (`averageRating`, `numVotes`) matched by `P345` IMDb ID.
+2. **Multi-signal ranking, diversity capping & reasons (PR 2 — FR-08, AT-02, AT-06):** Upgrade `CatalogQueries` recommendation ranking to combine personal multi-feature preferences (35% experimental weight across genre/decade/country/language/credits), Bayesian-smoothed director rating averages (25%), IMDb Bayesian quality prior (20%, replacing the disabled Metatake slot for the noncommercial trial), and watchlist/era signals (20%) with missing-signal weight redistribution and per-page director diversity capping (limiting consecutive/per-page dominance by a single director). Preserve watched exclusion, hard runtime validation, deterministic tie-breaking, and cross-account isolation, and display multi-factor traceable reasons on recommendation cards.
+3. **Expanded natural-language constraints & watchlist confirmation (PR 3, optional follow-up — FR-10, AT-08):** Extend the GPT-6 Luna interpreter and UI to support structured genre/decade/region constraints and explicit confirmation before saving recommended films to the watchlist.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

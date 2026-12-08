@@ -15,6 +15,7 @@ This is a technical source-admission checklist, not legal advice. License descri
 | [Metatake](https://metatake.net/terms) | Kindred Films, original interpretations, TakeScore; recommendation enrichment and source explanation only. | Source states CC BY-NC 4.0 for original reviews; noncommercial use, attribution/backlinks, traffic limits, no bulk mirroring. Recheck applicable scope before enabling. |
 | [TMDB](https://www.themoviedb.org/api-terms-of-use) | Not a current dependency for base data, posters, or reviews. | Source describes AI/ML-use restrictions; disabled before applicable written permission. |
 | [MovieLens 25M](https://files.grouplens.org/datasets/movielens/ml-25m-README.html) | Candidate for later offline algorithm experiments only. | Recheck research, redistribution, and commercial-use terms; excluded from v1.0 online use. |
+| [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/) | `title.ratings.tsv.gz` (`averageRating`, `numVotes`) matched by `P345` IMDb ID strictly as an internal recommendation quality prior. | Owner confirmed noncommercial invite-only use on 2026-12-09 (not yet imported). Recheck official personal/noncommercial terms before ingestion; no commercial use, no public dataset redistribution or bulk download endpoint; keep replaceable if commercialization is ever considered. |
 
 API reference retained from the source: [Metatake API](https://metatake.net/api).
 
