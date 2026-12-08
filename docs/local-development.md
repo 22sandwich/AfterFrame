@@ -179,9 +179,9 @@ $env:AFTERFRAME_WIKIDATA_USER_AGENT = 'AfterFrameCatalog/0.1 (maintainer@example
 java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids=Q25188,Q13417189
 ```
 
-Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. The inline option accepts up to ten explicit QIDs with a supported direct Wikidata film classification (`film` or `animated short film`). Launch the backend with `local-db` alone for normal development.
+Replace the example email with your own contact. On macOS/Linux, use `export AFTERFRAME_WIKIDATA_USER_AGENT='AfterFrameCatalog/0.1 (maintainer@example.org)'` and the same Java command. The import applies pending Flyway migrations, runs without an HTTP server, and exits after reporting the result. The inline option accepts up to ten explicit QIDs. Launch the backend with `local-db` alone for normal development.
 
-The command fetches structured facts in serial batches. It fetches shared director data once per batch and stores each completed batch in PostgreSQL for offline reuse. A repeat run explicitly refreshes the selected facts. Each request has a timeout, and transient errors receive bounded retries with backoff.
+The import accepts direct Wikidata film, animated short film, and anime film classifications. The command fetches structured facts in serial batches, requests compressed responses, and stores each completed batch in PostgreSQL for offline reuse. It fetches only director labels, once per director per batch. A repeat run explicitly refreshes the selected facts. Each request has a timeout, and transient errors receive bounded retries with backoff.
 
 The import keeps stable internal IDs matched by Wikidata QID and links directors by QID. It stores available English (`en`), Chinese (`zh`, `zh-*`), and Spanish (`es`, `es-*`) labels and aliases, plus Wikidata original-title claims (`P1476`). Missing localized names stay absent. Rerun the same QID batches to refresh variants for existing films. Search matches stored titles case-insensitively and preserves accent distinctions, so use a spelling present in the data.
 
@@ -197,7 +197,7 @@ Load the [24-film trial seed](trial-catalog.md#import-rehearsal) first. Run the 
 java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-import --film-qids-file=../docs/catalog-expansion-qids.txt
 ```
 
-The UTF-8 manifest accepts one film QID per line, blank lines, and `#` comments. The importer validates the whole list before requests, deduplicates QIDs, and commits up to ten films per transaction. If a batch fails, earlier batches remain committed and the log identifies the failed batch. After addressing the error, rerun the same manifest. Existing film IDs and member records are retained.
+The UTF-8 manifest accepts one film QID per line, blank lines, and `#` comments. The importer validates the whole list before requests and deduplicates QIDs. It defaults to ten films per transaction. For manifest imports, `--film-batch-size` accepts 1 to 50 and can reduce repeated Wikidata requests for large lists. If a batch fails, earlier batches remain committed and the log identifies the failed batch. After addressing the error, rerun the same manifest. Existing film IDs and member records are retained.
 
 The proposed expansion covers multiple decades, regions, and languages. Wikipedia page metadata was used to locate candidate QIDs, and Wikidata supplies the imported film data. The selected items have the direct film classification expected by the importer, a display title, a release year, and a director. Posters and director photos have their own rights review.
 
