@@ -57,6 +57,8 @@ class IdentitySchemaTest {
         assertEquals(1, importJobs.migrate().migrationsExecuted);
         var assets = Flyway.configure().dataSource(dataSource).target("14").load();
         assertEquals(1, assets.migrate().migrationsExecuted);
+        var aiUsage = Flyway.configure().dataSource(dataSource).target("15").load();
+        assertEquals(1, aiUsage.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);
@@ -65,6 +67,7 @@ class IdentitySchemaTest {
         assertEquals(3L, jdbc.queryForObject("SELECT count(*) FROM catalog_assets WHERE state = 'APPROVED'", Long.class));
         assertEquals(0L, jdbc.queryForObject("SELECT revision FROM ai_application_policy WHERE id = 1", Long.class));
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM ai_request_ledger", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM system_recovery_evidence", Long.class));
     }
 
     @Test

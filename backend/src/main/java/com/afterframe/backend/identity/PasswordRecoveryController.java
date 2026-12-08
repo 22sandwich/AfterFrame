@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,12 +33,12 @@ import org.springframework.web.server.ResponseStatusException;
 class PasswordRecoveryController {
     private static final Logger log = LoggerFactory.getLogger(PasswordRecoveryController.class);
     private final PasswordRecovery recovery;
-    private final MailSender mail;
+    private final AccountMailDelivery mail;
     private final ExecutorService executor;
     private final String senderAddress;
     private final URI frontendOrigin;
 
-    PasswordRecoveryController(PasswordRecovery recovery, MailSender mail,
+    PasswordRecoveryController(PasswordRecovery recovery, AccountMailDelivery mail,
                                @Qualifier("passwordResetMailExecutor") ExecutorService executor,
                                @Value("${afterframe.password-reset.from:${afterframe.registration.from:}}") String sender,
                                @Value("${afterframe.password-reset.frontend-origin:http://127.0.0.1:5173}") String origin) {
@@ -81,7 +80,7 @@ class PasswordRecoveryController {
                 URI link = frontendOrigin.resolve("/reset-password#token=" + delivery.token());
                 message.setText("Open this link to choose a new password for AfterFrame.\n\n" + link
                         + "\n\nIf you did not request a reset, you can ignore this email.");
-                mail.send(message);
+                mail.send(AccountMailDelivery.Flow.PASSWORD_RESET, message);
             });
         } catch (RuntimeException exception) {
             log.warn("Password reset delivery could not be completed.");
