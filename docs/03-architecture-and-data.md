@@ -70,6 +70,8 @@ These are source-baseline integration constraints, not a current license verific
 
 Experimental weights: personal preference 35%, director 25%, Metatake 20%, other 20%. This is a hypothesis for testing, not an approved formula. Missing features should not automatically score zero; redistribute available signals and record fallback behavior.
 
+On 2026-12-09, the owner confirmed an updated noncommercial ranking plan while Metatake remains disabled (not yet implemented): enrich catalog films from Wikidata (CC0) with genres (`P136`), countries (`P495`), original languages (`P364`), and key credits (`P58`/`P161`); import IMDb Non-Commercial Datasets (`title.ratings.tsv.gz`) strictly as an internal Bayesian quality prior; apply Bayesian smoothing to director rating averages; redistribute weights when signals are missing; and apply per-page director diversity capping so one director cannot dominate the first page. Weights remain experimental and replaceable, and watched exclusion, hard-constraint validation, and server-side ownership isolation remain unchanged.
+
 ### Suggested restricted tool contracts
 
 | Tool | Input → output | Security constraint |
