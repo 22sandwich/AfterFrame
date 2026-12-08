@@ -291,6 +291,10 @@ class CatalogApiTest {
                 INSERT INTO movie_imdb_ratings (movie_id, imdb_id, average_rating, num_votes)
                 VALUES (1, 'tt0000001', 8.7, 250000)
                 """);
+        jdbc.update("""
+                INSERT INTO movie_posters (movie_id, provider, tmdb_id, poster_path)
+                VALUES (1, 'tmdb', 843, '/test-poster.jpg')
+                """);
         try {
             var browse = get("/api/movies/browse", 200).path("items");
             JsonNode unrated = browse.get(0);
@@ -298,14 +302,18 @@ class CatalogApiTest {
             assertEquals(2, unrated.path("id").longValue());
             assertTrue(unrated.path("imdbRating").isNull());
             assertTrue(unrated.path("imdbVotes").isNull());
+            assertTrue(unrated.path("posterUrl").isNull());
             assertEquals(1, rated.path("id").longValue());
             assertEquals(8.7, rated.path("imdbRating").doubleValue(), 0.001);
             assertEquals(250000, rated.path("imdbVotes").intValue());
+            assertEquals("https://image.tmdb.org/t/p/w342/test-poster.jpg", rated.path("posterUrl").stringValue());
 
             JsonNode details = get("/api/movies/1", 200).path("movie");
             assertEquals(8.7, details.path("imdbRating").doubleValue(), 0.001);
             assertEquals(250000, details.path("imdbVotes").intValue());
+            assertEquals("https://image.tmdb.org/t/p/w342/test-poster.jpg", details.path("posterUrl").stringValue());
         } finally {
+            jdbc.update("DELETE FROM movie_posters WHERE movie_id = 1");
             jdbc.update("DELETE FROM movie_imdb_ratings WHERE movie_id = 1");
         }
     }

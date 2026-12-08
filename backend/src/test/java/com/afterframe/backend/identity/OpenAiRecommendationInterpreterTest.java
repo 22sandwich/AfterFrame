@@ -154,9 +154,9 @@ class OpenAiRecommendationInterpreterTest {
                     50L, "In the Mood for Love", 2000, "Wong Kar-wai", "WATCHLIST", null));
             var candidates = List.of(
                     new CatalogQueries.FilmSummary(101L, "Q101", "Chungking Express", null, 1994, 102,
-                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("8.0"), 100000),
+                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("8.0"), 100000, null),
                     new CatalogQueries.FilmSummary(102L, "Q102", "Fallen Angels", null, 1995, 99,
-                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("7.6"), 50000));
+                            List.of(new CatalogQueries.DirectorLink(1L, "Wong Kar-wai")), new BigDecimal("7.6"), 50000, null));
             var result = reranker.rerank(taste, candidates, Map.of(101L, List.of("romance film")), 120);
 
             assertEquals(OpenAiUsage.Outcome.SUCCEEDED, result.outcome());

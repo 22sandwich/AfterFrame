@@ -36,6 +36,7 @@ type Film = {
   directors: Director[]
   imdbRating?: number | null
   imdbVotes?: number | null
+  posterUrl?: string | null
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type CountedFilmPage = PageTotals<Film> & { size: number }
@@ -162,8 +163,15 @@ function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: Film
 function FilmCard({ film, heading: Heading = 'h2', children }: {
   film: Film; heading?: 'h2' | 'h3'; children?: ReactNode
 }) {
+  const [posterFailed, setPosterFailed] = useState(false)
+  const showPoster = Boolean(film.posterUrl) && !posterFailed
   return (
-    <li className="recommendation-card">
+    <li className={showPoster ? 'recommendation-card has-poster' : 'recommendation-card'}>
+      {showPoster && (
+        <a className="film-poster-cover" href={`/movies/${film.id}`} tabIndex={-1} aria-hidden="true">
+          <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+        </a>
+      )}
       <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
       <div className="recommendation-details">
         <p>
@@ -174,6 +182,16 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
         {children}
       </div>
     </li>
+  )
+}
+
+function FilmDetailPoster({ title, posterUrl }: { title: string; posterUrl?: string | null }) {
+  const [failed, setFailed] = useState(false)
+  if (!posterUrl || failed) return null
+  return (
+    <figure className="catalog-artwork film-detail-poster">
+      <img src={posterUrl} alt={`${title} poster`} decoding="async" onError={() => setFailed(true)} />
+    </figure>
   )
 }
 
@@ -585,11 +603,14 @@ function FilmPageView({ id }: { id: string }) {
     <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
       {({ movie, sources }) => (
         <>
-          <header className="hero">
-            <h1>{movie.title}</h1>
-            {movie.originalTitle && movie.originalTitle !== movie.title && (
-              <p className="original-title">{movie.originalTitle}</p>
-            )}
+          <header className="hero artwork-hero">
+            <div>
+              <h1>{movie.title}</h1>
+              {movie.originalTitle && movie.originalTitle !== movie.title && (
+                <p className="original-title">{movie.originalTitle}</p>
+              )}
+            </div>
+            <FilmDetailPoster title={movie.title} posterUrl={movie.posterUrl} />
           </header>
           <dl className="facts">
             <div><dt>Release year</dt><dd>{movie.year ?? 'Unknown'}</dd></div>
@@ -729,7 +750,10 @@ export function App() {
       <main>{page}</main>
       <footer className="site-footer">
         <a href="/privacy" aria-current={pathname === '/privacy' ? 'page' : undefined}>Privacy &amp; data</a>
-        <span>Information courtesy of <a href="https://www.imdb.com">IMDb</a>.</span>
+        <span className="footer-attributions">
+          Information courtesy of <a href="https://www.imdb.com">IMDb</a>. This product uses the{' '}
+          <a href="https://www.themoviedb.org">TMDB</a> API but is not endorsed or certified by TMDB.
+        </span>
       </footer>
     </div>
   )

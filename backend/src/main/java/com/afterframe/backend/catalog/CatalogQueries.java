@@ -481,12 +481,22 @@ public class CatalogQueries {
                 .query((result, row) -> new FilmImdbRating(result.getLong("movie_id"),
                         new ImdbRating(result.getBigDecimal("average_rating"), result.getInt("num_votes"))))
                 .list().stream().collect(Collectors.toMap(FilmImdbRating::movieId, FilmImdbRating::rating));
+        Map<Long, String> posters = jdbc.sql("""
+                SELECT movie_id, poster_path
+                FROM movie_posters
+                WHERE movie_id IN (:ids)
+                """)
+                .param("ids", ids)
+                .query((result, row) -> Map.entry(result.getLong("movie_id"),
+                        "https://image.tmdb.org/t/p/w342" + result.getString("poster_path")))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         return films.stream().map(film -> {
             ImdbRating rating = ratings.get(film.id());
             return new FilmSummary(film.id(), film.wikidataQid(), film.title(), film.originalTitle(), film.year(),
                     film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()),
                     rating == null ? null : rating.averageRating(),
-                    rating == null ? null : rating.numVotes());
+                    rating == null ? null : rating.numVotes(),
+                    posters.get(film.id()));
         }).toList();
     }
 
@@ -523,7 +533,7 @@ public class CatalogQueries {
 
     public record DirectorLink(long id, String name) {}
     public record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
-                              List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes) {}
+                              List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl) {}
     public record TasteSignal(long movieId, String title, Integer year, String directors, String status, Integer halfStars) {}
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                               long totalItems, long totalPages) {}
