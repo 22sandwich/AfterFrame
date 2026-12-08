@@ -61,6 +61,8 @@ class IdentitySchemaTest {
         assertEquals(1, aiUsage.migrate().migrationsExecuted);
         var system = Flyway.configure().dataSource(dataSource).target("16").load();
         assertEquals(1, system.migrate().migrationsExecuted);
+        var settings = Flyway.configure().dataSource(dataSource).target("17").load();
+        assertEquals(1, settings.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);
@@ -73,6 +75,8 @@ class IdentitySchemaTest {
         assertEquals(1L, jdbc.queryForObject("""
                 SELECT count(*) FROM site_settings WHERE revision = 0 AND NOT registration_paused AND NOT maintenance_mode
                 """, Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movie_features", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movie_imdb_ratings", Long.class));
     }
 
     @Test

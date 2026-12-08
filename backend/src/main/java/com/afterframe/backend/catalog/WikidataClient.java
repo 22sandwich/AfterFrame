@@ -26,20 +26,37 @@ final class WikidataClient implements AutoCloseable {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final JsonMapper json = JsonMapper.builder().build();
     private final String userAgent;
-    private long lastRequestNanos = System.nanoTime() - Duration.ofSeconds(1).toNanos();
+    private final String endpoint;
+    private final Duration requestInterval;
+    private long lastRequestNanos;
 
     WikidataClient(String userAgent) {
+        this(userAgent, ENDPOINT, Duration.ofSeconds(1));
+    }
+
+    WikidataClient(String userAgent, String endpoint, Duration requestInterval) {
         if (userAgent.isBlank()) {
             throw new IllegalArgumentException("Set AFTERFRAME_WIKIDATA_USER_AGENT to a client name and contact URL or email.");
         }
         this.userAgent = userAgent;
+        this.endpoint = endpoint;
+        this.requestInterval = requestInterval;
+        this.lastRequestNanos = System.nanoTime() - requestInterval.toNanos();
     }
 
     Map<String, Entity> fetch(List<String> qids) throws IOException, InterruptedException {
         return fetch(qids, "labels%7Caliases%7Cclaims");
     }
 
+    Map<String, Entity> fetchClaims(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "claims");
+    }
+
     Map<String, Entity> fetchDirectorLabels(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "labels");
+    }
+
+    Map<String, Entity> fetchLabels(List<String> qids) throws IOException, InterruptedException {
         return fetch(qids, "labels");
     }
 
@@ -62,7 +79,7 @@ final class WikidataClient implements AutoCloseable {
 
     private JsonNode request(List<String> batch, String properties) throws IOException, InterruptedException {
         String ids = String.join("%7C", batch);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint
                         + "?action=wbgetentities&format=json&maxlag=5&props=" + properties + "&ids=" + ids))
                 .header("User-Agent", userAgent)
                 .header("Accept-Encoding", "gzip")
@@ -71,7 +88,10 @@ final class WikidataClient implements AutoCloseable {
 
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
             Duration elapsed = Duration.ofNanos(System.nanoTime() - lastRequestNanos);
-            Thread.sleep(Duration.ofSeconds(1).minus(elapsed));
+            Duration wait = requestInterval.minus(elapsed);
+            if (!wait.isNegative() && !wait.isZero()) {
+                Thread.sleep(wait);
+            }
             lastRequestNanos = System.nanoTime();
             HttpResponse<byte[]> response;
             try {
