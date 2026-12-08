@@ -353,6 +353,16 @@ Policy writes are off by default. Confirm the retention policy and rollout budge
 
 The admin-only API uses `GET /api/admin/ai-usage` for the current policy and UTC summary. Updating via `POST /api/admin/ai-usage/policy` requires CSRF, the current revision, and a recent administrator confirmation for `CHANGE_AI_POLICY` with target ID `1`. Supply `liveEnabled`, `dailyLimit` (null for the deployment default), `monthlyBudgetCents`, and the confirmation `token`. Invalid values return HTTP 400, changed revisions or invalid confirmations return 409, and disabled policy editing returns 503.
 
+## Review system status and recovery evidence
+
+Open **Admin Console → System**. Application liveness and database health use the same Spring Boot contributors as Actuator. The admin endpoint returns only a normalized health status. If PostgreSQL is unreachable, the server cannot revalidate administrator sessions and returns HTTP 503 for authenticated admin requests. Use the separately protected operational health probe to diagnose that outage. Public Actuator remains status-only.
+
+Account email shows the configured transport and separate last-send outcomes for registration and password reset. An accepted observation confirms the transport accepted the request. Inbox delivery needs separate provider evidence. Enabled flows without an observation show **Unknown**, and observations become stale after 24 hours. Loading the status makes no provider call. Mail observations store the transport, flow, result, and timestamp.
+
+Record backup or restore evidence only after checking the source. Include the observed time and the result. Backup evidence becomes stale after 48 hours and isolated restore evidence after 30 days. The newest observed entry determines each status. Confirmation and audit distinguish an operator's reported evidence from an automatic provider check. To prove recovery, restore a PostgreSQL logical dump into a separate database and verify schema history, sign-in, journal preservation, and account isolation before recording a passed drill.
+
+The admin API is `GET /api/admin/system`. Record evidence via `POST /api/admin/system/recovery-evidence` with `source`, ISO-8601 `observedAt` including an offset, boolean `succeeded`, and confirmation `token`. Obtain a token for `RECORD_RECOVERY_EVIDENCE` with target ID `1` for `RAILWAY_VOLUME_BACKUP` or `POSTGRES_LOGICAL_BACKUP`, or `2` for `ISOLATED_POSTGRES_RESTORE`. Writes require CSRF. Success returns 201 with an evidence ID, invalid input returns 400, and duplicate evidence or invalid confirmations return 409.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.

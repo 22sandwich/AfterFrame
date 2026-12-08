@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mail.MailException;
-import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,10 +23,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @ConditionalOnProperty(name = "afterframe.registration.enabled", havingValue = "true")
 class RegistrationController {
     private final EmailRegistration registration;
-    private final MailSender mail;
+    private final AccountMailDelivery mail;
     private final String senderAddress;
 
-    RegistrationController(EmailRegistration registration, MailSender mail,
+    RegistrationController(EmailRegistration registration, AccountMailDelivery mail,
                            @Value("${afterframe.registration.from}") String senderAddress) {
         this.registration = registration;
         this.mail = mail;
@@ -68,7 +67,7 @@ class RegistrationController {
         message.setSubject("Verify your email for AfterFrame");
         message.setText("Use the verification token below to finish creating your AfterFrame account.\n\n"
                 + token + "\n\nIf you did not request this email, you can ignore it.");
-        mail.send(message);
+        mail.send(AccountMailDelivery.Flow.REGISTRATION, message);
     }
 
     record VerificationRequest(String invitationCode, String email) {

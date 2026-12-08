@@ -599,6 +599,78 @@ class MemberSessionTest {
     }
 
     @Test
+    void systemStatusUsesHealthProbesAndGatesRecoveryEvidence() throws Exception {
+        String api = "/api/admin/system";
+        String evidence = api + "/recovery-evidence";
+        var probes = context.getBean(org.springframework.boot.health.registry.HealthContributorRegistry.class);
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(api).statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(api).statusCode());
+            assertEquals(403, member.write("POST", evidence, Map.of(), member.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            var response = admin.get(api);
+            assertEquals(200, response.statusCode(), response::body);
+            assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var initial = json.readTree(response.body());
+            assertEquals("UP", initial.path("application").stringValue());
+            assertEquals("UP", initial.path("database").stringValue());
+            assertEquals("DISABLED", initial.path("mail").path("registration").path("status").stringValue());
+            assertEquals("UNKNOWN", initial.path("backup").path("status").stringValue());
+            assertEquals("UNKNOWN", initial.path("restore").path("status").stringValue());
+
+            var original = probes.unregisterContributor("db");
+            probes.registerContributor("db", (org.springframework.boot.health.contributor.HealthIndicator) () ->
+                    org.springframework.boot.health.contributor.Health.down().withDetail("fixture-secret", "private").build());
+            try {
+                var down = admin.get(api);
+                assertEquals("DOWN", json.readTree(down.body()).path("database").stringValue());
+                assertFalse(down.body().contains("fixture-secret"));
+                var publicHealth = guest.get("/actuator/health");
+                assertEquals(503, publicHealth.statusCode());
+                assertFalse(publicHealth.body().contains("fixture-secret"));
+            } finally {
+                probes.unregisterContributor("db");
+                probes.registerContributor("db", original);
+            }
+
+            var now = java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+            var backup = new java.util.HashMap<String, Object>(Map.of(
+                    "source", "POSTGRES_LOGICAL_BACKUP", "succeeded", true,
+                    "observedAt", now.minusDays(3).toString()));
+            assertEquals(403, admin.write("POST", evidence, backup, null).statusCode());
+            assertEquals(409, admin.write("POST", evidence, backup, admin.csrf()).statusCode());
+            backup.put("token", userConfirmation(admin, "RECORD_RECOVERY_EVIDENCE", 2));
+            assertEquals(409, admin.write("POST", evidence, backup, admin.csrf()).statusCode());
+            backup.put("token", userConfirmation(admin, "RECORD_RECOVERY_EVIDENCE", 1));
+            var recorded = admin.write("POST", evidence, backup, admin.csrf());
+            assertEquals(201, recorded.statusCode(), recorded::body);
+            assertEquals(409, admin.write("POST", evidence, backup, admin.csrf()).statusCode());
+
+            var restore = new java.util.HashMap<String, Object>(Map.of(
+                    "source", "ISOLATED_POSTGRES_RESTORE", "succeeded", false,
+                    "observedAt", now.minusHours(1).toString()));
+            restore.put("token", userConfirmation(admin, "RECORD_RECOVERY_EVIDENCE", 2));
+            assertEquals(201, admin.write("POST", evidence, restore, admin.csrf()).statusCode());
+            var snapshot = json.readTree(admin.get(api).body());
+            assertEquals("STALE", snapshot.path("backup").path("status").stringValue());
+            assertEquals("POSTGRES_LOGICAL_BACKUP", snapshot.path("backup").path("source").stringValue());
+            assertTrue(snapshot.path("backup").path("ageSeconds").longValue() >= 259200);
+            assertEquals("FAILED", snapshot.path("restore").path("status").stringValue());
+
+            restore.put("succeeded", true);
+            restore.put("observedAt", now.plusDays(1).toString());
+            restore.put("token", userConfirmation(admin, "RECORD_RECOVERY_EVIDENCE", 2));
+            assertEquals(400, admin.write("POST", evidence, restore, admin.csrf()).statusCode());
+            restore.put("observedAt", now.minusMinutes(30).toString());
+            assertEquals(201, admin.write("POST", evidence, restore, admin.csrf()).statusCode());
+            assertEquals("RECENT", json.readTree(admin.get(api).body()).path("restore").path("status").stringValue());
+            assertEquals(3, json.readTree(admin.get("/api/admin/audit-logs?action=RECORD_RECOVERY_EVIDENCE").body())
+                    .path("items").size());
+        }
+    }
+
+    @Test
     void assetReviewControlsPublicPortraitsAndCountsDistinctCatalogItems() throws Exception {
         String adminPath = "/api/admin/assets";
         String portrait = "/api/directors/2/portrait";

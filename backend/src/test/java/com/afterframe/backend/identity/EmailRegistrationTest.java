@@ -184,6 +184,26 @@ class EmailRegistrationTest {
     }
 
     @Test
+    void systemMailObservationTracksAcceptanceFailureAndStalenessWithoutMessageData() throws Exception {
+        var delivery = context.getBean(AccountMailDelivery.class);
+        assertEquals(202, request(issue().code(), "accepted-observation@example.test"));
+        var accepted = delivery.snapshot(java.time.OffsetDateTime.now());
+        assertEquals(AccountMailDelivery.Transport.RESEND, accepted.transport());
+        assertEquals(AccountMailDelivery.State.ACCEPTED, accepted.registration().status());
+        assertEquals(503, request(issue().code(), REJECTED_RECIPIENT));
+        var failed = delivery.snapshot(java.time.OffsetDateTime.now());
+        assertEquals(AccountMailDelivery.State.FAILED, failed.registration().status());
+        assertNotNull(failed.registration().observedAt());
+        var stale = delivery.snapshot(failed.registration().observedAt().plusHours(25));
+        assertEquals(AccountMailDelivery.State.STALE, stale.registration().status());
+        assertEquals(AccountMailDelivery.State.FAILED, stale.registration().lastResult());
+        String payload = json.writeValueAsString(failed);
+        for (String secret : new String[]{REJECTED_RECIPIENT, FROM, "fixture-key", PROVIDER_ERROR}) {
+            assertFalse(payload.contains(secret));
+        }
+    }
+
+    @Test
     void sendsAResetLinkThroughResendAndAcceptsItOnce() throws Exception {
         String address = "resend-reset@example.test";
         assertEquals(202, request(issue().code(), address));
@@ -211,6 +231,8 @@ class EmailRegistrationTest {
         assertEquals(400, post("/password-reset/confirm", reset).statusCode());
         assertEquals(200, post("/login", Map.of("email", address, "password", "resend-new-pass")).statusCode());
         assertEquals(204, post("/logout", Map.of()).statusCode());
+        assertEquals(AccountMailDelivery.State.ACCEPTED, context.getBean(AccountMailDelivery.class)
+                .snapshot(java.time.OffsetDateTime.now()).passwordReset().status());
     }
 
     private static InvitationService.IssuedInvitation issue() {
