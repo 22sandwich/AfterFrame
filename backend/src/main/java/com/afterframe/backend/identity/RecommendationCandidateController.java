@@ -26,13 +26,13 @@ class RecommendationCandidateController {
             "(?:recommend unwatched films within two hours[.!?]?|推荐两小时以内、我没看过的电影[。！？]?)");
     private final CatalogQueries catalog;
     private final OpenAiRecommendationInterpreter openAi;
-    private final OpenAiRequestQuota quota;
+    private final OpenAiUsage usage;
 
     RecommendationCandidateController(CatalogQueries catalog, ObjectProvider<OpenAiRecommendationInterpreter> mode,
-                                      OpenAiRequestQuota quota) {
+                                      OpenAiUsage usage) {
         this.catalog = catalog;
         this.openAi = mode.getIfAvailable();
-        this.quota = quota;
+        this.usage = usage;
     }
 
     @GetMapping("/api/me/recommendations/candidates")
@@ -54,14 +54,19 @@ class RecommendationCandidateController {
         if (prompt == null || prompt.isBlank() || prompt.length() > 300) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a request of 1 to 300 characters.");
         }
-        if (openAi != null) {
-            quota.reserve(member.id());
-            Integer runtime = openAi.interpret(prompt.strip());
-            if (runtime == null) {
+        Long reservation = openAi == null ? null : usage.reserve(member.id());
+        if (reservation != null) {
+            var result = openAi.interpret(prompt.strip());
+            usage.finish(reservation, result);
+            if (result.outcome() == OpenAiUsage.Outcome.UNSUPPORTED) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Ask for unwatched films with a maximum runtime, such as within two hours.");
             }
-            return new InterpretedConstraints(runtime);
+            if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "The model could not return a runtime. Try again or use the manual runtime filter.");
+            }
+            return new InterpretedConstraints(result.runtime());
         }
         String normalized = prompt.strip().toLowerCase(Locale.ROOT);
         if (TWO_HOURS_PROMPT.matcher(normalized).matches()) {
@@ -77,7 +82,7 @@ class RecommendationCandidateController {
 
     @GetMapping("/api/me/recommendations/interpret")
     InterpreterMode mode() {
-        return new InterpreterMode(openAi == null ? "simulation" : "openai");
+        return new InterpreterMode(openAi != null && usage.isLiveEnabled() ? "openai" : "simulation");
     }
 
     private static Integer parseRuntimeLimit(String value) {

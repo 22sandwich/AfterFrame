@@ -7,11 +7,10 @@ type Overview = {
   films: number
   directors: number
   viewingRecords: number
-  aiUsageStatus: 'UNAVAILABLE'
+  aiRequestsToday: number
 }
 
 const format = new Intl.NumberFormat('en')
-const aiUsageLabels = { UNAVAILABLE: 'Unavailable' } satisfies Record<Overview['aiUsageStatus'], string>
 
 export function AdminOverview() {
   const state = useAdminRead<Overview>('/api/admin/overview')
@@ -40,7 +39,7 @@ export function AdminOverview() {
             <h2 id="overview-activity-heading">Activity</h2>
             <dl className="overview-totals">
               <div><dt>Watched records</dt><dd>{format.format(state.data.viewingRecords)}</dd></div>
-              <div><dt>AI usage</dt><dd className="overview-status">{aiUsageLabels[state.data.aiUsageStatus]}</dd></div>
+              <div><dt><a href="/admin/ai-usage">Live AI requests today</a></dt><dd>{format.format(state.data.aiRequestsToday)}</dd></div>
             </dl>
           </section>
         </>

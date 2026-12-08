@@ -48,6 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -775,7 +776,9 @@ class MemberSessionTest {
             assertEquals(jdbc.queryForObject("SELECT count(*) FROM directors", Long.class), totals.path("directors").longValue());
             assertEquals(jdbc.queryForObject("SELECT count(*) FROM user_movies WHERE status = 'WATCHED'", Long.class),
                     totals.path("viewingRecords").longValue());
-            assertEquals("UNAVAILABLE", totals.path("aiUsageStatus").stringValue());
+            assertEquals(jdbc.queryForObject("""
+                    SELECT count(*) FROM ai_request_ledger WHERE started_at >= date_trunc('day', statement_timestamp(), 'UTC')
+                    """, Long.class), totals.path("aiRequestsToday").longValue());
             assertFalse(response.body().contains("@example.test"));
             assertEquals(400, admin.get(path + "?userId=" + memberId).statusCode());
             assertEquals(400, admin.get(path + "?movieId=1").statusCode());
@@ -1224,6 +1227,7 @@ class MemberSessionTest {
                     "--spring.datasource.username=" + postgres.getUsername(),
                     "--spring.datasource.password=" + postgres.getPassword(),
                     "--OPENAI_API_KEY=fixture-key", "--AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT=0",
+                    "--afterframe.ai.policy.writes.enabled=true",
                     "--afterframe.openai.base-url=http://127.0.0.1:" + provider.getAddress().getPort() + "/v1")) {
                 String liveOrigin = "http://127.0.0.1:" + live.getWebServer().getPort();
                 try (var viewer = new Browser(liveOrigin); var other = new Browser(liveOrigin)) {
@@ -1278,6 +1282,38 @@ class MemberSessionTest {
                     assertEquals(otherNote, otherJournal.path("note").stringValue());
                     assertEquals(4.5, viewerJournal.path("rating").doubleValue());
                     assertEquals(2.5, otherJournal.path("rating").doubleValue());
+
+                    try (var admin = new Browser(liveOrigin); var visitor = new Browser(liveOrigin)) {
+                        String api = "/api/admin/ai-usage";
+                        assertEquals(401, visitor.get(api).statusCode());
+                        assertEquals(403, viewer.get(api).statusCode());
+                        assertEquals(403, viewer.write("POST", api + "/policy", Map.of(), viewer.csrf()).statusCode());
+                        assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+                        var summary = json.readTree(admin.get(api).body());
+                        assertTrue(summary.path("providerConfigured").booleanValue());
+                        assertTrue(summary.path("totals").path("unknownUsage").intValue() >= 2);
+                        long revision = summary.path("policy").path("revision").longValue();
+                        var pause = Map.of("liveEnabled", false, "dailyLimit", 2, "monthlyBudgetCents", 1, "revision", revision);
+                        assertEquals(403, admin.write("POST", api + "/policy", pause, null).statusCode());
+                        assertEquals(409, admin.write("POST", api + "/policy", pause, admin.csrf()).statusCode());
+                        var approval = new java.util.HashMap<String, Object>(pause);
+                        approval.put("token", userConfirmation(admin, "CHANGE_AI_POLICY", 1));
+                        try {
+                            assertEquals(200, admin.write("POST", api + "/policy", approval, admin.csrf()).statusCode());
+                            assertEquals(409, admin.write("POST", api + "/policy", approval, admin.csrf()).statusCode());
+                            assertFalse(json.readTree(admin.get(api).body()).path("policy").path("liveEnabled").booleanValue());
+                            assertEquals("simulation", json.readTree(viewer.get(interpret).body()).path("mode").stringValue());
+                            assertEquals(200, viewer.post(interpret, Map.of("prompt", prompt), viewer.csrf()).statusCode());
+                            assertEquals(2, providerRequests.size());
+                            assertEquals(1, json.readTree(admin.get("/api/admin/audit-logs?action=CHANGE_AI_POLICY").body())
+                                    .path("items").size());
+                        } finally {
+                            jdbc.update("""
+                                    UPDATE ai_application_policy SET revision = ?, live_enabled = true,
+                                        daily_limit = NULL, monthly_budget_cents = 0 WHERE id = 1
+                                    """, revision);
+                        }
+                    }
                 }
             }
         } finally {
@@ -1286,23 +1322,78 @@ class MemberSessionTest {
     }
 
     @Test
+    void monthlyAiBudgetSerializesReservationsReconcilesAndIgnoresPriorMonths() throws Exception {
+        var ledger = context.getBean(OpenAiUsage.class);
+        long member = addDirectoryMember("budget-fixture@example.test");
+        long used = jdbc.queryForObject("""
+                SELECT coalesce(sum(coalesce(estimated_nano_usd, reserved_nano_usd)), 0)
+                FROM ai_request_ledger WHERE budget_month = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                """, Long.class);
+        var ids = new ArrayList<Long>();
+        jdbc.update("UPDATE ai_application_policy SET monthly_budget_cents = 1 WHERE id = 1");
+        try {
+            jdbc.update("""
+                    INSERT INTO ai_request_ledger (budget_month, model, rate_version, reserved_nano_usd, outcome)
+                    VALUES (date_trunc('month', now() AT TIME ZONE 'UTC')::date, 'fixture', 'budget-fixture', ?, 'TIMEOUT'),
+                           ((date_trunc('month', now() AT TIME ZONE 'UTC') - interval '1 month')::date,
+                             'fixture', 'budget-fixture', 1000000000, 'TIMEOUT')
+                    """, 10_000_000 - used - 2 * OpenAiUsage.REQUEST_RESERVE - 25_000);
+            var start = new CyclicBarrier(4);
+            Callable<Long> reserve = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    return ledger.reserve(member);
+                } catch (ResponseStatusException failure) {
+                    assertEquals(429, failure.getStatusCode().value());
+                    return null;
+                }
+            };
+            try (var threads = Executors.newFixedThreadPool(4)) {
+                for (var result : threads.invokeAll(List.of(reserve, reserve, reserve, reserve), 10, TimeUnit.SECONDS)) {
+                    Long id = result.get();
+                    if (id != null) ids.add(id);
+                }
+            }
+            assertEquals(2, ids.size());
+            ledger.finish(ids.get(0), new OpenAiRecommendationInterpreter.Result(120, OpenAiUsage.Outcome.SUCCEEDED, 100, 20));
+            ledger.finish(ids.get(0), new OpenAiRecommendationInterpreter.Result(null, OpenAiUsage.Outcome.TIMEOUT, null, null));
+            ledger.finish(ids.get(1), new OpenAiRecommendationInterpreter.Result(null, OpenAiUsage.Outcome.TIMEOUT, null, null));
+            assertEquals(20_000L, jdbc.queryForObject("SELECT estimated_nano_usd FROM ai_request_ledger WHERE id = ?",
+                    Long.class, ids.get(0)));
+            assertNull(jdbc.queryForObject("SELECT estimated_nano_usd FROM ai_request_ledger WHERE id = ?",
+                    Long.class, ids.get(1)));
+            ids.add(ledger.reserve(member));
+            assertEquals(429, assertThrows(ResponseStatusException.class, () -> ledger.reserve(member)).getStatusCode().value());
+            assertEquals(3, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",
+                    Integer.class, member));
+        } finally {
+            jdbc.update("DELETE FROM ai_request_ledger WHERE rate_version = 'budget-fixture'");
+            for (long id : ids) jdbc.update("DELETE FROM ai_request_ledger WHERE id = ?", id);
+            jdbc.update("UPDATE ai_application_policy SET monthly_budget_cents = 0 WHERE id = 1");
+            jdbc.update("DELETE FROM users WHERE id = ?", member);
+        }
+    }
+
+    @Test
     void concurrentOpenAiQuotaReservationsRespectTheLimitAndResetForTheNextUtcDay() throws Exception {
         long member = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-viewer@example.test'", Long.class);
         long other = jdbc.queryForObject("SELECT id FROM users WHERE email = 'candidate-admin@example.test'", Long.class);
         var client = JdbcClient.create(jdbc);
-        new OpenAiRequestQuota(client, 0).reserve(member);
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM openai_request_usage WHERE user_id = ?",
+        var utcDay = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        new OpenAiRequestQuota(client, 0).reserve(member, 0, utcDay);
+        assertEquals(1, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",
                 Integer.class, member));
         jdbc.update("""
                 INSERT INTO openai_request_usage (user_id, usage_day, request_count)
                 VALUES (?, (statement_timestamp() AT TIME ZONE 'UTC')::date - 1, 99)
+                ON CONFLICT (user_id) DO UPDATE SET usage_day = EXCLUDED.usage_day, request_count = EXCLUDED.request_count
                 """, member);
         var quota = new OpenAiRequestQuota(client, 2);
         var start = new CyclicBarrier(4);
         Callable<Integer> reserve = () -> {
             start.await(5, TimeUnit.SECONDS);
             try {
-                quota.reserve(member);
+                quota.reserve(member, quota.defaultDailyLimit(), utcDay);
                 return 200;
             } catch (ResponseStatusException failure) {
                 return failure.getStatusCode().value();
@@ -1317,10 +1408,10 @@ class MemberSessionTest {
             statuses.sort(Integer::compare);
             assertEquals(List.of(200, 200, 429, 429), statuses);
         }
-        var reached = assertThrows(ResponseStatusException.class, () -> quota.reserve(member));
+        var reached = assertThrows(ResponseStatusException.class, () -> quota.reserve(member, quota.defaultDailyLimit(), utcDay));
         assertEquals(429, reached.getStatusCode().value());
         assertTrue(reached.getReason().contains("00:00 UTC"));
-        quota.reserve(other);
+        quota.reserve(other, quota.defaultDailyLimit(), utcDay);
         assertEquals(2, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",
                 Integer.class, member));
         assertEquals(1, jdbc.queryForObject("SELECT request_count FROM openai_request_usage WHERE user_id = ?",

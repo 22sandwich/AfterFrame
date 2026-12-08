@@ -2,7 +2,14 @@ package com.afterframe.backend.identity;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.io.InterruptedIOException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+
+import com.openai.errors.OpenAIServiceException;
+import org.springframework.ai.chat.metadata.EmptyUsage;
+import org.springframework.ai.chat.model.ChatResponse;
 import java.util.List;
 import java.util.Locale;
 
@@ -13,9 +20,7 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -63,9 +68,9 @@ final class OpenAiRecommendationInterpreter {
         var options = OpenAiChatOptions.builder()
                 .apiKey(apiKey)
                 .baseUrl(baseUrl)
-                .model("gpt-6-luna")
+                .model(OpenAiUsage.MODEL)
                 .reasoningEffort("none")
-                .maxCompletionTokens(128)
+                .maxCompletionTokens(OpenAiUsage.MAX_COMPLETION_TOKENS)
                 .maxRetries(0)
                 .timeout(Duration.ofSeconds(8))
                 .store(false)
@@ -75,18 +80,32 @@ final class OpenAiRecommendationInterpreter {
         model = OpenAiChatModel.builder().options(options).build();
     }
 
-    Integer interpret(String prompt) {
-        JsonNode output;
+    Result interpret(String prompt) {
+        ChatResponse reply;
         try {
-            var reply = model.call(new Prompt(List.of(INSTRUCTIONS, new UserMessage(prompt))));
-            String content = reply.getResult().getOutput().getText();
-            output = content == null ? null : json.readTree(content);
-        } catch (RuntimeException ignored) {
-            throw unavailable();
+            reply = model.call(new Prompt(List.of(INSTRUCTIONS, new UserMessage(prompt))));
+        } catch (RuntimeException failure) {
+            return new Result(null, failureOutcome(failure), null, null);
         }
+        var usage = reply.getMetadata().getUsage();
+        Integer input = usage == null || usage instanceof EmptyUsage ? null : usage.getPromptTokens();
+        Integer output = usage == null || usage instanceof EmptyUsage ? null : usage.getCompletionTokens();
+        if (input != null && input <= 0) input = null;
+        if (output != null && (output < 0 || (output == 0 && input == null))) output = null;
+        try {
+            Integer runtime = parseRuntime(reply.getResult().getOutput().getText(), prompt);
+            return new Result(runtime, runtime == null ? OpenAiUsage.Outcome.UNSUPPORTED : OpenAiUsage.Outcome.SUCCEEDED,
+                    input, output);
+        } catch (RuntimeException invalidReply) {
+            return new Result(null, OpenAiUsage.Outcome.INVALID_REPLY, input, output);
+        }
+    }
+
+    private Integer parseRuntime(String content, String prompt) {
+        JsonNode output = content == null ? null : json.readTree(content);
         if (output == null || !output.isObject() || output.size() != 2
                 || !output.has("runtimeMinutes") || !output.has("boundaryPhrase")) {
-            throw unavailable();
+            throw new IllegalArgumentException("Invalid runtime constraint.");
         }
         JsonNode runtime = output.get("runtimeMinutes");
         JsonNode phrase = output.get("boundaryPhrase");
@@ -94,22 +113,22 @@ final class OpenAiRecommendationInterpreter {
             return null;
         }
         if (!runtime.isNumber() || !phrase.isString()) {
-            throw unavailable();
+            throw new IllegalArgumentException("Invalid runtime constraint.");
         }
         BigDecimal minutes = runtime.decimalValue();
         if (minutes.signum() <= 0 || minutes.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE + 1L)) > 0) {
-            throw unavailable();
+            throw new IllegalArgumentException("Invalid runtime constraint.");
         }
         String boundary = phrase.stringValue().toLowerCase(Locale.ROOT);
         if (!prompt.toLowerCase(Locale.ROOT).contains(boundary)) {
-            throw unavailable();
+            throw new IllegalArgumentException("Invalid runtime constraint.");
         }
         BigDecimal wholeMinutes = switch (boundary) {
             case "within", "at most", "up to", "no more than", "no longer than", "maximum", "or less",
                     "以内", "不超过", "最多", "至多", "最长" -> minutes.setScale(0, RoundingMode.FLOOR);
             case "under", "less than", "shorter than", "少于", "不到", "低于", "短于", "不足" ->
                     minutes.setScale(0, RoundingMode.CEILING).subtract(BigDecimal.ONE);
-            default -> throw unavailable();
+            default -> throw new IllegalArgumentException("Invalid runtime constraint.");
         };
         if (wholeMinutes.signum() == 0) {
             return null;
@@ -117,12 +136,18 @@ final class OpenAiRecommendationInterpreter {
         try {
             return wholeMinutes.intValueExact();
         } catch (ArithmeticException ignored) {
-            throw unavailable();
+            throw new IllegalArgumentException("Invalid runtime constraint.");
         }
     }
 
-    private static ResponseStatusException unavailable() {
-        return new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                "The model could not return a runtime. Try again or use the manual runtime filter.");
+    private static OpenAiUsage.Outcome failureOutcome(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof HttpTimeoutException
+                    || cause instanceof InterruptedIOException) return OpenAiUsage.Outcome.TIMEOUT;
+            if (cause instanceof OpenAIServiceException) return OpenAiUsage.Outcome.PROVIDER_REJECTED;
+        }
+        return OpenAiUsage.Outcome.PROVIDER_ERROR;
     }
+
+    record Result(Integer runtime, OpenAiUsage.Outcome outcome, Integer inputTokens, Integer outputTokens) {}
 }
