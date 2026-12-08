@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import com.afterframe.backend.catalog.CatalogQueries;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -96,6 +97,56 @@ class AiRecommendationCurator {
         return new CuratedResponse("openai", false, resolved.items(), resolved.reasons(), generatedAt, null);
     }
 
+    AskResponse ask(long owner, String prompt) {
+        if (reranker == null || !usage.isLiveEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Live AI search is not enabled in this environment.");
+        }
+        Long parseReservation = usage.reserve(owner);
+        if (parseReservation == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Live AI search is currently disabled.");
+        }
+        var parsed = reranker.parseAsk(prompt);
+        usage.finish(parseReservation, parsed.outcome(), parsed.inputTokens(), parsed.outputTokens());
+        if (parsed.outcome() != OpenAiUsage.Outcome.SUCCEEDED || parsed.filters() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "The model could not read that request. Please try again.");
+        }
+        var filters = parsed.filters();
+        var candidates = catalog.askCandidates(owner, filters.maxRuntimeMinutes(), filters.minYear(),
+                filters.maxYear(), filters.keywords(), CANDIDATE_POOL_SIZE);
+        if (candidates.isEmpty()) {
+            return new AskResponse(filters, List.of(), Map.of(),
+                    "No unwatched films in the catalog match all of your constraints.");
+        }
+
+        Long rerankReservation;
+        try {
+            rerankReservation = usage.reserve(owner);
+        } catch (ResponseStatusException quotaOrBudget) {
+            return new AskResponse(filters, candidates.stream().limit(6).toList(), Map.of(),
+                    quotaOrBudget.getReason());
+        }
+        if (rerankReservation == null) {
+            return new AskResponse(filters, candidates.stream().limit(6).toList(), Map.of(), null);
+        }
+
+        var taste = catalog.memberTasteProfile(owner, 10);
+        var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
+        var result = reranker.rerankForPrompt(prompt, taste, candidates, genres, filters.maxRuntimeMinutes());
+        usage.finish(rerankReservation, result.outcome(), result.inputTokens(), result.outputTokens());
+
+        if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED || result.picks().isEmpty()) {
+            return new AskResponse(filters, candidates.stream().limit(6).toList(), Map.of(),
+                    "Showing catalog matches for your filters.");
+        }
+        Map<Long, CatalogQueries.FilmSummary> byId = candidates.stream()
+                .collect(Collectors.toMap(CatalogQueries.FilmSummary::id, Function.identity(), (a, b) -> a));
+        var resolved = resolvePicks(result.picks(), byId);
+        return new AskResponse(filters, resolved.items(), resolved.reasons(), null);
+    }
+
     private Optional<CachedEntry> readCache(long owner, int runtimeKey, String fingerprint) {
         return jdbc.sql("""
                 SELECT picks_json::text AS picks_json, generated_at
@@ -175,4 +226,9 @@ class AiRecommendationCurator {
             return new CuratedResponse("unavailable", false, List.of(), Map.of(), null, null);
         }
     }
+
+    record AskResponse(OpenAiRecommendationReranker.AskFilters filters,
+                       List<CatalogQueries.FilmSummary> items,
+                       Map<Long, String> reasons,
+                       String notice) {}
 }

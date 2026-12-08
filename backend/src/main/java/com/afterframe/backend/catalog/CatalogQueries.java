@@ -348,6 +348,62 @@ public class CatalogQueries {
                         Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
+    public List<FilmSummary> askCandidates(long owner, Integer maxRuntimeMinutes, Integer minYear, Integer maxYear,
+                                           List<String> keywords, int limit) {
+        String[] normalizedKeywords = keywords == null ? new String[0] : keywords.stream()
+                .filter(kw -> kw != null && !kw.isBlank())
+                .map(kw -> kw.strip().toLowerCase())
+                .distinct()
+                .limit(5)
+                .toArray(String[]::new);
+        var films = jdbc.sql("""
+                WITH kw AS (
+                    SELECT unnest(CAST(:keywords AS text[])) AS term
+                ), matched AS (
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
+                           (SELECT count(DISTINCT kw.term) FROM kw
+                            WHERE strpos(lower(m.title), kw.term) > 0
+                               OR strpos(lower(coalesce(m.original_title, '')), kw.term) > 0
+                               OR EXISTS (
+                                   SELECT 1 FROM movie_features f
+                                   WHERE f.movie_id = m.id AND strpos(lower(f.label), kw.term) > 0
+                               )
+                               OR EXISTS (
+                                   SELECT 1 FROM movie_directors md JOIN directors d ON d.id = md.director_id
+                                   WHERE md.movie_id = m.id AND strpos(lower(d.display_name), kw.term) > 0
+                               )
+                               OR EXISTS (
+                                   SELECT 1 FROM movie_title_variants v
+                                   WHERE v.movie_id = m.id AND strpos(lower(v.title), kw.term) > 0
+                               )
+                           ) AS keyword_hits,
+                           CASE WHEN imdb.movie_id IS NOT NULL
+                                THEN (imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)
+                                ELSE 6.5 END AS quality_score
+                    FROM movies m
+                    LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
+                    LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    WHERE viewing.status IS DISTINCT FROM 'WATCHED'
+                      AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
+                      AND (:minYear IS NULL OR m.year >= :minYear)
+                      AND (:maxYear IS NULL OR m.year <= :maxYear)
+                )
+                SELECT id, wikidata_qid, title, original_title, year, runtime_minutes
+                FROM matched
+                ORDER BY keyword_hits DESC, quality_score DESC, id ASC
+                LIMIT :limit
+                """)
+                .param("owner", owner)
+                .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("minYear", minYear, Types.INTEGER)
+                .param("maxYear", maxYear, Types.INTEGER)
+                .param("keywords", normalizedKeywords)
+                .param("limit", limit)
+                .query(this::readFilm)
+                .list();
+        return summaries(films);
+    }
+
     private Optional<Director> directorById(long id) {
         return jdbc.sql("""
                 SELECT id, wikidata_qid, display_name FROM directors WHERE id = :id

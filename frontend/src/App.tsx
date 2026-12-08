@@ -21,6 +21,7 @@ import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
 import { PrivacyNotice } from './PrivacyNotice'
 import { RecommendationPromptForm } from './RecommendationPromptForm'
+import type { AskResult } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
@@ -269,10 +270,47 @@ function CuratedRecommendationsSection({ maxRuntime }: { maxRuntime: string }) {
   )
 }
 
+function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onClear: () => void }) {
+  const { filters, items, reasons, notice, prompt } = result
+  const chips: string[] = []
+  if (filters.maxRuntimeMinutes !== null) chips.push(`≤ ${filters.maxRuntimeMinutes} min`)
+  if (filters.minYear !== null && filters.maxYear !== null) chips.push(`${filters.minYear}–${filters.maxYear}`)
+  else if (filters.minYear !== null) chips.push(`From ${filters.minYear}`)
+  else if (filters.maxYear !== null) chips.push(`Up to ${filters.maxYear}`)
+  if (filters.keywords.length) chips.push(filters.keywords.join(', '))
+
+  return (
+    <section className="catalog-section" aria-labelledby="ai-ask-results-heading">
+      <div className="curated-header">
+        <div>
+          <h2 id="ai-ask-results-heading">Matches for “{prompt}”</h2>
+          {chips.length > 0 && <p className="catalog-page-summary">Filters: {chips.join(' · ')}</p>}
+        </div>
+        <button type="button" className="text-button" onClick={onClear}>Clear results</button>
+      </div>
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {items.length > 0 && (
+        <ul className="recommendation-grid">
+          {items.map(film => (
+            <FilmCard key={film.id} film={film} heading="h3">
+              {reasons[film.id] && (
+                <div className="recommendation-reason">
+                  <p>{reasons[film.id]}</p>
+                </div>
+              )}
+            </FilmCard>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
   const page = params.get('page')
   const isFirstPage = page === null || page === '0'
+  const [askResult, setAskResult] = useState<AskResult<Film> | null>(null)
   const filters = new URLSearchParams()
   if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
   const query = new URLSearchParams(filters)
@@ -289,7 +327,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     <>
       <section className="hero">
         <h1>Recommendations</h1>
-        {state.status === 'ready' && <RecommendationPromptForm />}
+        {state.status === 'ready' && <RecommendationPromptForm<Film> onAskResult={setAskResult} />}
         {(state.status === 'ready' || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
             <label>
@@ -310,7 +348,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
           </div>
         )}
       </section>
-      {result && isFirstPage && <CuratedRecommendationsSection maxRuntime={maxRuntime} />}
+      {askResult && <AskResultsSection result={askResult} onClear={() => setAskResult(null)} />}
+      {result && isFirstPage && !askResult && <CuratedRecommendationsSection maxRuntime={maxRuntime} />}
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label="Recommended films">
           <FilmPageSummary data={result} />

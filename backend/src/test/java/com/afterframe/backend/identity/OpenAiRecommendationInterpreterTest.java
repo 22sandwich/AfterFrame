@@ -169,4 +169,44 @@ class OpenAiRecommendationInterpreterTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void parseAskExtractsRuntimeYearsAndKeywords() throws IOException {
+        var json = JsonMapper.builder().build();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                String content = """
+                        {"maxRuntimeMinutes":120,"minYear":1999,"maxYear":1990,
+                         "keywords":["Hong Kong","drama","Wong Kar-wai","romance","1990s","extra-sixth"]}
+                        """;
+                String reply = """
+                        {"id":"fixture-parse","object":"chat.completion","created":1,"model":"gpt-6-luna",
+                         "choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],
+                         "usage":{"prompt_tokens":180,"completion_tokens":35,"total_tokens":215}}
+                        """.formatted(json.writeValueAsString(content));
+                byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+            var reranker = new OpenAiRecommendationReranker("fixture-key", origin);
+            var parsed = reranker.parseAsk("想看90年代香港文艺片，两小时以内");
+            assertEquals(OpenAiUsage.Outcome.SUCCEEDED, parsed.outcome());
+            assertEquals(120, parsed.filters().maxRuntimeMinutes());
+            assertEquals(1990, parsed.filters().minYear());
+            assertEquals(1999, parsed.filters().maxYear());
+            assertEquals(5, parsed.filters().keywords().size());
+            assertEquals("Hong Kong", parsed.filters().keywords().getFirst());
+            assertEquals(180, parsed.inputTokens());
+            assertEquals(35, parsed.outputTokens());
+        } finally {
+            server.stop(0);
+        }
+    }
 }
