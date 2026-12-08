@@ -1834,13 +1834,29 @@ class MemberSessionTest {
     void curatedRecommendationsRequireSessionAndFallbackCleanlyWithoutOpenAi() throws Exception {
         try (var guest = new Browser(); var member = new Browser()) {
             assertEquals(401, guest.get("/api/me/recommendations/curated").statusCode());
-            assertEquals(200, member.login("candidate-viewer@example.test", PASSWORD, member.csrf()).statusCode());
+            var login = member.login("candidate-viewer@example.test", PASSWORD, member.csrf());
+            assertEquals(200, login.statusCode());
+            long owner = json.readTree(login.body()).path("id").longValue();
+            var catalog = context.getBean(com.afterframe.backend.catalog.CatalogQueries.class);
+            String before = catalog.memberTasteFingerprint(owner);
+            saveStatus(member, 1, "WATCHLIST");
+            saveRating(member, 2, 4.5);
+            String after = catalog.memberTasteFingerprint(owner);
+            assertNotEquals(before, after);
+            var profile = catalog.memberTasteProfile(owner, 15);
+            assertFalse(profile.isEmpty());
+            assertTrue(profile.stream().anyMatch(signal -> signal.movieId() == 2L && Integer.valueOf(9).equals(signal.halfStars())));
+            assertTrue(profile.stream().anyMatch(signal -> signal.movieId() == 1L && "WATCHLIST".equals(signal.status())));
+
             var response = member.get("/api/me/recommendations/curated");
             assertEquals(200, response.statusCode(), response::body);
             assertEquals("unavailable", json.readTree(response.body()).path("mode").stringValue());
             var refresh = member.post("/api/me/recommendations/curated/refresh", null, member.csrf());
             assertEquals(200, refresh.statusCode(), refresh::body);
             assertEquals("unavailable", json.readTree(refresh.body()).path("mode").stringValue());
+        } finally {
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 2");
+            jdbc.update("DELETE FROM user_movies WHERE movie_id = 1");
         }
     }
 

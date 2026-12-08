@@ -302,8 +302,7 @@ public class CatalogQueries {
                 WHERE um.movie_id IS NOT NULL OR mr.movie_id IS NOT NULL
                 ORDER BY (mr.half_stars IS NOT NULL) DESC,
                          coalesce(mr.half_stars, 0) DESC,
-                         GREATEST(coalesce(mr.updated_at, '-infinity'::timestamptz),
-                                  coalesce(um.updated_at, '-infinity'::timestamptz)) DESC,
+                         coalesce(um.updated_at, '-infinity'::timestamptz) DESC,
                          m.id ASC
                 LIMIT :limit
                 """)
@@ -324,8 +323,7 @@ public class CatalogQueries {
                 SELECT concat_ws('|',
                     (SELECT count(*) FROM user_movies WHERE user_id = :owner),
                     coalesce((SELECT extract(epoch FROM max(updated_at))::text FROM user_movies WHERE user_id = :owner), '0'),
-                    (SELECT count(*) FROM movie_ratings WHERE user_id = :owner),
-                    coalesce((SELECT extract(epoch FROM max(updated_at))::text FROM movie_ratings WHERE user_id = :owner), '0')
+                    coalesce((SELECT string_agg(movie_id || ':' || half_stars, ',' ORDER BY movie_id) FROM movie_ratings WHERE user_id = :owner), '')
                 )
                 """)
                 .param("owner", owner)

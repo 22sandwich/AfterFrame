@@ -18,7 +18,7 @@ type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready
 
 export const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist' }
 
-export function usePrivateRecord<T>(path: string) {
+export function usePrivateRecord<T>(path: string, timeoutMs = 10000) {
   const [state, setState] = useState<ReadState<T>>({ status: 'loading' })
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function usePrivateRecord<T>(path: string) {
       try {
         const response = await fetch(path, {
           cache: 'no-store',
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]),
         })
         if (controller.signal.aborted) return
         if (response.ok) {
@@ -53,7 +53,7 @@ export function usePrivateRecord<T>(path: string) {
       active?.abort()
       window.removeEventListener('pageshow', restore)
     }
-  }, [path])
+  }, [path, timeoutMs])
   return state
 }
 
