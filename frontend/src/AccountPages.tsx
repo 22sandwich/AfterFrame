@@ -65,7 +65,7 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
   )
 }
 
-export function SignIn({ accountCreated }: { accountCreated: boolean }) {
+export function SignIn({ accountCreated, registrationOpen }: { accountCreated: boolean; registrationOpen: boolean }) {
   const { pending, error, run } = useIdentityAction()
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -88,7 +88,7 @@ export function SignIn({ accountCreated }: { accountCreated: boolean }) {
         <button disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
         {error && <p role="alert">{error}</p>}
         <div className="account-links">
-          <a href="/register">Use an invitation</a>
+          {registrationOpen && <a href="/register">Use an invitation</a>}
           <a href="/reset-password">Forgot your password?</a>
         </div>
       </form>

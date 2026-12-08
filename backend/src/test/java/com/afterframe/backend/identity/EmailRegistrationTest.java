@@ -184,6 +184,48 @@ class EmailRegistrationTest {
     }
 
     @Test
+    void pausingRegistrationBlocksPendingTokensWithoutBlockingSignInOrRecovery() throws Exception {
+        String existing = "maintenance-recovery@example.test";
+        assertEquals(202, request(issue().code(), existing));
+        assertEquals(201, register(tokenSentTo(existing), PASSWORD));
+        messages.remove(existing);
+        String invitee = "paused-invite@example.test";
+        assertEquals(202, request(issue().code(), invitee));
+        String pendingToken = tokenSentTo(invitee);
+        String blocked = "blocked-verification@example.test";
+
+        try {
+            jdbc.update("UPDATE site_settings SET registration_paused = true WHERE id = 1");
+            assertEquals(503, request(issue().code(), blocked));
+            assertEquals(503, register(pendingToken, PASSWORD));
+            assertNull(messages.get(blocked));
+            assertFalse(exists(invitee));
+
+            jdbc.update("UPDATE site_settings SET registration_paused = false, maintenance_mode = true WHERE id = 1");
+            assertEquals(503, request(issue().code(), blocked));
+            assertEquals(503, register(pendingToken, PASSWORD));
+            assertEquals(200, post("/login", Map.of("email", existing, "password", PASSWORD)).statusCode());
+            assertEquals(204, post("/logout", Map.of()).statusCode());
+            assertEquals(202, post("/password-reset/request", Map.of("email", existing)).statusCode());
+            JsonNode reset = null;
+            for (int attempt = 0; reset == null && attempt < 100; attempt++) {
+                Thread.sleep(50);
+                reset = messages.get(existing);
+            }
+            assertNotNull(reset);
+            String link = reset.path("text").stringValue().lines().filter(line -> line.startsWith("https://"))
+                    .findFirst().orElseThrow();
+            String token = URI.create(link).getFragment().substring("token=".length());
+            assertEquals(204, post("/password-reset/confirm", Map.of("token", token, "password", "maintenance-new-password"))
+                    .statusCode());
+        } finally {
+            jdbc.update("UPDATE site_settings SET registration_paused = false, maintenance_mode = false WHERE id = 1");
+        }
+        assertEquals(201, register(pendingToken, PASSWORD));
+        assertTrue(exists(invitee));
+    }
+
+    @Test
     void systemMailObservationTracksAcceptanceFailureAndStalenessWithoutMessageData() throws Exception {
         var delivery = context.getBean(AccountMailDelivery.class);
         assertEquals(202, request(issue().code(), "accepted-observation@example.test"));

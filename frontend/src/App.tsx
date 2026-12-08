@@ -7,6 +7,8 @@ import { AdminConsole } from './AdminConsole'
 import { AdminAuditLogs } from './AdminAuditLogs'
 import { AdminUserDetails, AdminUsers } from './AdminUsers'
 import { AdminCatalogDirectory, CatalogEntryEditor } from './AdminCatalog'
+import { AdminSettings } from './AdminSettings'
+import { useSiteStatus } from './siteStatus'
 import { AdminSystem } from './AdminSystem'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminAssets } from './AdminAssets'
@@ -513,6 +515,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
 }
 
 export function App() {
+  const site = useSiteStatus()
   const { pathname, search } = window.location
   const params = new URLSearchParams(search)
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
@@ -522,8 +525,17 @@ export function App() {
   const adminAsset = /^\/admin\/assets(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   let page: ReactNode
   if (pathname === '/') page = <SearchPage params={params} />
-  else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'} />
-  else if (pathname === '/register') page = <Register />
+  else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'}
+    registrationOpen={site?.registrationOpen === true} />
+  else if (pathname === '/register') page = site?.registrationOpen ? <Register /> : (
+    <section className="hero">
+      <h1>Join AfterFrame</h1>
+      <p role="status">{site === undefined ? 'Checking registration availability…'
+        : site === null ? 'Registration availability could not be checked. Try again later.'
+        : 'Invitation registration is currently unavailable.'}</p>
+      <a href="/sign-in">Already a member? Sign in</a>
+    </section>
+  )
   else if (pathname === '/onboarding') page = <OnboardingPage />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/account') page = <AccountProfile />
@@ -536,6 +548,7 @@ export function App() {
   }
   else if (pathname === '/admin/users') page = <AdminConsole page="users"><AdminUsers params={params} /></AdminConsole>
   else if (adminUser) page = <AdminConsole page="users"><AdminUserDetails id={adminUser[1]} /></AdminConsole>
+  else if (pathname === '/admin/settings') page = <AdminConsole page="settings"><AdminSettings /></AdminConsole>
   else if (pathname === '/admin/system') page = <AdminConsole page="system"><AdminSystem /></AdminConsole>
   else if (pathname === "/admin/ai-usage") page = <AdminConsole page="ai"><AdminAiUsage /></AdminConsole>
   else if (adminAsset) page = <AdminConsole page="assets"><AdminAssets id={adminAsset[1]} params={params} /></AdminConsole>
@@ -558,6 +571,10 @@ export function App() {
         <a href="/" className="wordmark">AfterFrame<span aria-hidden="true">.</span></a>
         <AccountNav showCatalog={pathname !== '/'} />
       </header>
+      {site?.maintenanceMode && <p className="notice" role="status">
+        AfterFrame is in read-only maintenance. Sign-in, account recovery, and browsing remain available.
+      </p>}
+      {site?.announcement && <p className="notice site-announcement">{site.announcement}</p>}
       <main>{page}</main>
     </div>
   )

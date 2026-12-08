@@ -21,7 +21,7 @@ export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'PATC
   if (response.status === 403) {
     throw new Error('Your session has changed. Try again.')
   }
-  if ([400, 401, 404, 409, 413, 415, 429, 502].includes(response.status)) {
+  if ([400, 401, 404, 409, 413, 415, 429, 502, 503].includes(response.status)) {
     const problem = await response.json().catch(() => null)
     if (typeof problem?.detail === 'string') throw new Error(problem.detail)
   }

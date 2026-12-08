@@ -21,6 +21,7 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
@@ -30,17 +31,18 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class IdentitySecurity {
     private static final String[] PUBLIC_READS = {"/actuator/health", "/api/movies", "/api/movies/{id}",
-        "/api/directors/{id}/movies", "/api/directors/{id}/portrait", "/api/directors/{id}/portrait/{assetId}"};
+        "/api/site/status", "/api/directors/{id}/movies", "/api/directors/{id}/portrait", "/api/directors/{id}/portrait/{assetId}"};
 
     @Bean
     @Profile("local-db & !wikidata-import")
     SecurityFilterChain memberFilterChain(HttpSecurity http, JdbcClient jdbc, HttpSessionSecurityContextRepository contexts,
-                                          HttpSessionCsrfTokenRepository csrf) throws Exception {
+                                          HttpSessionCsrfTokenRepository csrf, SiteSettings settings, JsonMapper json) throws Exception {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -69,6 +71,7 @@ class IdentitySecurity {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .securityContext(security -> security.securityContextRepository(contexts))
                 .addFilterAfter(new MemberSessionValidityFilter(jdbc, contexts), SecurityContextHolderFilter.class)
+                .addFilterAfter(new MaintenanceModeFilter(settings, json), AuthorizationFilter.class)
                 .csrf(protection -> protection.csrfTokenRepository(csrf))
                 .logout(logout -> logout.logoutUrl("/api/auth/logout").deleteCookies("AFSESSION")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))

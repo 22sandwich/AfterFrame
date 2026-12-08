@@ -378,3 +378,19 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   .account-nav { justify-content: flex-start; }
   .account-nav p { text-align: start; }
 }
+
+.site-announcement {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.account-form .site-setting-toggle {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.site-setting-toggle input {
+  width: auto;
+  margin: 0;
+}
