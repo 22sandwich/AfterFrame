@@ -9,6 +9,7 @@ const actions = {
   RECORD_CATALOG_ASSET: 'Record artwork source',
   APPROVE_CATALOG_ASSET: 'Approve artwork rights',
   WITHDRAW_CATALOG_ASSET: 'Withdraw artwork',
+  CHANGE_AI_POLICY: 'Change AI application policy',
   EDIT_MOVIE: 'Edit film',
   EDIT_DIRECTOR: 'Edit director',
 }

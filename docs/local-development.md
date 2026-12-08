@@ -341,6 +341,18 @@ Keep the frontend running, sign in again, and look for **Ask for films (GPT-6 Lu
 
 For a local quota test, set `$env:AFTERFRAME_OPENAI_DAILY_REQUEST_LIMIT = '2'` before starting the backend and use a test account. Its two live requests consume the day's allowance. A third should show the quota message, and **Apply filter** should still work. The counter advances at 00:00 UTC. Set the value to zero or clear the variable to disable the cap. The rollout limit is a separate configuration decision.
 
+## Review AI usage and policy
+
+**Admin Console → AI Usage** shows live requests recorded since V15, provider outcomes, and the token counts the provider supplied. Overview shows today's admitted live requests. The UTC month and day drive usage reporting and enforcement. Historical per-account quota counters do not backfill the ledger.
+
+Estimates use the versioned GPT-6 Luna standard uncached input and output prices checked on 2026-12-08. Each live request reserves an estimate based on 8,192 input tokens and the model's 128-token completion ceiling. Reported usage reconciles that hold. In-flight, interrupted, or incomplete usage retains its hold for the request's original UTC month. The displayed estimate covers reported usage and can differ from the provider's bill. [GPT-6 Luna standard pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
+The live switch pauses the configured model and returns the interpreter to simulation. Daily quota defaults to the deployment's existing quota. A monthly budget of zero disables the application cap. A budget or quota rejection happens before contacting the model, and the manual runtime filter remains available. The ledger stores model, timing, result, token counts, and estimates without account identifiers or prompt text.
+
+Policy writes are off by default. Confirm the retention policy and rollout budget and quota values before setting `AFTERFRAME_AI_POLICY_WRITES_ENABLED=true` in a deployment. Previously saved policies remain effective if writes are switched off. The console does not configure the provider profile, credentials, or provider billing settings.
+
+The admin-only API uses `GET /api/admin/ai-usage` for the current policy and UTC summary. Updating via `POST /api/admin/ai-usage/policy` requires CSRF, the current revision, and a recent administrator confirmation for `CHANGE_AI_POLICY` with target ID `1`. Supply `liveEnabled`, `dailyLimit` (null for the deployment default), `monthlyBudgetCents`, and the confirmation `token`. Invalid values return HTTP 400, changed revisions or invalid confirmations return 409, and disabled policy editing returns 503.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.

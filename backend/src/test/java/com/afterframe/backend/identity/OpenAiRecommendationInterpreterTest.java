@@ -10,14 +10,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OpenAiRecommendationInterpreterTest {
@@ -40,11 +37,10 @@ class OpenAiRecommendationInterpreterTest {
         try {
             String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             var interpreter = new OpenAiRecommendationInterpreter("fixture-key", origin);
-            var error = assertThrows(ResponseStatusException.class,
-                    () -> interpreter.interpret("Recommend unwatched films within 120 minutes."));
+            var result = interpreter.interpret("Recommend unwatched films within 120 minutes.");
 
-            assertEquals(HttpStatus.BAD_GATEWAY, error.getStatusCode());
-            assertTrue(error.getReason().contains("use the manual runtime filter"));
+            assertEquals(OpenAiUsage.Outcome.TIMEOUT, result.outcome());
+            assertNull(result.inputTokens());
             assertEquals(1, calls.get());
         } finally {
             releaseResponse.countDown();
@@ -74,8 +70,11 @@ class OpenAiRecommendationInterpreterTest {
                 };
                 String reply = status == 429 ? "{\"error\":{\"message\":\"test quota\"}}" : """
                         {"id":"fixture","object":"chat.completion","created":1,"model":"gpt-6-luna",
-                         "choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}
-                        """.formatted(json.writeValueAsString(content));
+                         "choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]%s}
+                        """.formatted(json.writeValueAsString(content), call == 1
+                                ? """
+                                ,"usage":{"prompt_tokens":165,"completion_tokens":22,"total_tokens":187}
+                                """ : "");
                 byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);
@@ -87,7 +86,11 @@ class OpenAiRecommendationInterpreterTest {
             String origin = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             var interpreter = new OpenAiRecommendationInterpreter("fixture-key", origin);
             String prompt = "Can we watch an unwatched film within two hours?";
-            assertEquals(120, interpreter.interpret(prompt));
+            var result = interpreter.interpret(prompt);
+            assertEquals(120, result.runtime());
+            assertEquals(OpenAiUsage.Outcome.SUCCEEDED, result.outcome());
+            assertEquals(165, result.inputTokens());
+            assertEquals(22, result.outputTokens());
             var sent = json.readTree(request.get());
             assertEquals("gpt-6-luna", sent.path("model").stringValue());
             assertEquals(128, sent.path("max_completion_tokens").intValue());
@@ -97,17 +100,16 @@ class OpenAiRecommendationInterpreterTest {
             assertTrue(sent.path("messages").get(1).path("content").toString().contains(prompt));
             assertTrue(sent.path("response_format").path("json_schema").path("strict").booleanValue());
             assertFalse(sent.has("tools"));
-            assertEquals(90, interpreter.interpret("我想看一部没看过的电影，一个半小时以内。"));
-            assertEquals(89, interpreter.interpret("推荐一部少于一个半小时的未看电影"));
-            assertEquals(90, interpreter.interpret("Find a film under 90.5 minutes"));
-            assertNull(interpreter.interpret("Only comedies"));
-            assertEquals(HttpStatus.BAD_GATEWAY,
-                    assertThrows(ResponseStatusException.class,
-                            () -> interpreter.interpret("找一部一个半小时以内的电影")).getStatusCode());
-            assertEquals(HttpStatus.BAD_GATEWAY,
-                    assertThrows(ResponseStatusException.class, () -> interpreter.interpret(prompt)).getStatusCode());
-            assertEquals(HttpStatus.BAD_GATEWAY,
-                    assertThrows(ResponseStatusException.class, () -> interpreter.interpret(prompt)).getStatusCode());
+            assertEquals(90, interpreter.interpret("我想看一部没看过的电影，一个半小时以内。").runtime());
+            assertEquals(89, interpreter.interpret("推荐一部少于一个半小时的未看电影").runtime());
+            assertEquals(90, interpreter.interpret("Find a film under 90.5 minutes").runtime());
+            var unsupported = interpreter.interpret("Only comedies");
+            assertEquals(OpenAiUsage.Outcome.UNSUPPORTED, unsupported.outcome());
+            assertNull(unsupported.inputTokens());
+            assertEquals(OpenAiUsage.Outcome.INVALID_REPLY,
+                    interpreter.interpret("找一部一个半小时以内的电影").outcome());
+            assertEquals(OpenAiUsage.Outcome.INVALID_REPLY, interpreter.interpret(prompt).outcome());
+            assertEquals(OpenAiUsage.Outcome.PROVIDER_REJECTED, interpreter.interpret(prompt).outcome());
             assertEquals(8, calls.get());
         } finally {
             server.stop(0);

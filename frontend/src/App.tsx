@@ -7,6 +7,7 @@ import { AdminConsole } from './AdminConsole'
 import { AdminAuditLogs } from './AdminAuditLogs'
 import { AdminUserDetails, AdminUsers } from './AdminUsers'
 import { AdminCatalogDirectory, CatalogEntryEditor } from './AdminCatalog'
+import { AdminAiUsage } from './AdminAiUsage'
 import { AdminAssets } from './AdminAssets'
 import { AdminCatalogImports } from './AdminCatalogImports'
 import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
@@ -534,6 +535,7 @@ export function App() {
   }
   else if (pathname === '/admin/users') page = <AdminConsole page="users"><AdminUsers params={params} /></AdminConsole>
   else if (adminUser) page = <AdminConsole page="users"><AdminUserDetails id={adminUser[1]} /></AdminConsole>
+  else if (pathname === "/admin/ai-usage") page = <AdminConsole page="ai"><AdminAiUsage /></AdminConsole>
   else if (adminAsset) page = <AdminConsole page="assets"><AdminAssets id={adminAsset[1]} params={params} /></AdminConsole>
   else if (adminImport) page = <AdminConsole page="catalog"><AdminCatalogImports id={adminImport[1]} params={params} /></AdminConsole>
   else if (adminCatalog) {
