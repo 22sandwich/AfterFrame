@@ -50,6 +50,18 @@ Core journeys:
 | AI recommendations | Natural-language input, film cards, reasons/citations, uncertainty messages, and adding to watchlist after user confirmation. |
 | Settings/administration | Account data, privacy defaults, AI usage; only administrators have invitation-issuance permission. |
 
+### M5 Admin Console
+
+The owner approved an English Admin Console for invited-trial operations on 2026-12-07. Present it in the existing application at `/admin`. Administrator permissions remain separate from access to a member's private viewing history, ratings, notes, and profile.
+
+| Delivery priority | Approved scope |
+| --- | --- |
+| P0 | Overview with privacy-preserving totals, user account status, invitation management, audit logs, and confirmation for important changes. |
+| P1 | Catalog editing and Wikidata imports, asset rights review, AI usage and policy, and system status. Apply AF-05 before enabling external data or images. |
+| P2 | Invitation registration controls, maintenance mode, and plain-text announcements. |
+
+The first slice delivers the console entry and access boundary. See the [delivery sequence](04-delivery-and-acceptance.md#m5-admin-console-delivery) for the individual work items.
+
 ## 04 Core business rules
 
 ### 4.1 Personal records and privacy

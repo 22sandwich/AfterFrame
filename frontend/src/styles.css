@@ -54,6 +54,16 @@ a:hover { color: var(--accent); }
   overflow-wrap: anywhere;
 }
 
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.admin-nav a[aria-current="page"] { color: var(--accent); }
+
 .original-title {
   margin: 1rem 0 0;
   color: var(--muted);

@@ -49,7 +49,7 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
             Recommendations
           </a>
           <a href="/my-films">My films</a>
-          {member.role === 'ADMIN' && <a href="/admin/invitations">Invitations</a>}
+          {member.role === 'ADMIN' && <a href="/admin">Admin Console</a>}
           <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
             <AccountAvatar profile={member.profile} revision={profileRevision} />
             <span className="account-email">{member.profile?.displayName || 'Account'}</span>

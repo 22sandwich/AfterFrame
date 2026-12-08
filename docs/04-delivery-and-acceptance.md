@@ -260,6 +260,14 @@ After the [trial readiness checks](#readiness-for-the-invited-trial) pass, give 
 
 Record the test date, trial build, a participant code, browser and device, pass or fail by step, and issue links for failures. Leave email addresses, invite codes, reset links, and private notes out of the evidence.
 
+### M5 Admin Console delivery
+
+The owner approved the [Admin Console scope](02-product-requirements.md#m5-admin-console) as an M5 operations extension on 2026-12-07. Deliver it through the existing React app and Spring Boot API.
+
+- Start with the [console entry and permissions](https://github.com/22sandwich/AfterFrame/issues/66), then add [audit and confirmation](https://github.com/22sandwich/AfterFrame/issues/67) before [invitation management](https://github.com/22sandwich/AfterFrame/issues/68), [account operations](https://github.com/22sandwich/AfterFrame/issues/69), and [summary metrics](https://github.com/22sandwich/AfterFrame/issues/70).
+- Add [catalog operations](https://github.com/22sandwich/AfterFrame/issues/71), [Wikidata imports](https://github.com/22sandwich/AfterFrame/issues/72), [asset rights](https://github.com/22sandwich/AfterFrame/issues/73), [AI usage](https://github.com/22sandwich/AfterFrame/issues/74), and [system status](https://github.com/22sandwich/AfterFrame/issues/75) in dependency order. Finish with [site settings](https://github.com/22sandwich/AfterFrame/issues/76).
+- Verify each slice independently. The first slice uses AT-02 for server-side access and privacy regression checks and AT-09 for HTTPS direct navigation.
+
 ## 02 Definition of Done for each feature
 
 - Unique requirement ID, inputs/outputs, permissions, and failure states; approval record for added scope.

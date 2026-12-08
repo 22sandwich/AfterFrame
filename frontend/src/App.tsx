@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AccountProfile } from './AccountProfile'
 import { AdminInvitations } from './AdminInvitations'
+import { AdminConsole } from './AdminConsole'
 import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal, ratings } from './FilmJournal'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
@@ -515,7 +516,10 @@ export function App() {
   else if (pathname === '/onboarding') page = <OnboardingPage />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/account') page = <AccountProfile />
-  else if (pathname === '/admin/invitations') page = <AdminInvitations beforeId={params.get('beforeId')} />
+  else if (pathname === '/admin' || pathname === '/admin/overview') page = <AdminConsole invitations={false} />
+  else if (pathname === '/admin/invitations') {
+    page = <AdminConsole invitations><AdminInvitations beforeId={params.get('beforeId')} /></AdminConsole>
+  }
   else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
