@@ -45,14 +45,18 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
     }
 
     static String directorName(String qid, JsonNode item) {
-        String name = firstNonblank(label(item, "en"), label(item, "mul"),
-                item.path("labels").properties().stream().sorted(java.util.Map.Entry.comparingByKey())
-                        .map(entry -> entry.getValue().path("value").stringValue("").strip())
-                        .filter(value -> !value.isBlank()).findFirst().orElse(""));
+        String name = entityLabel(item);
         if (name == null) {
             throw new IllegalArgumentException("No usable label found for Wikidata director " + qid + ".");
         }
         return name;
+    }
+
+    static String entityLabel(JsonNode item) {
+        return firstNonblank(label(item, "en"), label(item, "mul"),
+                item.path("labels").properties().stream().sorted(java.util.Map.Entry.comparingByKey())
+                        .map(entry -> entry.getValue().path("value").stringValue("").strip())
+                        .filter(value -> !value.isBlank()).findFirst().orElse(""));
     }
 
     private static String label(JsonNode item, String language) {
@@ -89,9 +93,14 @@ record WikidataFilm(String qid, String title, String originalTitle, Integer year
         }
     }
 
-    private static List<String> itemIds(JsonNode item, String property) {
+    static List<String> itemIds(JsonNode item, String property) {
         return values(item, property).map(value -> value.path("id").stringValue(""))
                 .filter(value -> QID.matcher(value).matches()).distinct().sorted().toList();
+    }
+
+    static List<String> orderedItemIds(JsonNode item, String property, int maxItems) {
+        return values(item, property).map(value -> value.path("id").stringValue(""))
+                .filter(value -> QID.matcher(value).matches()).distinct().limit(maxItems).toList();
     }
 
     private static Stream<JsonNode> values(JsonNode item, String property) {

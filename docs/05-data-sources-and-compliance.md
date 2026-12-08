@@ -29,6 +29,14 @@ Before enabling FR-09, confirm with Metatake which access path and user-agent to
 
 The [local recommendation acceptance record](04-delivery-and-acceptance.md#m3-local-acceptance-record) covers the independent AT-07 path with catalog-based recommendations and text covers. Verify no-match and provider-error recovery against an approved integration when it is available.
 
+### IMDb Non-Commercial Datasets review
+
+Reviewed 2026-12-09 for the noncommercial invite-only recommendation upgrade ([PR #93](https://github.com/22sandwich/AfterFrame/pull/93)). The [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/) terms permit downloading and holding official bulk dataset files (specifically `title.ratings.tsv.gz`: `tconst`, `averageRating`, `numVotes`) strictly for **personal and non-commercial use**.
+
+- **Permitted boundary in AfterFrame:** Offline, one-off import of `title.ratings.tsv.gz` matched against existing `movie_external_ids(provider='imdb')` solely as an internal Bayesian quality prior for the noncommercial invite-only trial.
+- **Prohibited actions:** No commercial use, no public dataset redistribution or bulk download endpoint, and no web scraping of IMDb pages.
+- **Attribution and replaceability:** Acknowledge IMDb (`Information courtesy of IMDb (https://www.imdb.com)`) whenever IMDb-derived rating information is referenced. Because IMDb may modify or withdraw noncommercial dataset permissions at any time—and commercial use requires a separate license—keep `movie_imdb_ratings` strictly isolated so the prior can be disabled or replaced without affecting core catalog or journal records.
+
 ## 02 Engineering constraints and asset lifecycle
 
 1. **Register:** on ingestion record `source`, `canonical_url`, `rights_holder`, `license`, `license_url`, `retrieved_at`, and `review_state`.

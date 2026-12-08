@@ -189,6 +189,25 @@ When the English label is absent, the display title uses Wikidata's default labe
 
 V2 adds `movie_title_variants` and `wikidata_catalog_sources`. Each imported movie or director can be joined to its source record by QID to find the canonical page, license, and retrieval time. The sample is for local verification. See the [source register](05-data-sources-and-compliance.md#wikidata-catalog-import) for the admitted data scope.
 
+## Enrich recommendation metadata (Wikidata features & IMDb noncommercial ratings)
+
+Flyway V18 adds `movie_features` (Wikidata CC0 genres `P136`, countries `P495`, original languages `P364`, screenwriters `P58`, and top 5 cast `P161`) and `movie_imdb_ratings` (IMDb Non-Commercial Datasets `title.ratings.tsv.gz` matched by `imdb` external ID).
+
+1. **Wikidata feature enrichment** (resumable; skips films already in `movie_features` unless `--refresh-all` is passed):
+
+```powershell
+$env:AFTERFRAME_WIKIDATA_USER_AGENT = 'AfterFrameCatalog/0.1 (maintainer@example.org)'
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,wikidata-features-import --batch-size=50
+```
+
+2. **IMDb noncommercial ratings import** (download `title.ratings.tsv.gz` directly from [IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/) for personal/noncommercial use only; never redistribute or expose a bulk download endpoint):
+
+```powershell
+java -jar target/afterframe-backend-0.0.1-SNAPSHOT.jar --spring.profiles.active=local-db,imdb-ratings-import --imdb-ratings-file=C:\path\to\title.ratings.tsv.gz
+```
+
+Both commands apply pending Flyway migrations, run without an HTTP server, and exit after reporting counts.
+
 ### Expand the preview catalog
 
 Load the [24-film trial seed](trial-catalog.md#import-rehearsal) first. Run the importer from `backend/` with the [346-film expansion manifest](catalog-expansion-qids.txt) and the database settings for the selected preview environment.
