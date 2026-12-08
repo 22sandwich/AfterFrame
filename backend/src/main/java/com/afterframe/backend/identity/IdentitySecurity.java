@@ -138,6 +138,13 @@ class IdentitySecurity {
                         row.getLong("credential_version")))
                 .optional().orElseThrow(() -> new UsernameNotFoundException("Account not found.")));
         provider.setPasswordEncoder(passwords);
+        provider.setUserDetailsPasswordService((user, newPassword) -> {
+            MemberPrincipal principal = (MemberPrincipal) user;
+            jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id")
+                    .param("hash", newPassword).param("id", principal.id()).update();
+            return new MemberPrincipal(principal.id(), principal.getUsername(), newPassword,
+                    principal.role(), principal.isEnabled(), principal.credentialVersion());
+        });
         return new ProviderManager(provider);
     }
 
