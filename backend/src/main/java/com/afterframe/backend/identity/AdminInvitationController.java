@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -30,9 +31,11 @@ import org.springframework.web.server.ResponseStatusException;
 class AdminInvitationController {
     private static final Logger log = LoggerFactory.getLogger(AdminInvitationController.class);
     private final InvitationService invitations;
+    private final AdminInvitationActions actions;
 
-    AdminInvitationController(InvitationService invitations) {
+    AdminInvitationController(InvitationService invitations, AdminInvitationActions actions) {
         this.invitations = invitations;
+        this.actions = actions;
     }
 
     @GetMapping
@@ -46,18 +49,19 @@ class AdminInvitationController {
     ResponseEntity<InvitationService.IssuedInvitation> issue(
             @AuthenticationPrincipal IdentitySecurity.MemberPrincipal administrator, @RequestBody IssueRequest request) {
         Instant expiresAt = Instant.now().plus(expiryHours(request.expiresInHours()), ChronoUnit.HOURS);
-        var issued = invitations.issue(administrator.id(), expiresAt);
+        var issued = actions.issue(administrator.id(), expiresAt);
         log.info("Invitation {} issued by administrator account {}.", issued.id(), administrator.id());
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(issued);
     }
 
     @PostMapping("/{id}/revoke")
     ResponseEntity<Void> revoke(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal administrator,
-                                @PathVariable long id) {
+                                @PathVariable long id, HttpServletRequest request,
+                                @RequestBody(required = false) RevokeRequest confirmation) {
         requirePositiveId(id);
-        if (!invitations.revoke(administrator.id(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The invitation is no longer active.");
-        }
+        var session = request.getSession(false);
+        if (session == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        actions.revoke(administrator.id(), id, session.getId(), confirmation == null ? null : confirmation.token());
         log.info("Invitation {} revoked by administrator account {}.", id, administrator.id());
         return ResponseEntity.noContent().build();
     }
@@ -84,4 +88,11 @@ class AdminInvitationController {
     }
 
     record IssueRequest(BigDecimal expiresInHours) {}
+
+    record RevokeRequest(String token) {
+        @Override
+        public String toString() {
+            return "RevokeRequest";
+        }
+    }
 }
