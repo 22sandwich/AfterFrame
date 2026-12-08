@@ -1,5 +1,6 @@
 package com.afterframe.backend.catalog;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -13,6 +14,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -34,10 +36,18 @@ final class WikidataClient implements AutoCloseable {
     }
 
     Map<String, Entity> fetch(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "labels%7Caliases%7Cclaims");
+    }
+
+    Map<String, Entity> fetchDirectorLabels(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "labels");
+    }
+
+    private Map<String, Entity> fetch(List<String> qids, String properties) throws IOException, InterruptedException {
         Map<String, Entity> entities = new LinkedHashMap<>();
         for (int start = 0; start < qids.size(); start += BATCH_SIZE) {
             List<String> batch = qids.subList(start, Math.min(start + BATCH_SIZE, qids.size()));
-            JsonNode result = request(batch);
+            JsonNode result = request(batch, properties);
             Instant retrievedAt = Instant.now();
             for (String qid : batch) {
                 JsonNode entity = result.path(qid);
@@ -50,11 +60,12 @@ final class WikidataClient implements AutoCloseable {
         return entities;
     }
 
-    private JsonNode request(List<String> batch) throws IOException, InterruptedException {
+    private JsonNode request(List<String> batch, String properties) throws IOException, InterruptedException {
         String ids = String.join("%7C", batch);
         HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT
-                        + "?action=wbgetentities&format=json&maxlag=5&props=labels%7Caliases%7Cclaims&ids=" + ids))
+                        + "?action=wbgetentities&format=json&maxlag=5&props=" + properties + "&ids=" + ids))
                 .header("User-Agent", userAgent)
+                .header("Accept-Encoding", "gzip")
                 .timeout(Duration.ofSeconds(15))
                 .build();
 
@@ -62,9 +73,9 @@ final class WikidataClient implements AutoCloseable {
             Duration elapsed = Duration.ofNanos(System.nanoTime() - lastRequestNanos);
             Thread.sleep(Duration.ofSeconds(1).minus(elapsed));
             lastRequestNanos = System.nanoTime();
-            HttpResponse<String> response;
+            HttpResponse<byte[]> response;
             try {
-                response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
             } catch (IOException exception) {
                 if (attempt == ATTEMPTS) {
                     throw exception;
@@ -75,7 +86,7 @@ final class WikidataClient implements AutoCloseable {
             int status = response.statusCode();
             int minimumDelay = 1;
             if (status == 200) {
-                JsonNode result = json.readTree(response.body());
+                JsonNode result = parseResponse(response);
                 String error = result.path("error").path("code").stringValue("");
                 if (result.path("entities").isObject() && error.isEmpty()) {
                     return result.path("entities");
@@ -96,6 +107,15 @@ final class WikidataClient implements AutoCloseable {
             }
         }
         throw new IOException("Wikidata is temporarily unavailable. Retry the import later.");
+    }
+
+    private JsonNode parseResponse(HttpResponse<byte[]> response) throws IOException {
+        if ("gzip".equalsIgnoreCase(response.headers().firstValue("Content-Encoding").orElse(""))) {
+            try (var data = new GZIPInputStream(new ByteArrayInputStream(response.body()))) {
+                return json.readTree(data);
+            }
+        }
+        return json.readTree(response.body());
     }
 
     private long retryAfter(HttpResponse<?> response) {
