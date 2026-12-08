@@ -37,10 +37,14 @@ type Film = {
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type CountedFilmPage = PageTotals<Film> & { size: number }
 type DirectorEvidence = { directorId: number; ratedFilmCount: number }
+type FeatureEvidence = { featureType: string; label: string; matchedFilmCount: number }
+type QualityPriorEvidence = { averageRating: number; numVotes: number }
 type RecommendationPage = CountedFilmPage & {
   maxRuntimeMinutes?: number | null
   directorEvidence?: Readonly<Partial<Record<number, DirectorEvidence>>>
   watchlistEvidence?: Readonly<Partial<Record<number, number>>>
+  featureEvidence?: Readonly<Partial<Record<number, FeatureEvidence>>>
+  qualityPriorEvidence?: Readonly<Partial<Record<number, QualityPriorEvidence>>>
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
 type FilmDetails = { movie: Film; sources: Source[] }
@@ -158,12 +162,18 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
   )
 }
 
-function RecommendationCard({ film, evidence, watchlistDirectorId, runtimeLimit }: {
-  film: Film; evidence?: DirectorEvidence; watchlistDirectorId?: number; runtimeLimit: number | null
+function RecommendationCard({ film, evidence, watchlistDirectorId, featureEvidence, qualityPrior, runtimeLimit }: {
+  film: Film
+  evidence?: DirectorEvidence
+  watchlistDirectorId?: number
+  featureEvidence?: FeatureEvidence
+  qualityPrior?: QualityPriorEvidence
+  runtimeLimit: number | null
 }) {
   const director = film.directors.find(item => item.id === evidence?.directorId)
   const watchlistDirector = film.directors.find(item => item.id === watchlistDirectorId)
   const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
+  const hasReason = Boolean(fitsRuntime || (director && evidence) || featureEvidence || watchlistDirector || qualityPrior)
   return (
     <FilmCard film={film}>
       <div className="recommendation-reason">
@@ -172,11 +182,18 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, runtimeLimit 
           <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
             <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
         )}
+        {featureEvidence && (
+          <p>Matches your ratings for {featureEvidence.label} ({featureEvidence.matchedFilmCount}{' '}
+            {featureEvidence.matchedFilmCount === 1 ? 'rated film' : 'rated films'}).</p>
+        )}
         {watchlistDirector && (
           <p>Moved up because another film by <a href={`/directors/${watchlistDirector.id}`}>{watchlistDirector.name}</a>{' '}
             is on your watchlist.</p>
         )}
-        {!fitsRuntime && !director && !watchlistDirector && <p>Unwatched in your records.</p>}
+        {qualityPrior && (
+          <p>Widely acclaimed (IMDb {qualityPrior.averageRating.toFixed(1)}).</p>
+        )}
+        {!hasReason && <p>Unwatched in your records.</p>}
       </div>
     </FilmCard>
   )
@@ -230,6 +247,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
               {result.items.map(film => (
                 <RecommendationCard key={film.id} film={film} evidence={result.directorEvidence?.[film.id]}
                   watchlistDirectorId={result.watchlistEvidence?.[film.id]}
+                  featureEvidence={result.featureEvidence?.[film.id]}
+                  qualityPrior={result.qualityPriorEvidence?.[film.id]}
                   runtimeLimit={appliedLimit} />
               ))}
             </ul>
@@ -239,6 +258,9 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
               : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
           )}
           <NumberedPagination data={result} params={filters} label="Recommendation pages" resultsId="recommendation-results" />
+          {result.qualityPriorEvidence && Object.keys(result.qualityPriorEvidence).length > 0 && (
+            <p className="notice">Information courtesy of <a href="https://www.imdb.com">IMDb</a>.</p>
+          )}
         </section>
       )}
     </>
