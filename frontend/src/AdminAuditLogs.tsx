@@ -5,7 +5,10 @@ const actions = {
   REVOKE_INVITATION: 'Revoke invitation',
   DISABLE_MEMBER: 'Disable member',
   RESTORE_MEMBER: 'Restore member',
+  EDIT_MOVIE: 'Edit film',
+  EDIT_DIRECTOR: 'Edit director',
 }
+const targets: Record<string, string> = { USER: 'User', INVITATION: 'Invitation', MOVIE: 'Film', DIRECTOR: 'Director' }
 const filters = ['action', 'actorId', 'from', 'to', 'beforeId'] as const
 const timeFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 
@@ -88,7 +91,7 @@ export function AdminAuditLogs({ params }: { params: URLSearchParams }) {
                     <td><time dateTime={entry.occurredAt}>{timeFormat.format(new Date(entry.occurredAt))}</time></td>
                     <td>{entry.actorId}</td>
                     <td>{actions[entry.action] ?? entry.action}</td>
-                    <td>{entry.targetType === 'USER' ? 'User' : 'Invitation'} {entry.targetId}</td>
+                    <td>{targets[entry.targetType] ?? entry.targetType} {entry.targetId}</td>
                     <td>{entry.result === 'SUCCEEDED' ? 'Succeeded' : 'Rejected'}</td>
                     <td>{entry.requestId}</td>
                   </tr>
