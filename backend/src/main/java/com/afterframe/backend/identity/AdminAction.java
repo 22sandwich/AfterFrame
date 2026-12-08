@@ -15,4 +15,12 @@ enum AdminAction {
         this.changeKey = changeKey;
         this.recentSignInRequired = recentSignInRequired;
     }
+
+    String requiredMemberStatus() {
+        return switch (this) {
+            case DISABLE_MEMBER -> "ACTIVE";
+            case RESTORE_MEMBER -> "DISABLED";
+            default -> null;
+        };
+    }
 }

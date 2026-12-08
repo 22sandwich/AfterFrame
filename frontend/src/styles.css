@@ -87,6 +87,14 @@ a:hover { color: var(--accent); }
   color: inherit;
 }
 .admin-confirmation::backdrop { background: #000a; }
+.admin-user-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1.1rem;
+  margin-block: 1.5rem;
+}
+.admin-user-details dd { margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.admin-user-details dt { color: var(--muted); }
 
 .original-title {
   margin: 1rem 0 0;

@@ -3,7 +3,10 @@ import type { ReactNode } from 'react'
 
 type Access = 'loading' | 'ready' | 'guest' | 'denied' | 'error'
 
-export function AdminConsole({ page, children }: { page: 'overview' | 'invitations' | 'audit'; children?: ReactNode }) {
+export function AdminConsole({ page, children }: {
+  page: 'overview' | 'invitations' | 'audit' | 'users'
+  children?: ReactNode
+}) {
   const [access, setAccess] = useState<Access>('loading')
 
   useEffect(() => {
@@ -59,13 +62,14 @@ export function AdminConsole({ page, children }: { page: 'overview' | 'invitatio
     <>
       <nav className="admin-nav" aria-label="Admin Console">
         <a href="/admin/overview" aria-current={page === 'overview' ? 'page' : undefined}>Overview</a>
+        <a href="/admin/users" aria-current={page === 'users' ? 'page' : undefined}>Users</a>
         <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>Invitations</a>
         <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>Audit Logs</a>
       </nav>
       {page === 'overview' ? (
         <section className="hero">
           <h1>Admin Console</h1>
-          <p className="original-title">Manage trial invitations and review administrator activity.</p>
+          <p className="original-title">Manage member accounts and trial invitations, and review administrator activity.</p>
         </section>
       ) : children}
     </>
