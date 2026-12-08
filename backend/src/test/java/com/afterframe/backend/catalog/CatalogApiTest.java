@@ -18,6 +18,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @Testcontainers(disabledWithoutDocker = true)
 class CatalogApiTest {
@@ -84,7 +86,7 @@ class CatalogApiTest {
     void reimportPreservesEditedFieldsAndUpdatesUneditedSourceFacts() {
         var jdbc = context.getBean(JdbcTemplate.class);
         var transactions = context.getBean(TransactionTemplate.class);
-        var importer = new WikidataImport(jdbc, transactions, context.getEnvironment(), "catalog test");
+        var importer = new WikidataCatalogWriter(jdbc);
         transactions.executeWithoutResult(status -> {
             status.setRollbackOnly();
             long memberId = jdbc.queryForObject("""
@@ -116,6 +118,60 @@ class CatalogApiTest {
             assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM movie_directors WHERE movie_id = 1 AND director_id = 1", Long.class));
             assertEquals("WATCHED", jdbc.queryForObject("SELECT status FROM user_movies WHERE user_id = ? AND movie_id = 1",
                     String.class, memberId));
+        });
+    }
+
+    @Test
+    void previewsAndAppliesPersistedItemsWithPartialFailuresAndProviderPause() {
+        var jdbc = context.getBean(JdbcTemplate.class);
+        var transactions = context.getBean(TransactionTemplate.class);
+        var imports = new CatalogImports(jdbc, transactions, json, true);
+        transactions.executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            long id = imports.create(1, List.of("Q903", "Q902", "Q901", "Q901"));
+            assertEquals(3, imports.details(id).items().size());
+            assertEquals(2, imports.details(id).items().getFirst().occurrences());
+            assertEquals("PREVIEWING", imports.details(id).job().state());
+            assertThrows(ResponseStatusException.class,
+                    () -> imports.queueApply(id));
+
+            Instant retrieved = Instant.parse("2025-03-01T00:00:00Z");
+            imports.advance(qid -> new WikidataPreview(
+                    new WikidataFilm(qid, "Preview fixture", null, 2018, 96, List.of("Q991"), List.of("tt991"),
+                            Set.of(new WikidataFilm.TitleVariant("es", "Spanish title"))), retrieved,
+                    List.of(new WikidataPreview.Director("Q991", "Director fixture", retrieved))));
+            imports.advance(qid -> { throw new WikidataClient.TemporarilyUnavailable(120); });
+            assertEquals("PAUSED", imports.details(id).job().state());
+            assertThrows(ResponseStatusException.class,
+                    () -> imports.resume(id));
+            assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movies WHERE wikidata_qid = 'Q901'", Long.class));
+            assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM directors WHERE wikidata_qid = 'Q991'", Long.class));
+
+            jdbc.update("UPDATE catalog_import_jobs SET retry_at = clock_timestamp() WHERE id = ?", id);
+            var resumed = new CatalogImports(jdbc, transactions, json, true);
+            resumed.resume(id);
+            resumed.advance(qid -> new WikidataPreview(
+                    new WikidataFilm(qid, "Conflicting fixture", null, 2018, 96, List.of("Q992"), List.of("tt991"),
+                            Set.of()), retrieved, List.of(new WikidataPreview.Director("Q992", "Rolled-back director", retrieved))));
+            resumed.advance(qid -> { throw new WikidataClient.MissingEntity("Missing fixture"); });
+            assertEquals("READY", resumed.details(id).job().state());
+            assertEquals(List.of("READY", "READY", "INVALID"),
+                    resumed.details(id).items().stream().map(CatalogImports.Item::state).toList());
+
+            resumed.queueApply(id);
+            resumed.advance(qid -> { throw new AssertionError("Apply should use the saved preview."); });
+            assertEquals("APPLYING", resumed.details(id).job().state());
+            resumed.advance(qid -> { throw new AssertionError("Apply should use the saved preview."); });
+            assertEquals("FINISHED", resumed.details(id).job().state());
+            assertEquals(List.of("APPLIED", "FAILED", "INVALID"),
+                    resumed.details(id).items().stream().map(CatalogImports.Item::state).toList());
+            assertEquals("Spanish title", jdbc.queryForObject("""
+                    SELECT v.title FROM movie_title_variants v JOIN movies m ON m.id = v.movie_id
+                    WHERE m.wikidata_qid = 'Q901' AND v.language_tag = 'es'
+                    """, String.class));
+            assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM directors WHERE wikidata_qid = 'Q992'", Long.class));
+            assertThrows(ResponseStatusException.class,
+                    () -> resumed.queueApply(id));
         });
     }
 

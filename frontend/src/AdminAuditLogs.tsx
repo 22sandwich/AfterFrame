@@ -5,6 +5,7 @@ const actions = {
   REVOKE_INVITATION: 'Revoke invitation',
   DISABLE_MEMBER: 'Disable member',
   RESTORE_MEMBER: 'Restore member',
+  APPLY_CATALOG_IMPORT: 'Approve Wikidata import',
   EDIT_MOVIE: 'Edit film',
   EDIT_DIRECTOR: 'Edit director',
 }

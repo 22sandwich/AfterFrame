@@ -52,7 +52,7 @@ final class WikidataClient implements AutoCloseable {
             for (String qid : batch) {
                 JsonNode entity = result.path(qid);
                 if (!qid.equals(entity.path("id").stringValue("")) || entity.has("missing")) {
-                    throw new IOException("Wikidata item " + qid + " is missing or redirected. Verify the canonical QID.");
+                    throw new MissingEntity("Wikidata item " + qid + " is missing or redirected. Verify the canonical QID.");
                 }
                 entities.put(qid, new Entity(entity, retrievedAt));
             }
@@ -98,15 +98,13 @@ final class WikidataClient implements AutoCloseable {
             } else if (status != 429 && status != 502 && status != 503 && status != 504) {
                 throw new IOException("Wikidata returned HTTP " + status + ".");
             }
-            if (attempt < ATTEMPTS) {
-                long delay = Math.max(Math.max(minimumDelay, 1L << (attempt - 1)), retryAfter(response));
-                if (delay > 30) {
-                    throw new IOException("Wikidata requested a longer wait. Retry the import later.");
-                }
-                Thread.sleep(Duration.ofSeconds(delay));
+            long delay = Math.max(Math.max(minimumDelay, 1L << (attempt - 1)), retryAfter(response));
+            if (delay > 30 || attempt == ATTEMPTS) {
+                throw new TemporarilyUnavailable(Math.max(60, delay));
             }
+            Thread.sleep(Duration.ofSeconds(delay));
         }
-        throw new IOException("Wikidata is temporarily unavailable. Retry the import later.");
+        throw new TemporarilyUnavailable(60);
     }
 
     private JsonNode parseResponse(HttpResponse<byte[]> response) throws IOException {
@@ -135,6 +133,21 @@ final class WikidataClient implements AutoCloseable {
     @Override
     public void close() {
         http.close();
+    }
+
+    static final class MissingEntity extends IOException {
+        MissingEntity(String message) {
+            super(message);
+        }
+    }
+
+    static final class TemporarilyUnavailable extends IOException {
+        final long retryAfterSeconds;
+
+        TemporarilyUnavailable(long retryAfterSeconds) {
+            super("Wikidata is temporarily unavailable. Retry the import later.");
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
     }
 
     record Entity(JsonNode data, Instant retrievedAt) {}
