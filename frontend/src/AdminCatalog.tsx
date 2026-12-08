@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useAdminRead } from './adminRead'
+import { FilmPageSummary, NumberedPagination } from './FilmPagination'
+import type { PageTotals } from './FilmPagination'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 
 type Kind = 'movies' | 'directors'
@@ -9,7 +11,7 @@ type CatalogEntry = { id: number; wikidataQid: string | null; revision: number; 
   { title: string; originalTitle: string | null; year: number | null; runtimeMinutes: number | null; directorCount: number }
   | { name: string; filmCount: number }
 )
-type CatalogPage = { items: CatalogEntry[]; nextBeforeId: number | null }
+type CatalogPage = PageTotals<CatalogEntry>
 type Value = string | number | null
 type EditableField = { key: string; label: string; value: Value; optional?: boolean; numeric?: boolean }
 
@@ -29,18 +31,15 @@ function catalogTitle(item: CatalogEntry) {
 export function AdminCatalogDirectory({ kind, params }: { kind: Kind; params: URLSearchParams }) {
   const isFilm = kind === 'movies'
   const query = new URLSearchParams()
-  for (const key of ['query', 'quality', 'beforeId']) {
+  const filterParams = new URLSearchParams()
+  for (const key of ['query', 'quality', 'page']) {
     const value = params.get(key)
-    if (value && (isFilm || key !== 'quality')) query.set(key, value)
+    if (value && (isFilm || key !== 'quality')) {
+      query.set(key, value)
+      if (key !== 'page') filterParams.set(key, value)
+    }
   }
-  const state = useAdminRead<CatalogPage>(api + kind + '?' + query)
-
-  function pageLink(beforeId: number | null) {
-    const next = new URLSearchParams(query)
-    if (beforeId === null) next.delete('beforeId')
-    else next.set('beforeId', String(beforeId))
-    return base + kind + (next.size ? '?' + next : '')
-  }
+  const state = useAdminRead<CatalogPage>(api + kind + (query.size ? '?' + query : ''))
 
   return (
     <section className="hero">
@@ -64,37 +63,38 @@ export function AdminCatalogDirectory({ kind, params }: { kind: Kind; params: UR
         {(query.has('query') || query.has('quality')) && <a href={base + kind}>Clear filters</a>}
       </form>
       {query.get('quality') === 'POSSIBLE_DUPLICATE' && <p>Films with the same title and release year.</p>}
-      {state.status === 'loading' && <p role="status">Loading catalog entries…</p>}
-      {state.status === 'invalid' && <p role="alert">Check the filters and try again.</p>}
-      {state.status === 'error' && <p role="alert">Catalog entries could not be loaded.</p>}
-      {state.status === 'ready' && (
-        <>
-          {state.data.items.length === 0 ? <p>No entries match these filters.</p> : (
-            <div className="audit-table-scroll" tabIndex={0} role="region" aria-label={isFilm ? 'Film directory' : 'Director directory'}>
-              <table className="audit-table">
-                <thead><tr><th scope="col">{isFilm ? 'Film' : 'Director'}</th><th scope="col">Wikidata QID</th>
-                  {isFilm && <><th scope="col">Year</th><th scope="col">Runtime</th></>}
-                  <th scope="col">{isFilm ? 'Linked directors' : 'Collected films'}</th></tr></thead>
-                <tbody>{state.data.items.map(item => (
-                  <tr key={item.id}>
-                    <td><a href={base + kind + '/' + item.id}>{catalogTitle(item)}</a></td>
-                    <td>{item.wikidataQid ?? '—'}</td>
-                    {'title' in item ? <><td>{item.year ?? 'Unknown'}</td>
-                      <td>{item.runtimeMinutes === null ? 'Unknown' : item.runtimeMinutes + ' min'}</td>
-                      <td>{item.directorCount}</td></> : <td>{item.filmCount}</td>}
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )}
-          {(query.has('beforeId') || state.data.nextBeforeId !== null) && (
-            <nav className="pagination" aria-label="Catalog pages">
-              {query.has('beforeId') && <a href={pageLink(null)}>First page</a>}
-              {state.data.nextBeforeId !== null && <a href={pageLink(state.data.nextBeforeId)}>Next page</a>}
-            </nav>
-          )}
-        </>
-      )}
+      <div id="admin-catalog-results">
+        {state.status === 'loading' && <p role="status">Loading catalog entries…</p>}
+        {state.status === 'invalid' && <p role="alert">Check the filters and page number and try again.</p>}
+        {state.status === 'error' && <p role="alert">Catalog entries could not be loaded.</p>}
+        {state.status === 'ready' && (
+          <>
+            <FilmPageSummary data={state.data} singular={isFilm ? 'film' : 'director'} plural={isFilm ? 'films' : 'directors'} />
+            {state.data.items.length === 0 ? (
+              <p role="status">{state.data.totalItems > 0 ? 'No entries on this page.' : 'No entries match these filters.'}</p>
+            ) : (
+              <div className="audit-table-scroll" tabIndex={0} role="region" aria-label={isFilm ? 'Film directory' : 'Director directory'}>
+                <table className="audit-table">
+                  <thead><tr><th scope="col">{isFilm ? 'Film' : 'Director'}</th><th scope="col">Wikidata QID</th>
+                    {isFilm && <><th scope="col">Year</th><th scope="col">Runtime</th></>}
+                    <th scope="col">{isFilm ? 'Linked directors' : 'Collected films'}</th></tr></thead>
+                  <tbody>{state.data.items.map(item => (
+                    <tr key={item.id}>
+                      <td><a href={base + kind + '/' + item.id}>{catalogTitle(item)}</a></td>
+                      <td>{item.wikidataQid ?? '—'}</td>
+                      {'title' in item ? <><td>{item.year ?? 'Unknown'}</td>
+                        <td>{item.runtimeMinutes === null ? 'Unknown' : item.runtimeMinutes + ' min'}</td>
+                        <td>{item.directorCount}</td></> : <td>{item.filmCount}</td>}
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            <NumberedPagination data={state.data} params={filterParams}
+              label={isFilm ? 'Film catalog pages' : 'Director catalog pages'} resultsId="admin-catalog-results" />
+          </>
+        )}
+      </div>
     </section>
   )
 }

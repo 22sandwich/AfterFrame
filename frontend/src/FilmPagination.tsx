@@ -67,11 +67,13 @@ export function NumberedPagination({ data, params, label, resultsId }: {
   )
 }
 
-export function FilmPageSummary({ data }: { data: PageTotals }) {
+export function FilmPageSummary({ data, singular = 'film', plural = 'films' }: {
+  data: PageTotals; singular?: string; plural?: string
+}) {
   if (!data.totalItems) return null
   return (
     <p className="catalog-page-summary">
-      {data.totalItems.toLocaleString('en')}{data.totalItems === 1 ? ' film' : ' films'}
+      {data.totalItems.toLocaleString('en')} {data.totalItems === 1 ? singular : plural}
       {data.items.length > 0 && ` · Page ${data.page + 1} of ${data.totalPages}`}
     </p>
   )
