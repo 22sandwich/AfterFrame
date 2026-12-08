@@ -1,8 +1,11 @@
 package com.afterframe.backend.identity;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,6 +33,7 @@ import org.springframework.security.web.authentication.session.SessionAuthentica
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -42,7 +46,16 @@ class IdentitySecurity {
     @Bean
     @Profile("local-db & !wikidata-import")
     SecurityFilterChain memberFilterChain(HttpSecurity http, JdbcClient jdbc, HttpSessionSecurityContextRepository contexts,
-                                          HttpSessionCsrfTokenRepository csrf, SiteSettings settings, JsonMapper json) throws Exception {
+                                          HttpSessionCsrfTokenRepository csrf, SiteSettings settings, JsonMapper json,
+                                          @Value("${afterframe.auth.rate-limit.enabled:true}") boolean rateLimitEnabled,
+                                          @Value("${afterframe.auth.rate-limit.window:PT1M}") String rateLimitWindow,
+                                          @Value("${afterframe.auth.rate-limit.login-max-requests:10}") int loginMaxRequests,
+                                          @Value("${afterframe.auth.rate-limit.email-max-requests:5}") int emailMaxRequests,
+                                          @Value("${afterframe.auth.rate-limit.confirm-max-requests:10}") int confirmMaxRequests,
+                                          @Value("${afterframe.auth.rate-limit.trust-forwarded-for:false}") boolean trustForwardedFor)
+            throws Exception {
+        var authRateLimit = new AuthRateLimitFilter(rateLimitEnabled, Duration.parse(rateLimitWindow),
+                loginMaxRequests, emailMaxRequests, confirmMaxRequests, trustForwardedFor, json, Clock.systemUTC());
         return http
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -70,6 +83,7 @@ class IdentitySecurity {
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .securityContext(security -> security.securityContextRepository(contexts))
+                .addFilterBefore(authRateLimit, CsrfFilter.class)
                 .addFilterAfter(new MemberSessionValidityFilter(jdbc, contexts), SecurityContextHolderFilter.class)
                 .addFilterAfter(new MaintenanceModeFilter(settings, json), AuthorizationFilter.class)
                 .csrf(protection -> protection.csrfTokenRepository(csrf))

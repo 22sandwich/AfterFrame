@@ -87,7 +87,8 @@ class EmailRegistrationTest {
                 "--afterframe.mail.resend.enabled=true", "--AFTERFRAME_RESEND_API_KEY=fixture-key",
                 "--afterframe.mail.resend.endpoint=http://127.0.0.1:" + provider.getAddress().getPort() + "/emails",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(), "--spring.datasource.username=" + postgres.getUsername(),
-                "--spring.datasource.password=" + postgres.getPassword());
+                "--spring.datasource.password=" + postgres.getPassword(),
+                "--afterframe.auth.rate-limit.enabled=false");
         authUrl = "http://127.0.0.1:" + context.getWebServer().getPort() + "/api/auth";
         jdbc = context.getBean(JdbcTemplate.class);
         invitations = context.getBean(InvitationService.class);

@@ -20,7 +20,7 @@ a:hover { color: var(--accent); }
   background: radial-gradient(ellipse at 82% 0, #522b20, transparent 46rem), #171010;
 }
 
-.site-header, main {
+.site-header, main, .site-footer {
   width: min(100%, 67rem);
   margin-inline: auto;
 }
@@ -393,4 +393,33 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .site-setting-toggle input {
   width: auto;
   margin: 0;
+}
+
+.site-footer {
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.site-footer a[aria-current="page"] { color: var(--accent); }
+
+.privacy-notice h2 {
+  margin-top: 2rem;
+  font-size: 1.25rem;
+}
+
+.privacy-notice p, .privacy-notice li {
+  max-width: 46rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.privacy-notice ul {
+  padding-left: 1.25rem;
+}
+
+.privacy-notice li + li {
+  margin-top: 0.45rem;
 }

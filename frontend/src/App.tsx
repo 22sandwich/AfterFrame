@@ -19,6 +19,7 @@ import { FilmPageSummary, NumberedPagination } from './FilmPagination'
 import type { PageTotals } from './FilmPagination'
 import type { ViewingStatus } from './ViewingRecords'
 import { PasswordReset } from './PasswordReset'
+import { PrivacyNotice } from './PrivacyNotice'
 import { RecommendationPromptForm } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
@@ -538,6 +539,7 @@ export function App() {
   )
   else if (pathname === '/onboarding') page = <OnboardingPage />
   else if (pathname === '/reset-password') page = <PasswordReset />
+  else if (pathname === '/privacy') page = <PrivacyNotice />
   else if (pathname === '/account') page = <AccountProfile />
   else if (pathname === '/admin' || pathname === '/admin/overview') page = <AdminConsole page="overview" />
   else if (pathname === '/admin/invitations') {
@@ -576,6 +578,9 @@ export function App() {
       </p>}
       {site?.announcement && <p className="notice site-announcement">{site.announcement}</p>}
       <main>{page}</main>
+      <footer className="site-footer">
+        <a href="/privacy" aria-current={pathname === '/privacy' ? 'page' : undefined}>Privacy &amp; data</a>
+      </footer>
     </div>
   )
 }
