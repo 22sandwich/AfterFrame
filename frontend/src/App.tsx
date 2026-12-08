@@ -7,6 +7,7 @@ import { AdminConsole } from './AdminConsole'
 import { AdminAuditLogs } from './AdminAuditLogs'
 import { AdminUserDetails, AdminUsers } from './AdminUsers'
 import { AdminCatalogDirectory, CatalogEntryEditor } from './AdminCatalog'
+import { AdminAssets } from './AdminAssets'
 import { AdminCatalogImports } from './AdminCatalogImports'
 import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal, ratings } from './FilmJournal'
@@ -494,7 +495,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
     <>
       <header className="hero artwork-hero">
         <h1>{director.name}</h1>
-        <DirectorPortrait qid={director.wikidataQid} name={director.name} />
+        <DirectorPortrait id={director.id} name={director.name} />
       </header>
       <section id="director-films" className="catalog-section" aria-labelledby="director-films-heading">
         <h2 id="director-films-heading">Films collected by AfterFrame</h2>
@@ -516,6 +517,7 @@ export function App() {
   const adminUser = /^\/admin\/users\/([1-9]\d*)\/?$/.exec(pathname)
   const adminCatalog = /^\/admin\/catalog\/(movies|directors)(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   const adminImport = /^\/admin\/catalog\/imports(?:\/([1-9]\d*))?\/?$/.exec(pathname)
+  const adminAsset = /^\/admin\/assets(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   let page: ReactNode
   if (pathname === '/') page = <SearchPage params={params} />
   else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'} />
@@ -532,6 +534,7 @@ export function App() {
   }
   else if (pathname === '/admin/users') page = <AdminConsole page="users"><AdminUsers params={params} /></AdminConsole>
   else if (adminUser) page = <AdminConsole page="users"><AdminUserDetails id={adminUser[1]} /></AdminConsole>
+  else if (adminAsset) page = <AdminConsole page="assets"><AdminAssets id={adminAsset[1]} params={params} /></AdminConsole>
   else if (adminImport) page = <AdminConsole page="catalog"><AdminCatalogImports id={adminImport[1]} params={params} /></AdminConsole>
   else if (adminCatalog) {
     const kind = adminCatalog[1] === 'movies' ? 'movies' : 'directors'

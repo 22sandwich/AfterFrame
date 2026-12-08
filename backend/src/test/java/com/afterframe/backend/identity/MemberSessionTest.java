@@ -598,6 +598,80 @@ class MemberSessionTest {
     }
 
     @Test
+    void assetReviewControlsPublicPortraitsAndCountsDistinctCatalogItems() throws Exception {
+        String adminPath = "/api/admin/assets";
+        String portrait = "/api/directors/2/portrait";
+        jdbc.update("UPDATE movies SET wikidata_qid = 'Q282456' WHERE id = 2");
+        jdbc.update("UPDATE directors SET wikidata_qid = 'Q25191' WHERE id = 2");
+        long seededId = jdbc.queryForObject("SELECT id FROM catalog_assets WHERE image_key = 'christopher-nolan'", Long.class);
+        jdbc.update("UPDATE catalog_assets SET state = 'PENDING', reviewed_at = NULL WHERE id = ?", seededId);
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser()) {
+            assertEquals(401, guest.get(adminPath + "/coverage").statusCode());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(adminPath).statusCode());
+            assertEquals(403, member.post(adminPath + "/" + seededId + "/approve", Map.of("token", "denied"), member.csrf()).statusCode());
+            assertEquals(404, guest.get(portrait).statusCode());
+            assertEquals(404, guest.get(portrait + "/" + seededId).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+
+            var poster = new java.util.HashMap<>(Map.of("kind", "POSTER", "subjectQid", "Q282456",
+                    "author", "Fixture credit", "license", "CC BY 4.0", "allowedUse", "CATALOG_DISPLAY"));
+            poster.put("sourceUrl", "https://commons.wikimedia.org.evil.test/wiki/File:Fake.jpg");
+            assertEquals(400, admin.post(adminPath, poster, admin.csrf()).statusCode());
+            poster.put("sourceUrl", "https://commons.wikimedia.org/wiki/File:%2e%2e%2fSpecial:Redirect");
+            assertEquals(400, admin.post(adminPath, poster, admin.csrf()).statusCode());
+            poster.put("sourceUrl", "https://commons.wikimedia.org/wiki/File:Fixtures.jpg");
+            var recorded = admin.post(adminPath, poster, admin.csrf());
+            assertEquals(201, recorded.statusCode(), recorded::body);
+            long posterId = json.readTree(recorded.body()).path("id").longValue();
+            assertEquals("PENDING", json.readTree(recorded.body()).path("state").stringValue());
+            assertEquals(409, admin.post(adminPath, poster, admin.csrf()).statusCode());
+            assertEquals(409, admin.post(adminPath + "/" + seededId + "/approve", Map.of("token", "invalid"), admin.csrf()).statusCode());
+            String approvePoster = userConfirmation(admin, "APPROVE_CATALOG_ASSET", posterId);
+            assertEquals(409, admin.post(adminPath + "/" + seededId + "/approve", Map.of("token", approvePoster), admin.csrf()).statusCode());
+            assertEquals(200, admin.post(adminPath + "/" + posterId + "/approve", Map.of("token", approvePoster), admin.csrf()).statusCode());
+
+            String approvePortrait = userConfirmation(admin, "APPROVE_CATALOG_ASSET", seededId);
+            assertEquals(200, admin.post(adminPath + "/" + seededId + "/approve", Map.of("token", approvePortrait), admin.csrf()).statusCode());
+            var declaration = guest.get(portrait);
+            assertEquals(200, declaration.statusCode(), declaration::body);
+            assertTrue(declaration.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            var attribution = json.readTree(declaration.body());
+            assertEquals("PhilipRomano", attribution.path("author").stringValue());
+            assertEquals("https://creativecommons.org/licenses/by-sa/4.0/", attribution.path("licenseUrl").stringValue());
+            assertEquals("Resized", attribution.path("modifications").stringValue());
+            String image = attribution.path("image").stringValue();
+            var bytes = guest.get(image);
+            assertEquals(200, bytes.statusCode());
+            assertEquals("image/jpeg", bytes.headers().firstValue("Content-Type").orElse(""));
+            assertTrue(bytes.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+
+            var coverage = json.readTree(admin.get(adminPath + "/coverage").body());
+            assertEquals(1, coverage.path("approvedPosters").intValue());
+            assertEquals(0, coverage.path("displayedPosters").intValue());
+            assertEquals(1, coverage.path("approvedPortraits").intValue());
+            assertEquals(1, coverage.path("displayedPortraits").intValue());
+
+            String withdraw = userConfirmation(admin, "WITHDRAW_CATALOG_ASSET", seededId);
+            var removed = admin.post(adminPath + "/" + seededId + "/withdraw", Map.of("token", withdraw), admin.csrf());
+            assertEquals(200, removed.statusCode(), removed::body);
+            assertEquals("WITHDRAWN", json.readTree(removed.body()).path("state").stringValue());
+            assertEquals(404, guest.get(portrait).statusCode());
+            var unavailable = guest.get(image);
+            assertEquals(404, unavailable.statusCode());
+            assertTrue(unavailable.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertEquals(0, json.readTree(admin.get(adminPath + "/coverage").body()).path("displayedPortraits").intValue());
+            assertEquals(2L, jdbc.queryForObject("""
+                    SELECT count(*) FROM admin_audit_events WHERE target_type = 'CATALOG_ASSET'
+                    AND target_id = ? AND action IN ('APPROVE_CATALOG_ASSET', 'WITHDRAW_CATALOG_ASSET')
+                    """, Long.class, seededId));
+        } finally {
+            jdbc.update("UPDATE movies SET wikidata_qid = NULL WHERE id = 2");
+            jdbc.update("UPDATE directors SET wikidata_qid = NULL WHERE id = 2");
+        }
+    }
+
+    @Test
     void wikidataImportsRequireAnAdministratorAndAnEnabledEnvironment() throws Exception {
         String path = "/api/admin/catalog/imports";
         var input = Map.of("qids", List.of("Q25188"));

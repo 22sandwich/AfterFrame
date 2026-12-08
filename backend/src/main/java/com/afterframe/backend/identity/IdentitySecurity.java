@@ -35,7 +35,7 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class IdentitySecurity {
     private static final String[] PUBLIC_READS = {"/actuator/health", "/api/movies", "/api/movies/{id}",
-        "/api/directors/{id}/movies"};
+        "/api/directors/{id}/movies", "/api/directors/{id}/portrait", "/api/directors/{id}/portrait/{assetId}"};
 
     @Bean
     @Profile("local-db & !wikidata-import")

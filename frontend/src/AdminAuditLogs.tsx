@@ -6,6 +6,9 @@ const actions = {
   DISABLE_MEMBER: 'Disable member',
   RESTORE_MEMBER: 'Restore member',
   APPLY_CATALOG_IMPORT: 'Approve Wikidata import',
+  RECORD_CATALOG_ASSET: 'Record artwork source',
+  APPROVE_CATALOG_ASSET: 'Approve artwork rights',
+  WITHDRAW_CATALOG_ASSET: 'Withdraw artwork',
   EDIT_MOVIE: 'Edit film',
   EDIT_DIRECTOR: 'Edit director',
 }

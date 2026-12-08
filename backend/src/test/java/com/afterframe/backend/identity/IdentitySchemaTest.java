@@ -53,11 +53,14 @@ class IdentitySchemaTest {
         assertEquals(1, auditSchema.migrate().migrationsExecuted);
         var catalogEdits = Flyway.configure().dataSource(dataSource).target("12").load();
         assertEquals(1, catalogEdits.migrate().migrationsExecuted);
+        var importJobs = Flyway.configure().dataSource(dataSource).target("13").load();
+        assertEquals(1, importJobs.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);
         assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM movies WHERE title = 'Migration fixture'", Long.class));
         assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM users", Long.class));
+        assertEquals(3L, jdbc.queryForObject("SELECT count(*) FROM catalog_assets WHERE state = 'APPROVED'", Long.class));
     }
 
     @Test
