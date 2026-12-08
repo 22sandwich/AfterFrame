@@ -4,6 +4,7 @@ import { AccountNav, Register, SignIn } from './AccountPages'
 import { AccountProfile } from './AccountProfile'
 import { AdminInvitations } from './AdminInvitations'
 import { AdminConsole } from './AdminConsole'
+import { AdminAuditLogs } from './AdminAuditLogs'
 import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal, ratings } from './FilmJournal'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
@@ -516,9 +517,12 @@ export function App() {
   else if (pathname === '/onboarding') page = <OnboardingPage />
   else if (pathname === '/reset-password') page = <PasswordReset />
   else if (pathname === '/account') page = <AccountProfile />
-  else if (pathname === '/admin' || pathname === '/admin/overview') page = <AdminConsole invitations={false} />
+  else if (pathname === '/admin' || pathname === '/admin/overview') page = <AdminConsole page="overview" />
   else if (pathname === '/admin/invitations') {
-    page = <AdminConsole invitations><AdminInvitations beforeId={params.get('beforeId')} /></AdminConsole>
+    page = <AdminConsole page="invitations"><AdminInvitations beforeId={params.get('beforeId')} /></AdminConsole>
+  }
+  else if (pathname === '/admin/audit-logs') {
+    page = <AdminConsole page="audit"><AdminAuditLogs params={params} /></AdminConsole>
   }
   else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />
   else if (pathname === '/my-films') page = <MyFilms params={params} />

@@ -149,6 +149,14 @@ The existing React app serves `/admin` and `/admin/overview`, with `/admin/invit
 
 The Spring Security member chain requires the ADMIN role for the entire `/api/admin` namespace. The validity filter checks the active status, credential version, and current role against PostgreSQL. If any of these no longer match, the session is invalidated. Administrator controllers are available only in the database-backed web runtime and the standalone security chain denies the administrator namespace. Existing session-based CSRF protection applies to writes. Account-private queries continue to derive ownership from the signed-in account.
 
+### M5 Admin Console audit and confirmations
+
+`GET /api/admin/audit-logs` lists up to 25 events at a time, newest ID first. Optional filters are `action`, `actorId`, inclusive UTC calendar dates `from` and `to`, and the `beforeId` cursor. The response contains numbered actor and target IDs, an allowlisted action and result, a server request ID, and timestamp. It carries no account emails, credentials, invitation codes, request bodies, or journal content.
+
+`POST /api/admin/confirmations` accepts an allowlisted `action` and positive `targetId`, and returns a token and expiry. The server derives the change from the action. It stores token and session digests and accepts each token once, for that administrator, session, target, and change. Confirmation expires in two minutes. A new confirmation replaces the previous one in the session and clears expired rows. Disabling an account requires sign-in within five minutes. The action handler remains responsible for authorization and checking the current target state before mutation.
+
+Flyway V11 creates the audit and confirmation tables. Write handlers consume confirmation, apply the mutation, and record success in one transaction. PostgreSQL rejects ordinary updates, deletes, and truncation of audit events. The audit retention policy remains open for review before broader rollout. Existing invitation actions are connected to this infrastructure in [Issue #68](https://github.com/22sandwich/AfterFrame/issues/68), so past application logs do not appear in the console.
+
 ### M2 administrator invitation API
 
 The service checks the authenticated account's current administrator role for all invitation operations. Issuance and revocation require CSRF protection. The [local administrator setup](local-development.md#bootstrap-the-first-administrator) documents the one-off first-account command.
