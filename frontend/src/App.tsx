@@ -215,7 +215,7 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
 
 function CuratedRecommendationsSection({ maxRuntime }: { maxRuntime: string }) {
   const query = maxRuntime ? `?${new URLSearchParams({ maxRuntimeMinutes: maxRuntime })}` : ''
-  const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`)
+  const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`, 20000)
   const [override, setOverride] = useState<CuratedRecommendations | null>(null)
   const { pending, error, run } = useIdentityAction()
 
