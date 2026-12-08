@@ -599,6 +599,79 @@ class MemberSessionTest {
     }
 
     @Test
+    void siteSettingsRequireAdminConfirmationAndSerializeConcurrentUpdates() throws Exception {
+        String settings = "/api/admin/settings";
+        String publicStatus = "/api/site/status";
+        String text = "<script>window.injected = true</script>\nMembers can browse the catalog.";
+        try (var guest = new Browser(); var member = new Browser(); var admin = new Browser(); var otherAdmin = new Browser()) {
+            assertEquals(401, guest.get(settings).statusCode());
+            var publicResponse = guest.get(publicStatus);
+            assertEquals(200, publicResponse.statusCode(), publicResponse::body);
+            var initial = json.readTree(publicResponse.body());
+            assertEquals(3, initial.size());
+            assertTrue(publicResponse.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertFalse(initial.path("registrationOpen").booleanValue());
+            assertEquals(200, member.login("active@example.test", PASSWORD, member.csrf()).statusCode());
+            assertEquals(403, member.get(settings).statusCode());
+            assertEquals(403, member.write("POST", settings, Map.of(), member.csrf()).statusCode());
+            assertEquals(200, admin.login("administrator@example.test", PASSWORD, admin.csrf()).statusCode());
+            assertEquals(200, otherAdmin.login("administrator@example.test", PASSWORD, otherAdmin.csrf()).statusCode());
+
+            long revision = json.readTree(admin.get(settings).body()).path("settings").path("revision").longValue();
+            var changes = Map.of("revision", revision, "registrationPaused", true, "maintenanceMode", true,
+                    "announcement", text);
+            assertEquals(403, admin.write("POST", settings, changes, null).statusCode());
+            assertEquals(409, admin.write("POST", settings, changes, admin.csrf()).statusCode());
+            var first = new java.util.HashMap<String, Object>(changes);
+            first.put("token", userConfirmation(admin, "CHANGE_SITE_SETTINGS", revision + 1));
+            var second = new java.util.HashMap<String, Object>(changes);
+            second.put("token", userConfirmation(otherAdmin, "CHANGE_SITE_SETTINGS", revision + 1));
+            var barrier = new CyclicBarrier(2);
+            try (var threads = Executors.newFixedThreadPool(2)) {
+                Callable<Integer> saveFirst = () -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return admin.write("POST", settings, first, admin.csrf()).statusCode();
+                };
+                Callable<Integer> saveSecond = () -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return otherAdmin.write("POST", settings, second, otherAdmin.csrf()).statusCode();
+                };
+                var responses = threads.invokeAll(List.of(saveFirst, saveSecond), 10, TimeUnit.SECONDS);
+                assertEquals(200, Math.min(responses.get(0).get(), responses.get(1).get()));
+                assertEquals(409, Math.max(responses.get(0).get(), responses.get(1).get()));
+            }
+
+            var visible = json.readTree(guest.get(publicStatus).body());
+            assertTrue(visible.path("maintenanceMode").booleanValue());
+            assertEquals(text, visible.path("announcement").stringValue());
+            assertEquals(200, member.get("/api/me/recommendations/candidates").statusCode());
+            String interpret = "/api/me/recommendations/interpret";
+            assertEquals(503, member.post(interpret, Map.of("prompt", "Recommend unwatched films within 120 minutes."),
+                    member.csrf()).statusCode());
+            var blocked = member.write("PUT", "/api/me/movies/1/note", Map.of("note", "Blocked"), member.csrf());
+            assertEquals(503, blocked.statusCode());
+            assertTrue(blocked.body().contains("maintenance"));
+            assertEquals(503, member.write("PUT", "/api/auth/onboarding", Map.of(), member.csrf()).statusCode());
+            assertEquals(200, admin.get("/api/admin/system").statusCode());
+
+            long current = revision + 1;
+            var resume = new java.util.HashMap<String, Object>(Map.of(
+                    "revision", current, "maintenanceMode", false, "registrationPaused", false, "announcement", "  "));
+            resume.put("token", first.get("token"));
+            assertEquals(409, admin.write("POST", settings, resume, admin.csrf()).statusCode());
+            resume.put("token", userConfirmation(admin, "CHANGE_SITE_SETTINGS", current + 1));
+            assertEquals(200, admin.write("POST", settings, resume, admin.csrf()).statusCode());
+            assertTrue(json.readTree(guest.get(publicStatus).body()).path("announcement").isNull());
+            assertEquals(200, member.post(interpret, Map.of("prompt", "Recommend unwatched films within 120 minutes."),
+                    member.csrf()).statusCode());
+            assertEquals(2, json.readTree(admin.get("/api/admin/audit-logs?action=CHANGE_SITE_SETTINGS").body())
+                    .path("items").size());
+        } finally {
+            jdbc.update("UPDATE site_settings SET registration_paused = false, maintenance_mode = false, announcement = NULL WHERE id = 1");
+        }
+    }
+
+    @Test
     void systemStatusUsesHealthProbesAndGatesRecoveryEvidence() throws Exception {
         String api = "/api/admin/system";
         String evidence = api + "/recovery-evidence";

@@ -363,6 +363,14 @@ Record backup or restore evidence only after checking the source. Include the ob
 
 The admin API is `GET /api/admin/system`. Record evidence via `POST /api/admin/system/recovery-evidence` with `source`, ISO-8601 `observedAt` including an offset, boolean `succeeded`, and confirmation `token`. Obtain a token for `RECORD_RECOVERY_EVIDENCE` with target ID `1` for `RAILWAY_VOLUME_BACKUP` or `POSTGRES_LOGICAL_BACKUP`, or `2` for `ISOLATED_POSTGRES_RESTORE`. Writes require CSRF. Success returns 201 with an evidence ID, invalid input returns 400, and duplicate evidence or invalid confirmations return 409.
 
+## Manage site settings
+
+Open **Admin Console → Settings**. An administrator can pause invitation registration, turn on read-only maintenance, and publish a site announcement of up to 500 characters. A recent sign-in and a confirmation are required, and each saved revision produces an audit event. Blank announcement text clears the notice.
+
+Pausing invitation registration blocks verification requests and account creation. Existing verification tokens age normally and can be used after reopening if still valid. Reopening only allows invitations when registration email is enabled in the deployment. Maintenance pauses registration, changes to member data, onboarding submissions, and natural-language model requests. Catalog and account reads, manual film filters, sign-in, password recovery, and admin operations remain available. Requests admitted before enabling maintenance may finish.
+
+The public `GET /api/site/status` response contains only invitation availability, the maintenance flag, and announcement text. Pages render announcements as text. Administrators read or update `/api/admin/settings`; writes require CSRF, the current `revision`, both boolean flags, optional `announcement`, and a `token` from `/api/admin/confirmations` for `CHANGE_SITE_SETTINGS` with target ID equal to `revision + 1`. Stale revisions and invalid confirmations return 409. Policy blocks return 503 for affected account operations.
+
 ## Source references
 
 - [Official PostgreSQL image](https://hub.docker.com/_/postgres): initialization variables and PostgreSQL 18+ volume layout.

@@ -22,12 +22,14 @@ class EmailRegistration {
     private final InvitationService invitations;
     private final Duration verificationLifetime;
     private final PasswordEncoder passwords;
+    private final SiteSettings settings;
 
-    EmailRegistration(JdbcClient jdbc, InvitationService invitations, PasswordEncoder passwords,
+    EmailRegistration(JdbcClient jdbc, InvitationService invitations, PasswordEncoder passwords, SiteSettings settings,
                       @Value("${afterframe.registration.verification-lifetime:PT30M}") String verificationLifetime) {
         this.jdbc = jdbc;
         this.invitations = invitations;
         this.passwords = passwords;
+        this.settings = settings;
         this.verificationLifetime = Duration.parse(verificationLifetime);
         if (this.verificationLifetime.compareTo(Duration.ofMinutes(1)) < 0
                 || this.verificationLifetime.compareTo(Duration.ofHours(24)) > 0) {
@@ -37,6 +39,7 @@ class EmailRegistration {
 
     @Transactional
     Optional<String> requestVerification(String invitationCode, String email) {
+        settings.requireRegistrationOpen();
         long invitationId = invitations.lockActiveInvitation(invitationCode);
         String token = IdentityToken.generate();
         int prepared = jdbc.sql("""
@@ -58,6 +61,7 @@ class EmailRegistration {
 
     @Transactional
     void register(String token, String password) {
+        settings.requireRegistrationOpen();
         if (!IdentityToken.wellFormed(token)) {
             throw new InvalidVerificationException();
         }
