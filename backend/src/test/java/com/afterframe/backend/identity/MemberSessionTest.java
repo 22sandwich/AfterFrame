@@ -1794,6 +1794,30 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void legacyPbkdf2PasswordSignsInAndUpgradesTransparentlyToBcrypt() throws Exception {
+        String email = "legacy-pbkdf2@example.test";
+        var legacyEncoder = new org.springframework.security.crypto.password.Pbkdf2PasswordEncoder(
+                "", 16, 600_000,
+                org.springframework.security.crypto.password.Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
+        String legacyHash = "{" + IdentityCredentials.LEGACY_PBKDF2_ID + "}" + legacyEncoder.encode(PASSWORD);
+        jdbc.update("""
+                INSERT INTO users (email, password_hash, email_verified_at, role, status)
+                VALUES (?, ?, CURRENT_TIMESTAMP, 'MEMBER', 'ACTIVE')
+                """, email, legacyHash);
+        try (var browser = new Browser()) {
+            assertEquals(200, browser.login(email, PASSWORD, browser.csrf()).statusCode());
+            assertEquals(200, browser.get("/api/auth/session").statusCode());
+            String storedHash = jdbc.queryForObject("SELECT password_hash FROM users WHERE email = ?", String.class, email);
+            assertTrue(storedHash.startsWith("{" + IdentityCredentials.BCRYPT_ID + "}"),
+                    "Expected legacy hash to upgrade to bcrypt on sign-in, got: " + storedHash);
+            // Subsequent sign-in succeeds with the upgraded bcrypt hash.
+            assertEquals(200, browser.login(email, PASSWORD, browser.csrf()).statusCode());
+        } finally {
+            jdbc.update("DELETE FROM users WHERE email = ?", email);
+        }
+    }
+
     private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
         jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
                 id, "Watchlist fixture " + label, runtime);
