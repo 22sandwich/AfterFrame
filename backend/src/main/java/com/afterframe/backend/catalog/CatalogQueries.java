@@ -43,6 +43,7 @@ public class CatalogQueries {
             LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
             WHERE viewing.status IS DISTINCT FROM 'WATCHED'
               AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
+              AND NOT (m.id = ANY(:excludeIds))
             """;
 
     private static final String DIRECTOR_FILMS = """
@@ -148,8 +149,18 @@ public class CatalogQueries {
     }
 
     public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
+        return recommendationCandidates(owner, maxRuntimeMinutes, List.of(), page, size);
+    }
+
+    public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, List<Long> excludeIds,
+                                                       int page, int size) {
+        Long[] excluded = excludeIds == null || excludeIds.isEmpty()
+                ? new Long[0]
+                : excludeIds.toArray(Long[]::new);
         long total = jdbc.sql("SELECT count(*) " + CANDIDATE_FILTER)
-                .param("owner", owner).param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("owner", owner)
+                .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("excludeIds", excluded)
                 .query(Long.class).single();
         var candidates = jdbc.sql("""
                 WITH eligible_movies AS (
@@ -275,6 +286,7 @@ public class CatalogQueries {
                 """)
                 .param("owner", owner)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("excludeIds", excluded)
                 .param("limit", size)
                 .param("offset", (long) page * size)
                 .query((result, row) -> {
