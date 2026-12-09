@@ -283,6 +283,7 @@ export function FriendsPage() {
                       <span>{person.displayName}</span>
                     </a>
                     <div className="friend-actions">
+                      <a href={`/match/${person.id}`}>{t('match.navLink')}</a>
                       <a href={`/members/${person.id}`}>{t('friends.viewProfile')}</a>
                       <button type="button" className="text-button" disabled={pending} onClick={() => removeFriend(person.id)}>
                         {t('friends.remove')}
@@ -381,6 +382,7 @@ export function MemberProfilePage({ id }: { id: string }) {
                   {profile.relationshipStatus === 'FRIENDS' && (
                     <>
                       <span className="film-status">{t('friends.statusFriends')}</span>
+                      <a href={`/match/${profile.id}`}>{t('match.navLink')}</a>
                       <button type="button" className="text-button" disabled={pending} onClick={() => act(() =>
                         writeWithCsrf(`/api/me/friends/${profile.id}`, 'DELETE'))}>
                         {t('friends.remove')}

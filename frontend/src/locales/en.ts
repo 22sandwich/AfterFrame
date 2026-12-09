@@ -295,6 +295,28 @@ export const enMessages = {
   'member.ratedFilmsEmpty': 'No rated films yet.',
   'member.privateRatingsFriend': 'This friend keeps their film ratings private.',
   'film.friendRatingsHeading': 'Friends’ ratings',
+
+  // Movie Match (AF2-04)
+  'match.navLink': 'Movie Match',
+  'match.title': 'Movie Match with {name}',
+  'match.subtitle': 'Balanced recommendations unwatched by both of you. Private ratings and notes are never disclosed to each other.',
+  'match.signInPrompt': ' to use Movie Match.',
+  'match.loading': 'Loading Movie Match…',
+  'match.loadError': 'Movie Match is only available between accepted friends.',
+  'match.consentHeading': 'Mutual consent',
+  'match.consentYourLabel': 'Allow Movie Match with {name}',
+  'match.consentYourHint': 'Both of you must enable consent to run shared recommendations. You can revoke consent at any time.',
+  'match.consentFriendReady': '{name} has enabled Movie Match with you.',
+  'match.consentFriendWaiting': 'Waiting for {name} to enable Movie Match with you.',
+  'match.consentSaved': 'Movie Match consent updated.',
+  'match.promptLabel': 'Shared mood or request (optional)',
+  'match.promptPlaceholder': 'e.g. light 1990s comedy or atmospheric thriller under 2 hours',
+  'match.promptHint': 'Leave blank for a pure balanced taste match, or describe tonight’s vibe in any language.',
+  'match.maxRuntimeLabel': 'Maximum runtime (minutes, optional)',
+  'match.submit': 'Find films together',
+  'match.finding': 'Finding matches…',
+  'match.resultsHeading': 'Picks for both of you',
+  'match.sparseNotice': 'One or both of you have limited rating history, so acclaimed catalog picks are blended in to keep things balanced.',
 } as const
 
 export type MessageKey = keyof typeof enMessages

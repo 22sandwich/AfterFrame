@@ -25,6 +25,7 @@ import type { AskResult } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
 import { DirectorAffinityPage } from './DirectorAffinity'
 import { FriendsPage, FriendMovieRatings, MemberProfilePage } from './FriendsPages'
+import { MovieMatchPage } from './MovieMatchPage'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -737,6 +738,7 @@ export function App() {
   const params = new URLSearchParams(search)
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
   const memberDetail = /^\/members\/([1-9]\d*)\/?$/.exec(pathname)
+  const matchDetail = /^\/match\/([1-9]\d*)\/?$/.exec(pathname)
   const adminUser = /^\/admin\/users\/([1-9]\d*)\/?$/.exec(pathname)
   const adminCatalog = /^\/admin\/catalog\/(movies|directors)(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   const adminImport = /^\/admin\/catalog\/imports(?:\/([1-9]\d*))?\/?$/.exec(pathname)
@@ -783,6 +785,7 @@ export function App() {
   else if (pathname === '/my-directors') page = <DirectorAffinityPage />
   else if (pathname === '/friends') page = <FriendsPage />
   else if (memberDetail) page = <MemberProfilePage id={memberDetail[1]} />
+  else if (matchDetail) page = <MovieMatchPage friendId={matchDetail[1]} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
   else page = <section className="hero"><h1>{t('site.notFoundTitle')}</h1><a href="/">{t('site.returnCatalog')}</a></section>
