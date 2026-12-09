@@ -5,8 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 import org.slf4j.Logger;
@@ -26,6 +28,7 @@ final class WikidataImport implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(WikidataImport.class);
     private static final int FILMS_PER_BATCH = 10;
     private static final int MAX_MANIFEST_BATCH_SIZE = 50;
+    private final JdbcTemplate jdbc;
     private final WikidataCatalogWriter writer;
     private final TransactionTemplate transactions;
     private final Environment environment;
@@ -33,6 +36,7 @@ final class WikidataImport implements ApplicationRunner {
 
     WikidataImport(JdbcTemplate jdbc, TransactionTemplate transactions, Environment environment,
                    @Value("${afterframe.wikidata.user-agent:}") String userAgent) {
+        this.jdbc = jdbc;
         this.writer = new WikidataCatalogWriter(jdbc);
         this.transactions = transactions;
         this.environment = environment;
@@ -44,7 +48,18 @@ final class WikidataImport implements ApplicationRunner {
         if (!environment.matchesProfiles("local-db")) {
             throw new IllegalArgumentException("Enable local-db with the wikidata-import profile.");
         }
-        List<String> qids = loadQids(arguments);
+        List<String> requested = loadQids(arguments);
+        List<String> qids = arguments.containsOption("only-missing")
+                ? filterMissing(requested)
+                : requested;
+        if (qids.isEmpty()) {
+            log.info("All {} requested Wikidata films are already present in the catalog.", requested.size());
+            return;
+        }
+        if (qids.size() < requested.size()) {
+            log.info("Skipping {} existing films; importing {} missing Wikidata films.",
+                    requested.size() - qids.size(), qids.size());
+        }
         int batchSize = manifestBatchSize(arguments);
         try (WikidataClient client = new WikidataClient(userAgent)) {
             for (int start = 0; start < qids.size(); start += batchSize) {
@@ -59,6 +74,12 @@ final class WikidataImport implements ApplicationRunner {
                 log.info("Processed {} of {} requested Wikidata films.", end, qids.size());
             }
         }
+    }
+
+    List<String> filterMissing(List<String> requested) {
+        Set<String> existing = new HashSet<>(
+                jdbc.queryForList("SELECT wikidata_qid FROM movies WHERE wikidata_qid IS NOT NULL", String.class));
+        return requested.stream().filter(qid -> !existing.contains(qid)).toList();
     }
 
     static int manifestBatchSize(ApplicationArguments arguments) {
