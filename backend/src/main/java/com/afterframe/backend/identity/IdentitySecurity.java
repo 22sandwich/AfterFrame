@@ -40,8 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class IdentitySecurity {
-    private static final String[] PUBLIC_READS = {"/actuator/health", "/api/movies", "/api/movies/{id}",
-        "/api/site/status", "/api/directors/{id}/movies", "/api/directors/{id}/portrait", "/api/directors/{id}/portrait/{assetId}"};
+    private static final String[] PUBLIC_READS = {"/actuator/health", "/api/movies", "/api/movies/browse", "/api/movies/{id}",
+        "/api/movies/{id}/series", "/api/site/status", "/api/directors/{id}/movies", "/api/directors/{id}/portrait", "/api/directors/{id}/portrait/{assetId}"};
 
     @Bean
     @Profile("local-db & !wikidata-import")
@@ -68,7 +68,8 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/auth/onboarding").authenticated()
                         .requestMatchers("/api/me/profile", "/api/me/profile/avatar", "/api/me/profile/locale").authenticated()
-                        .requestMatchers("/api/me/movies", "/api/me/movies/{movieId}").authenticated()
+                        .requestMatchers("/api/me/movies", "/api/me/movies/{movieId}",
+                                "/api/me/movies/{movieId}/series-progress", "/api/me/seasons/{seasonId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/movies/{movieId}/journal").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/movies/{movieId}/rating",
                                 "/api/me/movies/{movieId}/note").authenticated()

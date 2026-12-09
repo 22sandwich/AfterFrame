@@ -97,6 +97,8 @@ class IdentitySchemaTest {
         assertEquals(1, collections.migrate().migrationsExecuted);
         var dna = Flyway.configure().dataSource(dataSource).target("34").load();
         assertEquals(1, dna.migrate().migrationsExecuted);
+        var grids = Flyway.configure().dataSource(dataSource).target("35").load();
+        assertEquals(1, grids.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);

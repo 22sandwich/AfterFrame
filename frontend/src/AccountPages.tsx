@@ -47,6 +47,7 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
   return (
     <nav className="account-nav" aria-label={t('nav.aria')}>
       {showCatalog && <a href="/" className="catalog-link">{t('nav.catalog')}</a>}
+      <a href="/series" aria-current={window.location.pathname === '/series' ? 'page' : undefined}>{t('nav.series')}</a>
       {member === null && <a href="/sign-in">{t('nav.signIn')}</a>}
       {member && (
         <>

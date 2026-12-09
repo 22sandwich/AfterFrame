@@ -38,9 +38,10 @@ class ViewingRecordController {
     @GetMapping("/movies")
     ViewingRecords.RecordPage list(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                    @RequestParam(required = false) ViewingRecords.Status status,
+                                   @RequestParam(defaultValue = "ALL") String mediaType,
                                    @RequestParam(defaultValue = "0") int page) {
         if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater.");
-        return records.list(member.id(), status, page);
+        return records.list(member.id(), status, mediaType, page);
     }
 
     @GetMapping("/directors/{id}/movies")
@@ -73,7 +74,7 @@ class ViewingRecordController {
         if (request.status() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a viewing status.");
         }
-        if (request.status() == ViewingRecords.Status.WATCHLIST && request.watchedOn() != null) {
+        if (request.status() != ViewingRecords.Status.WATCHED && request.watchedOn() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A viewing date requires Watched status.");
         }
         return records.save(member.id(), movieId, request.status(), request.watchedOn())

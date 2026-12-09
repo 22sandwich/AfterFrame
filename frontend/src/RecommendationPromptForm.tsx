@@ -20,7 +20,13 @@ export type AskResult<TFilm> = {
   notice: string | null
 }
 
-export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?: (result: AskResult<TFilm>) => void }) {
+export function RecommendationPromptForm<TFilm>({
+  mediaScope = 'MOVIE',
+  onAskResult,
+}: {
+  mediaScope?: string
+  onAskResult?: (result: AskResult<TFilm>) => void
+}) {
   const { t } = useI18n()
   const { pending, error, run } = useIdentityAction()
   const mode = usePrivateRecord<{ mode: 'simulation' | 'openai' }>('/api/me/recommendations/interpret')
@@ -32,7 +38,7 @@ export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?:
     if (!prompt) return
     void run(async () => {
       if (isLive && onAskResult) {
-        const response = await writeWithCsrf('/api/me/recommendations/ask', 'POST', { prompt }, 25000)
+        const response = await writeWithCsrf('/api/me/recommendations/ask', 'POST', { prompt, mediaScope }, 25000)
         const data: Omit<AskResult<TFilm>, 'prompt'> = await response.json()
         onAskResult({ ...data, prompt })
         return
