@@ -255,7 +255,7 @@ class TasteGridController {
                 SELECT c.position, c.category_key, c.custom_label, c.movie_id,
                        m.title AS movie_title, m.year AS movie_year,
                        p.poster_path,
-                       (SELECT d.name
+                       (SELECT d.display_name
                         FROM movie_directors md
                         JOIN directors d ON d.id = md.director_id
                         WHERE md.movie_id = m.id
