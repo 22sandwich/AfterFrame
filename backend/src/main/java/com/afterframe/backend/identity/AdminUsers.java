@@ -17,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 class AdminUsers {
     private static final int PAGE_SIZE = 25;
     private static final String DIRECTORY_COLUMNS = """
-            SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.email_verified_at, u.ai_daily_limit,
+            SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.email_verified_at,
+                   u.ai_daily_limit, u.can_issue_invitations, u.invitation_limit,
                    CASE WHEN q.usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date THEN q.request_count ELSE 0 END AS ai_requests_today
             FROM users u
             LEFT JOIN openai_request_usage q ON q.user_id = u.id
@@ -79,6 +80,33 @@ class AdminUsers {
     }
 
     @Transactional
+    public Entry updateInvitePermission(long actorId, long actorVersion, long id, boolean canIssue, int invitationLimit) {
+        if (invitationLimit < 0 || invitationLimit > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invitation limit must be 0 (unlimited) or between 1 and 100.");
+        }
+        jdbc.sql("""
+                SELECT id FROM users
+                WHERE id = :id AND credential_version = :version AND role = 'ADMIN' AND status = 'ACTIVE'
+                FOR SHARE
+                """).param("id", actorId).param("version", actorVersion).query(Long.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "An active administrator is required."));
+        int updated = jdbc.sql("""
+                UPDATE users
+                SET can_issue_invitations = :canIssue, invitation_limit = :limit
+                WHERE id = :id
+                """)
+                .param("canIssue", canIssue)
+                .param("limit", invitationLimit)
+                .param("id", id)
+                .update();
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This account could not be found.");
+        }
+        return get(id);
+    }
+
+    @Transactional
     public void change(long actorId, long actorVersion, String sessionId, AdminAction action, long id,
                        String token, UUID requestId) {
         jdbc.sql("""
@@ -109,7 +137,9 @@ class AdminUsers {
                 row.getObject("created_at", OffsetDateTime.class),
                 row.getObject("email_verified_at", OffsetDateTime.class),
                 row.getObject("ai_daily_limit", Integer.class),
-                row.getInt("ai_requests_today")));
+                row.getInt("ai_requests_today"),
+                row.getBoolean("can_issue_invitations"),
+                row.getInt("invitation_limit")));
     }
 
     private static Long searchId(String term) {
@@ -126,6 +156,7 @@ class AdminUsers {
     enum Status { ACTIVE, DISABLED }
 
     record Entry(long id, String email, String displayName, String role, String status, OffsetDateTime createdAt,
-                 OffsetDateTime emailVerifiedAt, Integer aiDailyLimit, int aiRequestsToday) {}
+                 OffsetDateTime emailVerifiedAt, Integer aiDailyLimit, int aiRequestsToday,
+                 boolean canIssueInvitations, int invitationLimit) {}
     record Page(List<Entry> items, Long nextBeforeId) {}
 }

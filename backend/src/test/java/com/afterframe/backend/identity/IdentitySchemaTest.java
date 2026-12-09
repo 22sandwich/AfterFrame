@@ -89,6 +89,8 @@ class IdentitySchemaTest {
         assertEquals(1, directorTrgm.migrate().migrationsExecuted);
         var directorAliases = Flyway.configure().dataSource(dataSource).target("30").load();
         assertEquals(1, directorAliases.migrate().migrationsExecuted);
+        var zhLocale = Flyway.configure().dataSource(dataSource).target("31").load();
+        assertEquals(1, zhLocale.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);

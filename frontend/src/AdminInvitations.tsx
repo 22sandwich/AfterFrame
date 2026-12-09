@@ -8,6 +8,10 @@ type Invitation = {
   createdAt: string
   expiresAt: string
   status: 'ACTIVE' | 'REDEEMED' | 'REVOKED' | 'EXPIRED'
+  creatorId: number
+  creatorDisplayName: string | null
+  creatorEmail: string
+  creatorRole: 'ADMIN' | 'MEMBER'
 }
 type InvitationPage = { items: Invitation[]; nextBeforeId: number | null }
 type IssuedInvitation = { id: number; code: string; expiresAt: string }
@@ -108,7 +112,12 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
                 <li key={item.id}>
                   <div>
                     <strong>Invitation {item.id}</strong>
-                    <p>Created {new Date(item.createdAt).toLocaleString()} · Expires {new Date(item.expiresAt).toLocaleString()}</p>
+                    <p>
+                      Issued by <a href={`/admin/users/${item.creatorId}`}>{item.creatorDisplayName || item.creatorEmail}</a>
+                      {' '}({item.creatorRole === 'ADMIN' ? 'Admin' : 'Member'})
+                      {' · '}Created {new Date(item.createdAt).toLocaleString()}
+                      {' · '}Expires {new Date(item.expiresAt).toLocaleString()}
+                    </p>
                   </div>
                   <span>{labels[item.status]}</span>
                   {item.status === 'ACTIVE' && (

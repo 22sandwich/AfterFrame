@@ -61,6 +61,19 @@ class AdminUsersController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(updated);
     }
 
+    @PutMapping("/{id}/invite-permission")
+    ResponseEntity<AdminUsers.Entry> updateInvitePermission(@PathVariable long id,
+            @RequestBody InvitePermissionRequest request,
+            @AuthenticationPrincipal IdentitySecurity.MemberPrincipal administrator) {
+        if (request == null || request.canIssueInvitations() == null || request.invitationLimit() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify canIssueInvitations and invitationLimit.");
+        }
+        AdminUsers.Entry updated = users.updateInvitePermission(
+                administrator.id(), administrator.credentialVersion(), positive(id),
+                request.canIssueInvitations(), request.invitationLimit());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(updated);
+    }
+
     private ResponseEntity<Void> change(long id, ChangeRequest change, HttpServletRequest request,
             IdentitySecurity.MemberPrincipal administrator, AdminAction action) {
         var session = request.getSession(false);
@@ -76,6 +89,7 @@ class AdminUsersController {
     }
 
     record AiQuotaRequest(Integer dailyLimit) {}
+    record InvitePermissionRequest(Boolean canIssueInvitations, Integer invitationLimit) {}
 
     record ChangeRequest(String token) {
         @Override

@@ -319,6 +319,26 @@ export const enMessages = {
   'match.finding': 'Finding matches…',
   'match.resultsHeading': 'Picks for both of you',
   'match.sparseNotice': 'One or both of you have limited rating history, so acclaimed catalog picks are blended in to keep things balanced.',
+
+  // Delegated member invitations on Friends page
+  'friends.inviteHeading': 'Invite a friend',
+  'friends.inviteUnlimitedHint': 'You have permission to generate single-use invitation codes (valid for 7 days).',
+  'friends.inviteQuotaHint': 'You can generate single-use invitation codes (valid for 7 days). Used: {used} / {limit}.',
+  'friends.inviteRevokedHint': 'Your invitation generation permission is currently disabled. Previous codes are shown below.',
+  'friends.inviteGenerate': 'Generate invitation code',
+  'friends.inviteLimitReached': 'You have reached your invitation limit.',
+  'friends.inviteNewCodeLabel': 'New invitation code',
+  'friends.inviteCopyOnce': 'Copy this code now. It is shown only once.',
+  'friends.inviteCopyButton': 'Copy code',
+  'friends.inviteCopied': 'Copied!',
+  'friends.inviteHideCode': 'Hide code',
+  'friends.inviteItemTitle': 'Invitation #{id}',
+  'friends.inviteExpires': 'Expires {date}',
+  'friends.inviteRevoke': 'Revoke',
+  'friends.inviteStatusActive': 'Active',
+  'friends.inviteStatusRedeemed': 'Redeemed',
+  'friends.inviteStatusRevoked': 'Revoked',
+  'friends.inviteStatusExpired': 'Expired',
 } as const
 
 export type MessageKey = keyof typeof enMessages

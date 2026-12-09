@@ -14,6 +14,8 @@ type User = {
   emailVerifiedAt: string
   aiDailyLimit: number | null
   aiRequestsToday: number
+  canIssueInvitations: boolean
+  invitationLimit: number
 }
 type UserPage = { items: User[]; nextBeforeId: number | null }
 type QuotaMode = 'default' | 'unlimited' | 'custom'
@@ -152,6 +154,60 @@ function UserAiQuotaForm({ user, onSaved }: { user: User; onSaved: (updated: Use
   )
 }
 
+function UserInvitePermissionForm({ user, onSaved }: { user: User; onSaved: (updated: User) => void }) {
+  const [canIssue, setCanIssue] = useState(user.canIssueInvitations)
+  const [limitValue, setLimitValue] = useState(String(user.invitationLimit))
+  const [savedNotice, setSavedNotice] = useState('')
+  const { pending, error, run } = useIdentityAction()
+
+  useEffect(() => {
+    setCanIssue(user.canIssueInvitations)
+    setLimitValue(String(user.invitationLimit))
+  }, [user.id, user.canIssueInvitations, user.invitationLimit])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSavedNotice('')
+    const parsed = Number(limitValue)
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) return
+    void run(async () => {
+      const response = await writeWithCsrf(`/api/admin/users/${user.id}/invite-permission`, 'PUT', {
+        canIssueInvitations: canIssue,
+        invitationLimit: parsed,
+      })
+      const updated: User = await response.json()
+      onSaved(updated)
+      setSavedNotice(updated.canIssueInvitations
+        ? `Invitation permission enabled (${updated.invitationLimit === 0 ? 'unlimited' : `up to ${updated.invitationLimit} active/used codes`}).`
+        : 'Invitation permission revoked.')
+    })
+  }
+
+  return (
+    <section className="catalog-section" aria-labelledby="user-invite-perm-heading">
+      <h2 id="user-invite-perm-heading">Invitation permission</h2>
+      <p className="catalog-page-summary">
+        Allow this member to generate single-use invitation codes from their Friends page. Administrators can see and revoke any issued code.
+      </p>
+      <form className="account-form" onSubmit={submit}>
+        <label className="affinity-toggle">
+          <input type="checkbox" checked={canIssue} disabled={pending}
+            onChange={event => setCanIssue(event.currentTarget.checked)} />
+          <span><strong>Allow generating invitation codes</strong></span>
+        </label>
+        <label>
+          <span>Invitation code limit (0 = unlimited, 1–100)</span>
+          <input type="number" min={0} max={100} step={1} required disabled={pending}
+            value={limitValue} onChange={event => setLimitValue(event.currentTarget.value)} />
+        </label>
+        <button disabled={pending}>{pending ? 'Saving…' : 'Save invitation permission'}</button>
+        {savedNotice && <p role="status">{savedNotice}</p>}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </section>
+  )
+}
+
 export function AdminUserDetails({ id }: { id: string }) {
   const state = useAdminRead<User>('/api/admin/users/' + id)
   const [override, setOverride] = useState<User | null>(null)
@@ -177,10 +233,21 @@ export function AdminUserDetails({ id }: { id: string }) {
             <div><dt>Status</dt><dd>{statusLabel(user)}</dd></div>
             <div><dt>AI daily quota</dt><dd>{quotaLabel(user.aiDailyLimit)}</dd></div>
             <div><dt>AI requests today (UTC)</dt><dd>{user.aiRequestsToday}</dd></div>
+            <div>
+              <dt>Invitation permission</dt>
+              <dd>
+                {user.role === 'ADMIN'
+                  ? 'Administrator (always enabled)'
+                  : user.canIssueInvitations
+                    ? `Enabled (${user.invitationLimit === 0 ? 'Unlimited' : `Limit: ${user.invitationLimit}`})`
+                    : 'Disabled'}
+              </dd>
+            </div>
             <div><dt>Registered (UTC)</dt><dd>{dateTime.format(new Date(user.createdAt))}</dd></div>
             <div><dt>Email verified (UTC)</dt><dd>{dateTime.format(new Date(user.emailVerifiedAt))}</dd></div>
           </dl>
           <UserAiQuotaForm user={user} onSaved={setOverride} />
+          {user.role === 'MEMBER' && <UserInvitePermissionForm user={user} onSaved={setOverride} />}
           {user.role === 'MEMBER' && (
             <section className="catalog-section">
               <button type="button" onClick={() => setConfirming(true)}>{operation}</button>
