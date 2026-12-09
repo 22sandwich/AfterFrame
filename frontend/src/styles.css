@@ -737,21 +737,33 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 
 .collection-film-thumb,
 .collection-film-fallback {
-  width: 44px;
-  height: 64px;
+  width: 48px;
+  height: 72px;
   flex-shrink: 0;
   border-radius: 4px;
-  object-fit: cover;
+  overflow: hidden;
   border: 1px solid var(--rule);
   background: rgba(255, 255, 255, 0.04);
+  display: block;
+}
+
+.collection-film-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .collection-film-fallback {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
@@ -763,8 +775,15 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   gap: 0.2rem;
 }
 
-.collection-film-info a {
+.collection-film-info h3 {
+  margin: 0;
+  font-size: 1.05rem;
   font-weight: 500;
+  line-height: 1.3;
+}
+
+.collection-film-info .catalog-page-summary {
+  margin: 0;
 }
 
 .collection-chip-row {
