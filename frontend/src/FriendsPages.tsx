@@ -284,6 +284,7 @@ export function FriendsPage() {
                     </a>
                     <div className="friend-actions">
                       <a href={`/match/${person.id}`}>{t('match.navLink')}</a>
+                      <a href={`/compatibility/${person.id}`}>{t('compat.navLink')}</a>
                       <a href={`/members/${person.id}`}>{t('friends.viewProfile')}</a>
                       <button type="button" className="text-button" disabled={pending} onClick={() => removeFriend(person.id)}>
                         {t('friends.remove')}
