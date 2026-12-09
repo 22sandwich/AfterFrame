@@ -17,7 +17,7 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'footer.privacy': '隐私与数据',
   'footer.imdbPrefix': '评分信息来源 ',
   'footer.tmdbMid': '。本产品使用 ',
-  'footer.tmdbSuffix': ' API，但未获得 TMDB 认可或认证。',
+  'footer.tmdbSuffix': ' API，但并非 TMDB 官方认证或背书的产品。',
   'site.maintenance': 'AfterFrame 当前处于只读维护状态，登录、找回密码和浏览功能仍可正常使用。',
   'site.notFoundTitle': '页面未找到',
   'site.returnCatalog': '返回电影片库',
