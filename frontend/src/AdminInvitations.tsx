@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { field, postIdentity, useIdentityAction } from './identity'
 import { AdminActionConfirmation } from './AdminActionConfirmation'
+import { useI18n } from './i18n'
 
 type Invitation = {
   id: number
@@ -18,8 +19,11 @@ type IssuedInvitation = { id: number; code: string; expiresAt: string }
 type ListState = { status: 'loading' | 'guest' | 'denied' | 'error' } | { status: 'ready'; page: InvitationPage }
 
 const labels = { ACTIVE: 'Active', REDEEMED: 'Redeemed', REVOKED: 'Revoked', EXPIRED: 'Expired' }
+const labelsZh = { ACTIVE: '有效', REDEEMED: '已使用', REVOKED: '已作废', EXPIRED: '已过期' }
 
 export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
+  const zh = useI18n().locale === 'zh-CN'
+  const statusLabels = zh ? labelsZh : labels
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [refresh, setRefresh] = useState(0)
   const [issued, setIssued] = useState<IssuedInvitation | null>(null)
@@ -84,54 +88,55 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
 
   return (
     <section className="hero">
-      <h1>Invitations</h1>
-      {list.status === 'loading' && <p role="status">Loading invitations…</p>}
-      {list.status === 'guest' && <p><a href="/sign-in">Sign in</a> to manage invitations.</p>}
-      {list.status === 'denied' && <p role="alert">Only administrators can manage invitations.</p>}
-      {list.status === 'error' && <p role="alert">Invitations could not be loaded.</p>}
+      <h1>{zh ? '邀请码管理' : 'Invitations'}</h1>
+      {list.status === 'loading' && <p role="status">{zh ? '正在加载邀请码…' : 'Loading invitations…'}</p>}
+      {list.status === 'guest' && <p><a href="/sign-in">{zh ? '登录' : 'Sign in'}</a>{zh ? '后即可管理邀请码。' : ' to manage invitations.'}</p>}
+      {list.status === 'denied' && <p role="alert">{zh ? '仅管理员可以管理邀请码。' : 'Only administrators can manage invitations.'}</p>}
+      {list.status === 'error' && <p role="alert">{zh ? '邀请码列表暂时无法加载。' : 'Invitations could not be loaded.'}</p>}
       {list.status === 'ready' && (
         <>
           <form className="account-form" onSubmit={create}>
-            <label>Expires in hours<input name="hours" type="number" defaultValue="24" min="1" max="2147483647" required /></label>
-            <button disabled={pending}>Create invitation</button>
+            <label>{zh ? '有效时长（小时）' : 'Expires in hours'}<input name="hours" type="number" defaultValue="24" min="1" max="2147483647" required /></label>
+            <button disabled={pending}>{zh ? '生成邀请码' : 'Create invitation'}</button>
             {error && <p role="alert">{error}</p>}
           </form>
           {issued && (
-            <section className="account-form" aria-label="New invitation">
-              <p role="status">Copy this code now. It is shown only when the invitation is created.</p>
-              <label>Invitation code<input readOnly value={issued.code} onFocus={event => event.currentTarget.select()} /></label>
-              <p>Expires {new Date(issued.expiresAt).toLocaleString()}</p>
-              <button className="text-button" type="button" onClick={() => setIssued(null)}>Hide code</button>
+            <section className="account-form" aria-label={zh ? '新生成的邀请码' : 'New invitation'}>
+              <p role="status">{zh ? '请立即复制此邀请码，关闭后不会再次显示。' : 'Copy this code now. It is shown only when the invitation is created.'}</p>
+              <label>{zh ? '邀请码' : 'Invitation code'}<input readOnly value={issued.code} onFocus={event => event.currentTarget.select()} /></label>
+              <p>{zh ? '到期时间：' : 'Expires '}{new Date(issued.expiresAt).toLocaleString()}</p>
+              <button className="text-button" type="button" onClick={() => setIssued(null)}>{zh ? '隐藏邀请码' : 'Hide code'}</button>
             </section>
           )}
-          <section className="invitation-list" aria-label="Invitation history">
-            <h2>Invitation history</h2>
-            {list.page.items.length === 0 && <p>No invitations on this page.</p>}
+          <section className="invitation-list" aria-label={zh ? '邀请码历史' : 'Invitation history'}>
+            <h2>{zh ? '邀请码历史' : 'Invitation history'}</h2>
+            {list.page.items.length === 0 && <p>{zh ? '当前页没有邀请码。' : 'No invitations on this page.'}</p>}
             <ul>
               {list.page.items.map(item => (
                 <li key={item.id}>
                   <div>
-                    <strong>Invitation {item.id}</strong>
+                    <strong>{zh ? `邀请码 #${item.id}` : `Invitation ${item.id}`}</strong>
                     <p>
-                      Issued by <a href={`/admin/users/${item.creatorId}`}>{item.creatorDisplayName || item.creatorEmail}</a>
-                      {' '}({item.creatorRole === 'ADMIN' ? 'Admin' : 'Member'})
-                      {' · '}Created {new Date(item.createdAt).toLocaleString()}
-                      {' · '}Expires {new Date(item.expiresAt).toLocaleString()}
+                      {zh ? '发出人：' : 'Issued by '}
+                      <a href={`/admin/users/${item.creatorId}`}>{item.creatorDisplayName || item.creatorEmail}</a>
+                      {' '}({item.creatorRole === 'ADMIN' ? (zh ? '管理员' : 'Admin') : (zh ? '成员' : 'Member')})
+                      {' · '}{zh ? '创建时间：' : 'Created '}{new Date(item.createdAt).toLocaleString()}
+                      {' · '}{zh ? '到期时间：' : 'Expires '}{new Date(item.expiresAt).toLocaleString()}
                     </p>
                   </div>
-                  <span>{labels[item.status]}</span>
+                  <span>{statusLabels[item.status]}</span>
                   {item.status === 'ACTIVE' && (
                     <button className="text-button" type="button" disabled={pending} onClick={() => setRevokeId(item.id)}>
-                      Revoke<span className="screen-reader-only"> invitation {item.id}</span>
+                      {zh ? '作废' : 'Revoke'}<span className="screen-reader-only"> {zh ? `邀请码 ${item.id}` : `invitation ${item.id}`}</span>
                     </button>
                   )}
                 </li>
               ))}
             </ul>
             {(beforeId || list.page.nextBeforeId) && (
-              <nav className="pagination" aria-label="Invitation pages">
-                {beforeId && <a href="/admin/invitations">Newest invitations</a>}
-                {list.page.nextBeforeId && <a href={`?beforeId=${list.page.nextBeforeId}`}>Older invitations</a>}
+              <nav className="pagination" aria-label={zh ? '邀请码分页' : 'Invitation pages'}>
+                {beforeId && <a href="/admin/invitations">{zh ? '最新邀请码' : 'Newest invitations'}</a>}
+                {list.page.nextBeforeId && <a href={`?beforeId=${list.page.nextBeforeId}`}>{zh ? '更早邀请码' : 'Older invitations'}</a>}
               </nav>
             )}
           </section>
@@ -139,8 +144,8 @@ export function AdminInvitations({ beforeId }: { beforeId: string | null }) {
       )}
       {revokeId !== null && (
         <AdminActionConfirmation action="REVOKE_INVITATION" targetId={revokeId}
-          title={`Revoke invitation ${revokeId}?`}
-          description="This invitation code will no longer work."
+          title={zh ? `作废邀请码 #${revokeId}？` : `Revoke invitation ${revokeId}?`}
+          description={zh ? '此邀请码将无法再用于注册新账号。' : 'This invitation code will no longer work.'}
           onConfirm={token => revoke(revokeId, token)} onClose={() => setRevokeId(null)} />
       )}
     </section>
