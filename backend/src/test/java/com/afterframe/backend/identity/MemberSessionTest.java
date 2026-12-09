@@ -1851,6 +1851,12 @@ class MemberSessionTest {
             var response = member.get("/api/me/recommendations/curated");
             assertEquals(200, response.statusCode(), response::body);
             assertEquals("unavailable", json.readTree(response.body()).path("mode").stringValue());
+            assertEquals(200, member.get("/api/me/recommendations/curated?locale=es-MX").statusCode());
+            assertEquals(400, member.get("/api/me/recommendations/curated?locale=fr").statusCode());
+            assertEquals(204, member.write("PUT", "/api/me/profile/locale", Map.of("locale", "es-MX"), member.csrf()).statusCode());
+            assertEquals("es-MX", json.readTree(member.get("/api/auth/session").body()).path("profile").path("preferredLocale").stringValue());
+            assertEquals(400, member.write("PUT", "/api/me/profile/locale", Map.of("locale", "xx"), member.csrf()).statusCode());
+            assertEquals(204, member.write("PUT", "/api/me/profile/locale", Map.of("locale", "en"), member.csrf()).statusCode());
             var refresh = member.post("/api/me/recommendations/curated/refresh", null, member.csrf());
             assertEquals(200, refresh.statusCode(), refresh::body);
             assertEquals("unavailable", json.readTree(refresh.body()).path("mode").stringValue());

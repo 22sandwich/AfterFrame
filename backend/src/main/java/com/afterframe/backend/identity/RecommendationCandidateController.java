@@ -51,21 +51,25 @@ class RecommendationCandidateController {
 
     @GetMapping("/api/me/recommendations/curated")
     AiRecommendationCurator.CuratedResponse curated(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
-                                                    @RequestParam(required = false) String maxRuntimeMinutes) {
+                                                    @RequestParam(required = false) String maxRuntimeMinutes,
+                                                    @RequestParam(required = false) String locale) {
+        String normalizedLocale = parseOptionalLocale(locale);
         if (curator == null) {
             return AiRecommendationCurator.CuratedResponse.unavailable();
         }
-        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), false);
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, false);
     }
 
     @PostMapping("/api/me/recommendations/curated/refresh")
     AiRecommendationCurator.CuratedResponse refreshCurated(
             @AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
-            @RequestParam(required = false) String maxRuntimeMinutes) {
+            @RequestParam(required = false) String maxRuntimeMinutes,
+            @RequestParam(required = false) String locale) {
+        String normalizedLocale = parseOptionalLocale(locale);
         if (curator == null) {
             return AiRecommendationCurator.CuratedResponse.unavailable();
         }
-        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), true);
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, true);
     }
 
     @PostMapping("/api/me/recommendations/ask")
@@ -118,6 +122,13 @@ class RecommendationCandidateController {
     @GetMapping("/api/me/recommendations/interpret")
     InterpreterMode mode() {
         return new InterpreterMode(openAi != null && usage.isLiveEnabled() ? "openai" : "simulation");
+    }
+
+    private static String parseOptionalLocale(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return MemberProfile.normalizeLocale(value);
     }
 
     private static Integer parseRuntimeLimit(String value) {

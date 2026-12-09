@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { enMessages } from './locales/en'
 import type { MessageKey } from './locales/en'
 import { esMxMessages } from './locales/es-MX'
+import { writeWithCsrf } from './identity'
 
 export type Locale = 'en' | 'es-MX'
 
@@ -31,7 +32,8 @@ function readStoredLocale(): Locale {
 
 type I18nContextValue = {
   locale: Locale
-  setLocale: (next: Locale) => void
+  setLocale: (next: Locale, persistAccount?: boolean) => void
+  syncAccountLocale: (preferredLocale: string | undefined) => void
   t: (key: MessageKey, params?: Record<string, string | number>) => string
   formatNumber: (value: number) => string
 }
@@ -39,6 +41,7 @@ type I18nContextValue = {
 const I18nContext = createContext<I18nContextValue>({
   locale: 'en',
   setLocale: () => {},
+  syncAccountLocale: () => {},
   t: key => enMessages[key],
   formatNumber: value => value.toLocaleString('en'),
 })
@@ -65,9 +68,31 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
+  const setLocale = useCallback((next: Locale, persistAccount = false) => {
+    const normalized = normalizeLocale(next)
+    setLocaleState(normalized)
+    if (persistAccount) {
+      void writeWithCsrf('/api/me/profile/locale', 'PUT', { locale: normalized }).catch(() => {})
+    }
+  }, [])
+
+  const syncAccountLocale = useCallback((preferredLocale: string | undefined) => {
+    if (!preferredLocale) return
+    let hasLocal = false
+    try {
+      hasLocal = window.localStorage.getItem(STORAGE_KEY) !== null
+    } catch {
+      hasLocal = false
+    }
+    if (!hasLocal) {
+      setLocaleState(normalizeLocale(preferredLocale))
+    }
+  }, [])
+
   const value = useMemo<I18nContextValue>(() => ({
     locale,
-    setLocale: next => setLocaleState(normalizeLocale(next)),
+    setLocale,
+    syncAccountLocale,
     t: (key, params) => {
       const template = CATALOGS[locale][key] ?? enMessages[key]
       if (!params) return template
@@ -75,7 +100,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : '')
     },
     formatNumber: number => number.toLocaleString(locale),
-  }), [locale])
+  }), [locale, setLocale, syncAccountLocale])
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
@@ -84,7 +109,7 @@ export function useI18n() {
   return useContext(I18nContext)
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ signedIn = false }: { signedIn?: boolean }) {
   const { locale, setLocale, t } = useI18n()
   return (
     <div className="language-switcher" role="group" aria-label={t('nav.languageLabel')}>
@@ -92,7 +117,7 @@ export function LanguageSwitcher() {
         type="button"
         className={locale === 'en' ? 'lang-option active' : 'lang-option'}
         aria-pressed={locale === 'en'}
-        onClick={() => setLocale('en')}
+        onClick={() => setLocale('en', signedIn)}
       >
         EN
       </button>
@@ -100,7 +125,7 @@ export function LanguageSwitcher() {
         type="button"
         className={locale === 'es-MX' ? 'lang-option active' : 'lang-option'}
         aria-pressed={locale === 'es-MX'}
-        onClick={() => setLocale('es-MX')}
+        onClick={() => setLocale('es-MX', signedIn)}
       >
         ES
       </button>

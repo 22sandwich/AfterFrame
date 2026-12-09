@@ -14,9 +14,10 @@ class MemberProfiles {
     }
 
     MemberProfile read(long memberId) {
-        return jdbc.sql("SELECT display_name, avatar_png IS NOT NULL AS has_avatar FROM users WHERE id = :id")
+        return jdbc.sql("SELECT display_name, avatar_png IS NOT NULL AS has_avatar, preferred_locale FROM users WHERE id = :id")
                 .param("id", memberId)
-                .query((row, index) -> new MemberProfile(row.getString("display_name"), row.getBoolean("has_avatar")))
+                .query((row, index) -> new MemberProfile(row.getString("display_name"), row.getBoolean("has_avatar"),
+                        row.getString("preferred_locale")))
                 .single();
     }
 }

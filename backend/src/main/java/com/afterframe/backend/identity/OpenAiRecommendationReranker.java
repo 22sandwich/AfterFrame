@@ -178,7 +178,16 @@ final class OpenAiRecommendationReranker {
                   List<CatalogQueries.FilmSummary> candidates,
                   Map<Long, List<String>> genres,
                   Integer maxRuntimeMinutes) {
-        return rerankInternal(null, "English", taste, candidates, genres, maxRuntimeMinutes);
+        return rerank("English", taste, candidates, genres, maxRuntimeMinutes);
+    }
+
+    Result rerank(String replyLanguage,
+                  List<CatalogQueries.TasteSignal> taste,
+                  List<CatalogQueries.FilmSummary> candidates,
+                  Map<Long, List<String>> genres,
+                  Integer maxRuntimeMinutes) {
+        String targetLanguage = (replyLanguage == null || replyLanguage.isBlank()) ? "English" : replyLanguage.strip();
+        return rerankInternal(null, targetLanguage, taste, candidates, genres, maxRuntimeMinutes);
     }
 
     Result rerankForPrompt(String userRequest,
