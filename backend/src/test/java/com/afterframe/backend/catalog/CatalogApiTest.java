@@ -246,6 +246,16 @@ class CatalogApiTest {
         assertEquals("100% Real", get("/api/movies?query=%25", 200).path("items").get(0)
                 .path("title").stringValue());
         assertTrue(get("/api/movies?query=no-matches", 200).path("items").isEmpty());
+
+        // Director name search returns films by matching directors and respects optional year filter.
+        JsonNode byDirector = get("/api/movies?query=second%20director", 200);
+        assertEquals(2, byDirector.path("totalItems").longValue());
+        assertEquals(2, byDirector.path("items").get(0).path("id").longValue());
+        assertEquals(1, byDirector.path("items").get(1).path("id").longValue());
+
+        JsonNode byDirectorAndYear = get("/api/movies?query=First%20Director&year=1998", 200);
+        assertEquals(1, byDirectorAndYear.path("totalItems").longValue());
+        assertEquals(1, byDirectorAndYear.path("items").get(0).path("id").longValue());
     }
 
     @Test
