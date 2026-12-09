@@ -284,8 +284,18 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
     })
   }
 
-  if (data.mode === 'cold_start' || data.mode === 'fallback') {
+  if (data.mode === 'cold_start') {
     return data.notice ? <p className="notice">{data.notice}</p> : null
+  }
+  if (data.mode === 'fallback') {
+    return (
+      <div className="curated-header">
+        {data.notice && <p className="notice">{data.notice}</p>}
+        <button type="button" className="text-button" disabled={pending} onClick={refresh}>
+          {pending ? t('rec.refreshing') : t('rec.refreshPicks')}
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -368,6 +378,9 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const query = new URLSearchParams(filters)
   if (page !== null) query.set('page', page)
   query.set('size', '6')
+  if (isFirstPage && !askResult && curatedIds.length > 0) {
+    query.set('exclude', curatedIds.join(','))
+  }
   const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`)
   const result = state.status === 'ready' ? state.data : null
   const requestedLimit = Number(maxRuntime)

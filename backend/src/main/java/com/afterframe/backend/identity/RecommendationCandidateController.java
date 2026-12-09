@@ -1,5 +1,7 @@
 package com.afterframe.backend.identity;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -40,13 +42,36 @@ class RecommendationCandidateController {
     @GetMapping("/api/me/recommendations/candidates")
     CatalogQueries.RecommendationPage candidates(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                        @RequestParam(required = false) String maxRuntimeMinutes,
+                                       @RequestParam(required = false) String exclude,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "25") int size) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Page must be zero or greater. Size must be between 1 and 100.");
         }
-        return catalog.recommendationCandidates(member.id(), parseRuntimeLimit(maxRuntimeMinutes), page, size);
+        return catalog.recommendationCandidates(member.id(), parseRuntimeLimit(maxRuntimeMinutes),
+                parseExcludeIds(exclude), page, size);
+    }
+
+    private static List<Long> parseExcludeIds(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        String[] parts = raw.split(",");
+        if (parts.length > 20) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many excluded film IDs.");
+        }
+        List<Long> ids = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            String trimmed = part.strip();
+            if (trimmed.isEmpty()) continue;
+            try {
+                long id = Long.parseLong(trimmed);
+                if (id < 1) throw new NumberFormatException();
+                ids.add(id);
+            } catch (NumberFormatException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Excluded film IDs must be positive integers.");
+            }
+        }
+        return ids;
     }
 
     @GetMapping("/api/me/recommendations/curated")
