@@ -57,7 +57,7 @@ export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?:
       </div>
       <p className="recommendation-prompt-example" id="recommendation-prompt-example">
         {isLive
-          ? 'Ask by genre, decade, country, director, mood, or runtime (English or Chinese).'
+          ? 'Ask by genre, decade, country, director, mood, or runtime (English, Chinese, Spanish, or Japanese).'
           : 'Try “Recommend unwatched films within 120 minutes”.'}
       </p>
       {error && <p className="notice" role="alert">{error}</p>}
