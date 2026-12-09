@@ -264,6 +264,17 @@ class CatalogApiTest {
         JsonNode byDirectorAndYear = get("/api/movies?query=First%20Director&year=1998", 200);
         assertEquals(1, byDirectorAndYear.path("totalItems").longValue());
         assertEquals(1, byDirectorAndYear.path("items").get(0).path("id").longValue());
+
+        // Localized display titles match X-AfterFrame-Locale header (zh-CN, es-MX, en).
+        var zhResp = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/movies/1"))
+                .header("X-AfterFrame-Locale", "zh-CN").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, zhResp.statusCode());
+        assertEquals("片名", json.readTree(zhResp.body()).path("movie").path("title").stringValue());
+
+        var esResp = client.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/movies/1"))
+                .header("X-AfterFrame-Locale", "es-MX").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, esResp.statusCode());
+        assertEquals("Parásitos", json.readTree(esResp.body()).path("movie").path("title").stringValue());
     }
 
     @Test

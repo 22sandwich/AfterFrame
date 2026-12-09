@@ -20,12 +20,15 @@ record MemberProfile(String displayName, boolean hasAvatar, String preferredLoca
 
     static String normalizeLocale(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en and es-MX.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en, es-MX, and zh-CN.");
         }
         String trimmed = raw.strip();
         if ("en".equalsIgnoreCase(trimmed)) return "en";
         if ("es-MX".equalsIgnoreCase(trimmed) || "es".equalsIgnoreCase(trimmed)) return "es-MX";
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en and es-MX.");
+        if ("zh-CN".equalsIgnoreCase(trimmed) || "zh".equalsIgnoreCase(trimmed) || "zh-Hans".equalsIgnoreCase(trimmed)) {
+            return "zh-CN";
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en, es-MX, and zh-CN.");
     }
 
     static String normalizeName(String displayName) {

@@ -112,6 +112,7 @@ class MovieMatchController {
         }
         String locale = resolveLocale(me, request == null ? null : request.locale());
         boolean isSpanish = "es-MX".equals(locale);
+        boolean isChinese = "zh-CN".equals(locale);
         boolean aiLive = reranker != null && usage.isLiveEnabled();
 
         Integer effectiveRuntime = manualRuntime;
@@ -121,7 +122,7 @@ class MovieMatchController {
         List<String> countries = List.of();
         List<String> keywords = List.of();
         List<String> suggestedTitles = List.of();
-        String replyLanguage = isSpanish ? "Mexican Spanish" : "English";
+        String replyLanguage = isChinese ? "Simplified Chinese" : isSpanish ? "Mexican Spanish" : "English";
         OpenAiRecommendationReranker.AskFilters appliedFilters = null;
 
         if (!prompt.isBlank() && aiLive) {
@@ -157,7 +158,9 @@ class MovieMatchController {
         var candidates = catalog.jointMatchCandidates(me, friendId, effectiveRuntime, minYear, maxYear,
                 languages, countries, keywords, suggestedTitles, CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
-            String emptyNotice = isSpanish
+            String emptyNotice = isChinese
+                    ? "没有找到两人都未看过且同时满足所有筛选条件的电影。"
+                    : isSpanish
                     ? "Ninguna película sin ver por ambos cumple con todos los filtros."
                     : "No films unwatched by both of you match all of these constraints.";
             return ResponseEntity.ok()
@@ -199,30 +202,36 @@ class MovieMatchController {
             }
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
-                    .body(deterministicMatch(candidates, effectiveRuntime, isSpanish, sparseEvidence, appliedFilters, quotaNotice));
+                    .body(deterministicMatch(candidates, effectiveRuntime, locale, sparseEvidence, appliedFilters, quotaNotice));
         }
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(deterministicMatch(candidates, effectiveRuntime, isSpanish, sparseEvidence, appliedFilters, null));
+                .body(deterministicMatch(candidates, effectiveRuntime, locale, sparseEvidence, appliedFilters, null));
     }
 
     private static MatchResponse deterministicMatch(List<CatalogQueries.FilmSummary> candidates,
                                                     Integer maxRuntime,
-                                                    boolean isSpanish,
+                                                    String locale,
                                                     boolean sparseEvidence,
                                                     OpenAiRecommendationReranker.AskFilters appliedFilters,
                                                     String notice) {
+        boolean isSpanish = "es-MX".equals(locale);
+        boolean isChinese = "zh-CN".equals(locale);
         List<CatalogQueries.FilmSummary> top = diversifyDirectors(candidates, MAX_RESULTS);
         Map<Long, String> reasons = new LinkedHashMap<>();
         for (var film : top) {
             String reason;
             if (maxRuntime != null && film.runtimeMinutes() != null) {
-                reason = isSpanish
+                reason = isChinese
+                        ? "两人都未看过，符合 " + maxRuntime + " 分钟时长限制，且兼顾双方观影口味。"
+                        : isSpanish
                         ? "Sin ver por ambos, encaja en tu límite de " + maxRuntime + " min y equilibra sus gustos."
                         : "Unwatched by both of you, fits your " + maxRuntime + "-minute limit, and balances both profiles.";
             } else {
-                reason = isSpanish
+                reason = isChinese
+                        ? "两人都未看过，综合双方观影偏好均衡挑选。"
+                        : isSpanish
                         ? "Sin ver por ambos y seleccionada para equilibrar los gustos de las dos personas."
                         : "Unwatched by both of you and ranked to balance both taste profiles.";
             }

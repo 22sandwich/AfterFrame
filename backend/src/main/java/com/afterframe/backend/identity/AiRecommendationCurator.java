@@ -52,10 +52,13 @@ class AiRecommendationCurator {
         }
         String locale = resolveLocale(owner, requestedLocale);
         boolean isSpanish = "es-MX".equals(locale);
+        boolean isChinese = "zh-CN".equals(locale);
         var taste = catalog.memberTasteProfile(owner, TASTE_PROFILE_LIMIT);
         if (taste.isEmpty()) {
             return new CuratedResponse("cold_start", false, List.of(), Map.of(), null,
-                    isSpanish
+                    isChinese
+                            ? "先收藏几部想看的电影或为看过的电影评分，即可开启 AI 精选推荐。"
+                            : isSpanish
                             ? "Agrega películas a tu lista por ver o califica algunas películas para activar la selección de IA."
                             : "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
         }
@@ -92,13 +95,15 @@ class AiRecommendationCurator {
         }
 
         var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
-        String targetLanguage = isSpanish ? "Mexican Spanish" : "English";
+        String targetLanguage = isChinese ? "Simplified Chinese" : isSpanish ? "Mexican Spanish" : "English";
         var result = reranker.rerank(targetLanguage, taste, candidates, genres, maxRuntimeMinutes);
         usage.finish(reservation, result.outcome(), result.inputTokens(), result.outputTokens());
 
         if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED || result.picks().isEmpty()) {
             return new CuratedResponse("fallback", false, List.of(), Map.of(), null,
-                    isSpanish
+                    isChinese
+                            ? "暂时无法生成 AI 精选推荐，以下为你展示标准推荐。"
+                            : isSpanish
                             ? "No se pudo generar la selección de IA en este momento. Mostrando recomendaciones estándar abajo."
                             : "AI curation could not be generated right now. Showing standard recommendations below.");
         }
