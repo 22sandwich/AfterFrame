@@ -1429,3 +1429,93 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   background: rgba(235, 138, 86, 0.14);
   color: var(--accent);
 }
+
+/* Series, Anime & Documentaries */
+.media-type-badge {
+  display: inline-block;
+  padding: 0.12rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid rgba(235, 138, 86, 0.4);
+  background: rgba(235, 138, 86, 0.12);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+.series-tabs,
+.my-films-media-tabs,
+.rec-media-tabs {
+  margin-bottom: 1rem;
+}
+
+.series-search {
+  margin-bottom: 1.25rem;
+}
+
+.series-progress-box {
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  margin: 0.85rem 0 1.25rem;
+}
+
+.series-progress-box h3,
+.series-seasons-list h3 {
+  margin: 0 0 0.65rem;
+  font-size: 1rem;
+}
+
+.series-progress-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.series-progress-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.series-progress-form input {
+  width: 5.5rem;
+}
+
+.series-seasons-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.series-season-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.series-season-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.series-season-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.series-season-controls select {
+  width: auto;
+  min-width: 6.5rem;
+}

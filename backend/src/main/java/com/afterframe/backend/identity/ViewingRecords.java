@@ -21,7 +21,9 @@ class ViewingRecords {
     private static final int PAGE_SIZE = 25;
     private static final String SAVED_FILM_FILTER = """
             FROM user_movies r JOIN movies m ON m.id = r.movie_id
-            WHERE r.user_id = :owner AND (:status IS NULL OR r.status = :status)
+            WHERE r.user_id = :owner
+              AND (:status IS NULL OR r.status = :status)
+              AND m.media_type = ANY(:mediaTypes)
             """;
     private final JdbcClient jdbc;
     private final CatalogQueries catalog;
@@ -57,37 +59,53 @@ class ViewingRecords {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     RecordPage list(long owner, Status status, int page) {
+        return list(owner, status, "ALL", page);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    RecordPage list(long owner, Status status, String mediaType, int page) {
         String filterStatus = status == null ? null : status.name();
+        String[] types = CatalogQueries.mediaTypesForScope(mediaType == null || mediaType.isBlank() ? "ALL" : mediaType);
         long totalItems = jdbc.sql("SELECT count(*) " + SAVED_FILM_FILTER)
                 .param("owner", owner).param("status", filterStatus, Types.VARCHAR)
+                .param("mediaTypes", types)
                 .query(Long.class).single();
         var rawItems = jdbc.sql("""
-                SELECT r.movie_id, r.status, r.watched_on, m.title, m.year,
+                SELECT r.movie_id, r.status, r.watched_on, m.title, m.year, m.media_type,
                        mr.half_stars,
-                       imdb.average_rating AS imdb_rating, imdb.num_votes AS imdb_votes
+                       imdb.average_rating AS imdb_rating, imdb.num_votes AS imdb_votes,
+                       sp.current_season, sp.current_episode
                 FROM user_movies r
                 JOIN movies m ON m.id = r.movie_id
                 LEFT JOIN movie_ratings mr ON mr.user_id = r.user_id AND mr.movie_id = r.movie_id
                 LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
-                WHERE r.user_id = :owner AND (:status IS NULL OR r.status = :status)
+                LEFT JOIN user_series_progress sp ON sp.user_id = r.user_id AND sp.movie_id = r.movie_id
+                WHERE r.user_id = :owner
+                  AND (:status IS NULL OR r.status = :status)
+                  AND m.media_type = ANY(:mediaTypes)
                 ORDER BY r.updated_at DESC, r.movie_id DESC
                 LIMIT :limit OFFSET :offset
                 """).param("owner", owner).param("status", filterStatus, Types.VARCHAR)
+                .param("mediaTypes", types)
                 .param("limit", PAGE_SIZE).param("offset", (long) page * PAGE_SIZE)
                 .query((row, index) -> {
                     Integer halfStars = row.getObject("half_stars", Integer.class);
                     Double userRating = halfStars == null ? null : halfStars / 2.0;
                     return new ListedFilm(record(row), row.getString("title"),
                             row.getObject("year", Integer.class),
+                            row.getString("media_type"),
                             userRating,
                             row.getBigDecimal("imdb_rating"),
-                            row.getObject("imdb_votes", Integer.class));
+                            row.getObject("imdb_votes", Integer.class),
+                            row.getObject("current_season", Integer.class),
+                            row.getObject("current_episode", Integer.class));
                 }).list();
         var localized = catalog.localizedTitles(rawItems.stream().map(item -> item.record().movieId()).toList());
         var items = localized.isEmpty() ? rawItems : rawItems.stream()
                 .map(item -> new ListedFilm(item.record(),
                         localized.getOrDefault(item.record().movieId(), item.title()),
-                        item.year(), item.userRating(), item.imdbRating(), item.imdbVotes()))
+                        item.year(), item.mediaType(), item.userRating(), item.imdbRating(),
+                        item.imdbVotes(), item.currentSeason(), item.currentEpisode()))
                 .toList();
         long totalPages = Math.ceilDiv(totalItems, PAGE_SIZE);
         return new RecordPage(items, page, (long) page + 1 < totalPages, totalItems, totalPages);
@@ -98,9 +116,9 @@ class ViewingRecords {
                 row.getObject("watched_on", LocalDate.class));
     }
 
-    enum Status { WATCHED, WATCHLIST }
+    enum Status { WATCHED, WATCHLIST, WATCHING, DROPPED }
     record ViewingRecord(long movieId, Status status, LocalDate watchedOn) {}
-    record ListedFilm(ViewingRecord record, String title, Integer year, Double userRating,
-                      BigDecimal imdbRating, Integer imdbVotes) {}
+    record ListedFilm(ViewingRecord record, String title, Integer year, String mediaType, Double userRating,
+                      BigDecimal imdbRating, Integer imdbVotes, Integer currentSeason, Integer currentEpisode) {}
     record RecordPage(List<ListedFilm> items, int page, boolean hasMore, long totalItems, long totalPages) {}
 }

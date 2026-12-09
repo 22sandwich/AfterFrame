@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -47,9 +48,15 @@ class AiRecommendationCurator {
     }
 
     CuratedResponse curated(long owner, Integer maxRuntimeMinutes, String requestedLocale, boolean forceRefresh) {
+        return curated(owner, maxRuntimeMinutes, requestedLocale, "MOVIE", forceRefresh);
+    }
+
+    CuratedResponse curated(long owner, Integer maxRuntimeMinutes, String requestedLocale,
+                            String mediaScope, boolean forceRefresh) {
         if (reranker == null || !usage.isLiveEnabled()) {
             return CuratedResponse.unavailable();
         }
+        String scope = (mediaScope == null || mediaScope.isBlank()) ? "MOVIE" : mediaScope.strip().toUpperCase(Locale.ROOT);
         String locale = resolveLocale(owner, requestedLocale);
         boolean isSpanish = "es-MX".equals(locale);
         boolean isChinese = "zh-CN".equals(locale);
@@ -62,7 +69,7 @@ class AiRecommendationCurator {
                             ? "Agrega películas a tu lista por ver o califica algunas películas para activar la selección de IA."
                             : "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
         }
-        var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, 0, REFRESH_POOL_SIZE);
+        var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, List.of(), scope, 0, REFRESH_POOL_SIZE);
         var allCandidates = candidatePage.items();
         if (allCandidates.isEmpty()) {
             return new CuratedResponse("empty", false, List.of(), Map.of(), null, null);
@@ -70,7 +77,7 @@ class AiRecommendationCurator {
         Map<Long, CatalogQueries.FilmSummary> byId = allCandidates.stream()
                 .collect(Collectors.toMap(CatalogQueries.FilmSummary::id, Function.identity(), (a, b) -> a));
         int runtimeKey = maxRuntimeMinutes == null ? 0 : maxRuntimeMinutes;
-        String fingerprint = catalog.memberTasteFingerprint(owner);
+        String fingerprint = catalog.memberTasteFingerprint(owner) + "|" + scope;
 
         Optional<CachedEntry> cached = readCache(owner, runtimeKey, locale, fingerprint);
         if (!forceRefresh && cached.isPresent()) {
@@ -134,10 +141,15 @@ class AiRecommendationCurator {
     }
 
     AskResponse ask(long owner, String prompt) {
+        return ask(owner, prompt, "MOVIE");
+    }
+
+    AskResponse ask(long owner, String prompt, String mediaScope) {
         if (reranker == null || !usage.isLiveEnabled()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Live AI search is not enabled in this environment.");
         }
+        String scope = (mediaScope == null || mediaScope.isBlank()) ? "MOVIE" : mediaScope.strip().toUpperCase(Locale.ROOT);
         Long parseReservation = usage.reserve(owner);
         if (parseReservation == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -152,7 +164,7 @@ class AiRecommendationCurator {
         var filters = parsed.filters();
         var candidates = catalog.askCandidates(owner, filters.maxRuntimeMinutes(), filters.minYear(),
                 filters.maxYear(), filters.languages(), filters.countries(), filters.keywords(),
-                filters.suggestedTitles(), ASK_CANDIDATE_POOL_SIZE);
+                filters.suggestedTitles(), scope, ASK_CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
             return new AskResponse(filters, List.of(), Map.of(),
                     "No unwatched films in the catalog match all of your constraints.");

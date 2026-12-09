@@ -4,21 +4,25 @@ import { useIdentityAction, writeWithCsrf } from './identity'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
 import type { PageTotals } from './FilmPagination'
 import { useI18n } from './i18n'
+import { mediaTypeLabelKey } from './SeriesPages'
 
-export type ViewingStatus = 'WATCHED' | 'WATCHLIST'
+export type ViewingStatus = 'WATCHED' | 'WATCHLIST' | 'WATCHING' | 'DROPPED'
 type ViewingRecord = { movieId: number; status: ViewingStatus; watchedOn: string | null }
 type FilmEntry = {
   record: ViewingRecord
   title: string
   year: number | null
+  mediaType?: string
   userRating?: number | null
   imdbRating?: number | null
   imdbVotes?: number | null
+  currentSeason?: number | null
+  currentEpisode?: number | null
 }
 type FilmPage = PageTotals<FilmEntry>
 type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready'; data: T | null }
 
-export const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist' }
+export const statusLabels = { WATCHED: 'Watched', WATCHLIST: 'Watchlist', WATCHING: 'Watching', DROPPED: 'Dropped' }
 
 export function usePrivateRecord<T>(path: string, timeoutMs = 10000) {
   const [state, setState] = useState<ReadState<T>>({ status: 'loading' })
@@ -59,7 +63,7 @@ export function usePrivateRecord<T>(path: string, timeoutMs = 10000) {
   return state
 }
 
-export function FilmViewingRecord({ movieId }: { movieId: string }) {
+export function FilmViewingRecord({ movieId, mediaType }: { movieId: string; mediaType?: string }) {
   const { t } = useI18n()
   const path = `/api/me/movies/${movieId}`
   const state = usePrivateRecord<ViewingRecord>(path)
@@ -69,7 +73,7 @@ export function FilmViewingRecord({ movieId }: { movieId: string }) {
       {state.status === 'guest' && <p><a href="/sign-in">{t('nav.signIn')}</a>{t('viewing.signInPrompt')}</p>}
       {state.status === 'loading' && <p role="status">{t('viewing.loading')}</p>}
       {state.status === 'error' && <p role="alert">{t('viewing.loadError')}</p>}
-      {state.status === 'ready' && <ViewingForm path={path} initial={state.data} />}
+      {state.status === 'ready' && <ViewingForm path={path} initial={state.data} isSeries={Boolean(mediaType && mediaType !== 'MOVIE')} />}
     </section>
   )
 }
@@ -99,7 +103,7 @@ export function RecentWatchedFilms() {
   )
 }
 
-function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord | null }) {
+function ViewingForm({ path, initial, isSeries = false }: { path: string; initial: ViewingRecord | null; isSeries?: boolean }) {
   const { t } = useI18n()
   const [record, setRecord] = useState(initial)
   const [status, setStatus] = useState<ViewingStatus>(initial?.status ?? 'WATCHLIST')
@@ -134,9 +138,14 @@ function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord |
     <form className="account-form" onSubmit={save}>
       {!record && !message && <p>{t('viewing.empty')}</p>}
       <label>{t('viewing.status')}<select name="status" value={status} disabled={pending}
-        onChange={event => setStatus(event.currentTarget.value === 'WATCHED' ? 'WATCHED' : 'WATCHLIST')}>
+        onChange={event => {
+          const val = viewingStatus(event.currentTarget.value)
+          if (val) setStatus(val)
+        }}>
         <option value="WATCHLIST">{t('common.watchlist')}</option>
+        {(isSeries || status === 'WATCHING') && <option value="WATCHING">{t('common.watching')}</option>}
         <option value="WATCHED">{t('common.watched')}</option>
+        {(isSeries || status === 'DROPPED') && <option value="DROPPED">{t('common.dropped')}</option>}
       </select></label>
       {status === 'WATCHED' && <label>{t('viewing.watchedOn')}<input name="watchedOn" type="date" value={date}
         disabled={pending} onChange={event => setDate(event.currentTarget.value)} /></label>}
@@ -153,12 +162,30 @@ function ViewingForm({ path, initial }: { path: string; initial: ViewingRecord |
 export function MyFilms({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
   const status = viewingStatus(params.get('status'))
+  const rawMedia = params.get('mediaType')
+  const mediaType = rawMedia === 'MOVIE' || rawMedia === 'SERIES' ? rawMedia : 'ALL'
   const filters = new URLSearchParams()
   if (status) filters.set('status', status)
+  if (mediaType !== 'ALL') filters.set('mediaType', mediaType)
   const query = new URLSearchParams(filters)
   query.set('page', params.get('page') ?? '0')
   const state = usePrivateRecord<FilmPage>(`/api/me/movies?${query}`)
   const page = state.status === 'ready' ? state.data : null
+
+  function statusText(s: ViewingStatus) {
+    if (s === 'WATCHED') return t('common.watched')
+    if (s === 'WATCHING') return t('common.watching')
+    if (s === 'DROPPED') return t('common.dropped')
+    return t('common.watchlist')
+  }
+
+  function mediaHref(nextMedia: 'ALL' | 'MOVIE' | 'SERIES') {
+    const p = new URLSearchParams()
+    if (status) p.set('status', status)
+    if (nextMedia !== 'ALL') p.set('mediaType', nextMedia)
+    const qs = p.toString()
+    return qs ? `/my-films?${qs}` : '/my-films'
+  }
 
   return (
     <section className="hero">
@@ -174,15 +201,39 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
       {state.status === 'error' && <p role="alert">{t('myFilms.loadError')}</p>}
       {page && (
         <section id="saved-films" className="catalog-section" aria-label={t('myFilms.sectionAria')}>
-          <ViewingStatusFilters path="/my-films" status={status} />
+          <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
+            {(['ALL', 'MOVIE', 'SERIES'] as const).map(m => (
+              <a
+                key={m}
+                href={mediaHref(m)}
+                className={`collection-chip ${mediaType === m ? 'active' : ''}`}
+                aria-current={mediaType === m ? 'page' : undefined}
+              >
+                {m === 'ALL' ? t('common.all') : m === 'MOVIE' ? t('media.moviesPlural') : t('series.title')}
+              </a>
+            ))}
+          </nav>
+          <ViewingStatusFilters path="/my-films" status={status} mediaType={mediaType === 'ALL' ? undefined : mediaType} includeSeriesStatuses />
           <FilmPageSummary data={page} />
           {page.items.length ? (
             <ul className="film-list">
-              {page.items.map(({ record, title, year, userRating, imdbRating }) => (
+              {page.items.map(({ record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode }) => (
                 <li key={record.movieId}>
-                  <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
+                  <div>
+                    <h3>
+                      <a href={`/movies/${record.movieId}`}>{title}</a>
+                      {itemType && itemType !== 'MOVIE' && (
+                        <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
+                      )}
+                    </h3>
+                  </div>
                   <p>
-                    {[year ?? t('common.yearUnknown'), record.status === 'WATCHED' ? t('common.watched') : t('common.watchlist'), record.watchedOn].filter(Boolean).join(' · ')}
+                    {[
+                      year ?? t('common.yearUnknown'),
+                      statusText(record.status),
+                      record.watchedOn,
+                      currentSeason != null && (currentEpisode ?? 0) > 0 ? `S${currentSeason}E${currentEpisode}` : null,
+                    ].filter(Boolean).join(' · ')}
                     {userRating != null && <> · <span className="user-rating">★ {userRating.toFixed(1)}</span></>}
                     {imdbRating != null && <> · <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span></>}
                   </p>
@@ -198,17 +249,33 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
 }
 
 export function viewingStatus(value: string | null): ViewingStatus | null {
-  return value === 'WATCHED' || value === 'WATCHLIST' ? value : null
+  return value === 'WATCHED' || value === 'WATCHLIST' || value === 'WATCHING' || value === 'DROPPED' ? value : null
 }
 
-export function ViewingStatusFilters({ path, status }: { path: string; status: ViewingStatus | null }) {
+export function ViewingStatusFilters({ path, status, mediaType, includeSeriesStatuses = false }: {
+  path: string; status: ViewingStatus | null; mediaType?: string; includeSeriesStatuses?: boolean
+}) {
   const { t } = useI18n()
+  const options: readonly (ViewingStatus | null)[] = includeSeriesStatuses
+    ? [null, 'WATCHING', 'WATCHED', 'WATCHLIST', 'DROPPED']
+    : [null, 'WATCHED', 'WATCHLIST']
+  function href(filter: ViewingStatus | null) {
+    const p = new URLSearchParams()
+    if (filter) p.set('status', filter)
+    if (mediaType) p.set('mediaType', mediaType)
+    const qs = p.toString()
+    return qs ? `${path}?${qs}` : path
+  }
   return (
     <nav className="account-links" aria-label={t('viewing.statusAria')}>
-      {([null, 'WATCHED', 'WATCHLIST'] as const).map(filter => (
-        <a key={filter ?? 'all'} href={filter ? `${path}?status=${filter}` : path}
+      {options.map(filter => (
+        <a key={filter ?? 'all'} href={href(filter)}
           aria-current={status === filter ? 'page' : undefined}>
-          {filter === 'WATCHED' ? t('common.watched') : filter === 'WATCHLIST' ? t('common.watchlist') : t('common.all')}
+          {filter === 'WATCHED' ? t('common.watched')
+            : filter === 'WATCHLIST' ? t('common.watchlist')
+            : filter === 'WATCHING' ? t('common.watching')
+            : filter === 'DROPPED' ? t('common.dropped')
+            : t('common.all')}
         </a>
       ))}
     </nav>

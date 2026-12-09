@@ -43,6 +43,7 @@ class RecommendationCandidateController {
     CatalogQueries.RecommendationPage candidates(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                        @RequestParam(required = false) String maxRuntimeMinutes,
                                        @RequestParam(required = false) String exclude,
+                                       @RequestParam(defaultValue = "MOVIE") String mediaScope,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "25") int size) {
         if (page < 0 || size < 1 || size > 100) {
@@ -50,7 +51,7 @@ class RecommendationCandidateController {
                     "Page must be zero or greater. Size must be between 1 and 100.");
         }
         return catalog.recommendationCandidates(member.id(), parseRuntimeLimit(maxRuntimeMinutes),
-                parseExcludeIds(exclude), page, size);
+                parseExcludeIds(exclude), mediaScope, page, size);
     }
 
     private static List<Long> parseExcludeIds(String raw) {
@@ -77,24 +78,26 @@ class RecommendationCandidateController {
     @GetMapping("/api/me/recommendations/curated")
     AiRecommendationCurator.CuratedResponse curated(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                                     @RequestParam(required = false) String maxRuntimeMinutes,
-                                                    @RequestParam(required = false) String locale) {
+                                                    @RequestParam(required = false) String locale,
+                                                    @RequestParam(defaultValue = "MOVIE") String mediaScope) {
         String normalizedLocale = parseOptionalLocale(locale);
         if (curator == null) {
             return AiRecommendationCurator.CuratedResponse.unavailable();
         }
-        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, false);
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, mediaScope, false);
     }
 
     @PostMapping("/api/me/recommendations/curated/refresh")
     AiRecommendationCurator.CuratedResponse refreshCurated(
             @AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
             @RequestParam(required = false) String maxRuntimeMinutes,
-            @RequestParam(required = false) String locale) {
+            @RequestParam(required = false) String locale,
+            @RequestParam(defaultValue = "MOVIE") String mediaScope) {
         String normalizedLocale = parseOptionalLocale(locale);
         if (curator == null) {
             return AiRecommendationCurator.CuratedResponse.unavailable();
         }
-        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, true);
+        return curator.curated(member.id(), parseRuntimeLimit(maxRuntimeMinutes), normalizedLocale, mediaScope, true);
     }
 
     @PostMapping("/api/me/recommendations/ask")
@@ -108,7 +111,7 @@ class RecommendationCandidateController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Live AI search is not enabled in this environment.");
         }
-        return curator.ask(member.id(), prompt.strip());
+        return curator.ask(member.id(), prompt.strip(), request.mediaScope());
     }
 
     @PostMapping("/api/me/recommendations/interpret")
@@ -172,7 +175,7 @@ class RecommendationCandidateController {
                 "Maximum runtime must be a positive whole number of minutes.");
     }
 
-    record RecommendationRequest(String prompt) {}
+    record RecommendationRequest(String prompt, String mediaScope) {}
 
     record InterpretedConstraints(int maxRuntimeMinutes) {}
 

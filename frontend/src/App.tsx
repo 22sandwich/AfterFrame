@@ -30,6 +30,7 @@ import { CollectionDetailPage, CollectionsPage, FilmCollectionsWidget } from './
 import { CinematicDnaPage } from './CinematicDnaPage'
 import { TasteGridPage } from './TasteGridPage'
 import { FilmCompatibilityPage } from './FilmCompatibilityPage'
+import { SeriesCatalogPage, SeriesTrackingWidget, mediaTypeLabelKey } from './SeriesPages'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -45,6 +46,7 @@ type Film = {
   imdbRating?: number | null
   imdbVotes?: number | null
   posterUrl?: string | null
+  mediaType?: string
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type CountedFilmPage = PageTotals<Film> & { size: number }
@@ -255,12 +257,13 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
   )
 }
 
-function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
+function CuratedRecommendationsSection({ maxRuntime, mediaScope, onVisibleIds }: {
   maxRuntime: string
+  mediaScope: string
   onVisibleIds: (ids: readonly number[]) => void
 }) {
   const { t, locale } = useI18n()
-  const params = new URLSearchParams({ locale })
+  const params = new URLSearchParams({ locale, mediaScope })
   if (maxRuntime) params.set('maxRuntimeMinutes', maxRuntime)
   const query = `?${params}`
   const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`, 20000)
@@ -377,6 +380,8 @@ function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onCle
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
   const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
+  const rawScope = params.get('mediaScope') ?? 'MOVIE'
+  const mediaScope = rawScope === 'SERIES' || rawScope === 'ALL' ? rawScope : 'MOVIE'
   const page = params.get('page')
   const isFirstPage = page === null || page === '0'
   const [askResult, setAskResult] = useState<AskResult<Film> | null>(null)
@@ -386,6 +391,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   }, [])
   const filters = new URLSearchParams()
   if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
+  if (mediaScope !== 'MOVIE') filters.set('mediaScope', mediaScope)
   const query = new URLSearchParams(filters)
   if (page !== null) query.set('page', page)
   query.set('size', '6')
@@ -408,13 +414,34 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     ? (curatedIdSet && curatedIdSet.size > 0 ? result.items.filter(film => !curatedIdSet.has(film.id)) : result.items)
     : []
 
+  function scopeHref(nextScope: 'MOVIE' | 'SERIES' | 'ALL') {
+    const p = new URLSearchParams()
+    if (maxRuntime) p.set('maxRuntimeMinutes', maxRuntime)
+    if (nextScope !== 'MOVIE') p.set('mediaScope', nextScope)
+    const qs = p.toString()
+    return qs ? `/recommendations?${qs}` : '/recommendations'
+  }
+
   return (
     <>
       <section className="hero">
         <h1>{t('rec.title')}</h1>
-        {result && <RecommendationPromptForm<Film> onAskResult={setAskResult} />}
+        <nav className="collection-chip-row rec-media-tabs" aria-label={t('series.mediaFilterAria')}>
+          {(['MOVIE', 'SERIES', 'ALL'] as const).map(s => (
+            <a
+              key={s}
+              href={scopeHref(s)}
+              className={`collection-chip ${mediaScope === s ? 'active' : ''}`}
+              aria-current={mediaScope === s ? 'page' : undefined}
+            >
+              {s === 'MOVIE' ? t('media.moviesPlural') : s === 'SERIES' ? t('series.title') : t('common.all')}
+            </a>
+          ))}
+        </nav>
+        {result && <RecommendationPromptForm<Film> mediaScope={mediaScope} onAskResult={setAskResult} />}
         {(result || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
+            {mediaScope !== 'MOVIE' && <input type="hidden" name="mediaScope" value={mediaScope} />}
             <label>
               <span>{t('rec.maxRuntime')}</span>
               <input name="maxRuntimeMinutes" type="number" min="1" max="2147483647" step="1"
@@ -435,7 +462,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
       </section>
       {askResult && <AskResultsSection result={askResult} onClear={() => setAskResult(null)} />}
       {state.status !== 'guest' && isFirstPage && !askResult && (
-        <CuratedRecommendationsSection maxRuntime={maxRuntime} onVisibleIds={updateCuratedIds} />
+        <CuratedRecommendationsSection maxRuntime={maxRuntime} mediaScope={mediaScope} onVisibleIds={updateCuratedIds} />
       )}
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label={t('rec.sectionAria')}>
@@ -677,6 +704,9 @@ function FilmPageView({ id }: { id: string }) {
         <>
           <header className="hero artwork-hero">
             <div>
+              {movie.mediaType && movie.mediaType !== 'MOVIE' && (
+                <p className="media-type-badge">{t(mediaTypeLabelKey(movie.mediaType))}</p>
+              )}
               <h1>{movie.title}</h1>
               {movie.originalTitle && movie.originalTitle !== movie.title && (
                 <p className="original-title">{movie.originalTitle}</p>
@@ -701,9 +731,10 @@ function FilmPageView({ id }: { id: string }) {
             <div><dt>{movie.directors.length > 1 ? t('film.directors') : t('film.director')}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
           </dl>
           <Sources sources={sources} />
+          <SeriesTrackingWidget movieId={id} startYear={movie.year} />
           <FriendMovieRatings movieId={id} />
           <FilmCollectionsWidget movieId={id} />
-          <FilmViewingRecord movieId={id} />
+          <FilmViewingRecord movieId={id} mediaType={movie.mediaType} />
           <FilmJournal key={id} movieId={id} />
         </>
       )}
@@ -777,6 +808,7 @@ export function App() {
   const adminAsset = /^\/admin\/assets(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   let page: ReactNode
   if (pathname === '/') page = <SearchPage params={params} />
+  else if (pathname === '/series') page = <SeriesCatalogPage params={params} />
   else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'}
     registrationOpen={site?.registrationOpen === true} />
   else if (pathname === '/register') page = site?.registrationOpen ? <Register /> : (

@@ -20,15 +20,17 @@ class CatalogController {
     }
 
     @GetMapping("/movies/browse")
-    CatalogQueries.CatalogPage browse(@RequestParam(defaultValue = "0") int page,
+    CatalogQueries.CatalogPage browse(@RequestParam(defaultValue = "MOVIE") String mediaType,
+                                     @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "6") int size) {
         validatePage(page, size);
-        return catalog.browse(page, size);
+        return catalog.browse(mediaType, page, size);
     }
 
     @GetMapping("/movies")
     CatalogQueries.CatalogPage search(@RequestParam String query,
                                    @RequestParam(required = false) Integer year,
+                                   @RequestParam(defaultValue = "ALL") String mediaType,
                                    @RequestParam(defaultValue = "0") int page,
                                    @RequestParam(defaultValue = "25") int size) {
         String keyword = query.strip();
@@ -40,7 +42,7 @@ class CatalogController {
             throw badRequest("Year must be positive.");
         }
         validatePage(page, size);
-        return catalog.search(keyword, year, page, size);
+        return catalog.search(keyword, year, mediaType, page, size);
     }
 
     @GetMapping("/movies/{id}")

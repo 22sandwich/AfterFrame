@@ -24,6 +24,7 @@ public class CatalogQueries {
     private static final String SEARCH_FILTER = """
             FROM movies m
             WHERE (:year IS NULL OR m.year = :year)
+              AND m.media_type = ANY(:mediaTypes)
               AND (
                 lower(m.title) LIKE :pattern ESCAPE '\\'
                 OR lower(m.original_title) LIKE :pattern ESCAPE '\\'
@@ -48,7 +49,8 @@ public class CatalogQueries {
     private static final String CANDIDATE_FILTER = """
             FROM movies m
             LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
-            WHERE viewing.status IS DISTINCT FROM 'WATCHED'
+            WHERE (viewing.status IS NULL OR viewing.status = 'WATCHLIST')
+              AND m.media_type = ANY(:mediaTypes)
               AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
               AND NOT (m.id = ANY(:excludeIds))
             """;
@@ -67,14 +69,34 @@ public class CatalogQueries {
         this.jdbc = jdbc;
     }
 
+    public static String[] mediaTypesForScope(String scope) {
+        if (scope == null || scope.isBlank()) return new String[] { "MOVIE" };
+        return switch (scope.strip().toUpperCase(Locale.ROOT)) {
+            case "ALL" -> new String[] { "MOVIE", "TV_SERIES", "ANIME", "DOCUMENTARY" };
+            case "SERIES" -> new String[] { "TV_SERIES", "ANIME", "DOCUMENTARY" };
+            case "TV_SERIES" -> new String[] { "TV_SERIES" };
+            case "ANIME" -> new String[] { "ANIME" };
+            case "DOCUMENTARY" -> new String[] { "DOCUMENTARY" };
+            default -> new String[] { "MOVIE" };
+        };
+    }
+
     CatalogPage browse(int page, int size) {
-        long total = jdbc.sql("SELECT count(*) FROM movies").query(Long.class).single();
+        return browse("MOVIE", page, size);
+    }
+
+    CatalogPage browse(String mediaType, int page, int size) {
+        String[] types = mediaTypesForScope(mediaType);
+        long total = jdbc.sql("SELECT count(*) FROM movies WHERE media_type = ANY(:mediaTypes)")
+                .param("mediaTypes", types).query(Long.class).single();
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
                 FROM movies m
+                WHERE m.media_type = ANY(:mediaTypes)
                 ORDER BY m.year DESC NULLS LAST, m.id
                 LIMIT :limit OFFSET :offset
                 """)
+                .param("mediaTypes", types)
                 .param("limit", size)
                 .param("offset", (long) page * size)
                 .query(this::readFilm).list();
@@ -82,8 +104,14 @@ public class CatalogQueries {
     }
 
     CatalogPage search(String query, Integer year, int page, int size) {
+        return search(query, year, "ALL", page, size);
+    }
+
+    CatalogPage search(String query, Integer year, String mediaType, int page, int size) {
+        String[] types = mediaTypesForScope(mediaType == null || mediaType.isBlank() ? "ALL" : mediaType);
         String pattern = "%" + escapeLike(query.toLowerCase(Locale.ROOT)) + "%";
         long total = jdbc.sql("SELECT count(*) " + SEARCH_FILTER)
+                .param("mediaTypes", types)
                 .param("pattern", pattern).param("year", year, Types.INTEGER).query(Long.class).single();
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
@@ -104,6 +132,7 @@ public class CatalogQueries {
                          m.year DESC NULLS LAST, m.id
                 LIMIT :limit OFFSET :offset
                 """)
+                .param("mediaTypes", types)
                 .param("query", query)
                 .param("pattern", pattern)
                 .param("year", year, Types.INTEGER)
@@ -163,16 +192,23 @@ public class CatalogQueries {
     }
 
     public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, int page, int size) {
-        return recommendationCandidates(owner, maxRuntimeMinutes, List.of(), page, size);
+        return recommendationCandidates(owner, maxRuntimeMinutes, List.of(), "MOVIE", page, size);
     }
 
     public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, List<Long> excludeIds,
                                                        int page, int size) {
+        return recommendationCandidates(owner, maxRuntimeMinutes, excludeIds, "MOVIE", page, size);
+    }
+
+    public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, List<Long> excludeIds,
+                                                       String mediaScope, int page, int size) {
+        String[] types = mediaTypesForScope(mediaScope);
         Long[] excluded = excludeIds == null || excludeIds.isEmpty()
                 ? new Long[0]
                 : excludeIds.toArray(Long[]::new);
         long total = jdbc.sql("SELECT count(*) " + CANDIDATE_FILTER)
                 .param("owner", owner)
+                .param("mediaTypes", types)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("excludeIds", excluded)
                 .query(Long.class).single();
@@ -299,6 +335,7 @@ public class CatalogQueries {
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("owner", owner)
+                .param("mediaTypes", types)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("excludeIds", excluded)
                 .param("limit", size)
@@ -395,6 +432,14 @@ public class CatalogQueries {
     public List<FilmSummary> askCandidates(long owner, Integer maxRuntimeMinutes, Integer minYear, Integer maxYear,
                                            List<String> languages, List<String> countries,
                                            List<String> keywords, List<String> suggestedTitles, int limit) {
+        return askCandidates(owner, maxRuntimeMinutes, minYear, maxYear, languages, countries, keywords, suggestedTitles, "MOVIE", limit);
+    }
+
+    public List<FilmSummary> askCandidates(long owner, Integer maxRuntimeMinutes, Integer minYear, Integer maxYear,
+                                           List<String> languages, List<String> countries,
+                                           List<String> keywords, List<String> suggestedTitles,
+                                           String mediaScope, int limit) {
+        String[] types = mediaTypesForScope(mediaScope);
         String[] normalizedLanguages = normalizeTerms(languages, 3);
         String[] normalizedCountries = normalizeTerms(countries, 10);
         String[] normalizedKeywords = normalizeTerms(keywords, 5);
@@ -434,7 +479,8 @@ public class CatalogQueries {
                     FROM movies m
                     LEFT JOIN user_movies viewing ON viewing.user_id = :owner AND viewing.movie_id = m.id
                     LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
-                    WHERE viewing.status IS DISTINCT FROM 'WATCHED'
+                    WHERE (viewing.status IS NULL OR viewing.status = 'WATCHLIST')
+                      AND m.media_type = ANY(:mediaTypes)
                       AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
                       AND (:minYear IS NULL OR m.year >= :minYear)
                       AND (:maxYear IS NULL OR m.year <= :maxYear)
@@ -461,6 +507,7 @@ public class CatalogQueries {
                 LIMIT :limit
                 """)
                 .param("owner", owner)
+                .param("mediaTypes", types)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("minYear", minYear, Types.INTEGER)
                 .param("maxYear", maxYear, Types.INTEGER)
@@ -704,6 +751,14 @@ public class CatalogQueries {
                 .query((result, row) -> Map.entry(result.getLong("movie_id"),
                         "https://image.tmdb.org/t/p/w342" + result.getString("poster_path")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Map<Long, String> mediaTypes = jdbc.sql("""
+                SELECT id, media_type
+                FROM movies
+                WHERE id IN (:ids)
+                """)
+                .param("ids", ids)
+                .query((result, row) -> Map.entry(result.getLong("id"), result.getString("media_type")))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         Map<Long, String> localized = localizedTitles(ids);
         return films.stream().map(film -> {
             ImdbRating rating = ratings.get(film.id());
@@ -712,7 +767,8 @@ public class CatalogQueries {
                     film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()),
                     rating == null ? null : rating.averageRating(),
                     rating == null ? null : rating.numVotes(),
-                    posters.get(film.id()));
+                    posters.get(film.id()),
+                    mediaTypes.getOrDefault(film.id(), "MOVIE"));
         }).toList();
     }
 
@@ -788,7 +844,13 @@ public class CatalogQueries {
 
     public record DirectorLink(long id, String name) {}
     public record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
-                              List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl) {}
+                              List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl,
+                              String mediaType) {
+        public FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
+                           List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl) {
+            this(id, wikidataQid, title, originalTitle, year, runtimeMinutes, directors, imdbRating, imdbVotes, posterUrl, "MOVIE");
+        }
+    }
     public record TasteSignal(long movieId, String title, Integer year, String directors, String status, Integer halfStars) {}
     public record AggregateTasteHints(int signalCount, List<String> topFeatures, List<String> topDirectors) {}
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
