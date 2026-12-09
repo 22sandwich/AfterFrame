@@ -2,10 +2,12 @@ package com.afterframe.backend.identity;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -23,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Profile("local-db & !wikidata-import & !bootstrap-admin")
 class AiRecommendationCurator {
     private static final int CANDIDATE_POOL_SIZE = 25;
+    private static final int REFRESH_POOL_SIZE = 50;
     private static final int ASK_CANDIDATE_POOL_SIZE = 30;
     private static final int TASTE_PROFILE_LIMIT = 15;
     private final CatalogQueries catalog;
@@ -56,26 +59,26 @@ class AiRecommendationCurator {
                             ? "Agrega películas a tu lista por ver o califica algunas películas para activar la selección de IA."
                             : "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
         }
-        var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, 0, CANDIDATE_POOL_SIZE);
-        var candidates = candidatePage.items();
-        if (candidates.isEmpty()) {
+        var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, 0, REFRESH_POOL_SIZE);
+        var allCandidates = candidatePage.items();
+        if (allCandidates.isEmpty()) {
             return new CuratedResponse("empty", false, List.of(), Map.of(), null, null);
         }
-        Map<Long, CatalogQueries.FilmSummary> byId = candidates.stream()
+        Map<Long, CatalogQueries.FilmSummary> byId = allCandidates.stream()
                 .collect(Collectors.toMap(CatalogQueries.FilmSummary::id, Function.identity(), (a, b) -> a));
         int runtimeKey = maxRuntimeMinutes == null ? 0 : maxRuntimeMinutes;
         String fingerprint = catalog.memberTasteFingerprint(owner);
 
-        if (!forceRefresh) {
-            Optional<CachedEntry> cached = readCache(owner, runtimeKey, locale, fingerprint);
-            if (cached.isPresent()) {
-                var resolved = resolvePicks(cached.get().picks(), byId);
-                if (!resolved.items().isEmpty()) {
-                    return new CuratedResponse("openai", true, resolved.items(), resolved.reasons(),
-                            cached.get().generatedAt(), null);
-                }
+        Optional<CachedEntry> cached = readCache(owner, runtimeKey, locale, fingerprint);
+        if (!forceRefresh && cached.isPresent()) {
+            var resolved = resolvePicks(cached.get().picks(), byId);
+            if (!resolved.items().isEmpty()) {
+                return new CuratedResponse("openai", true, resolved.items(), resolved.reasons(),
+                        cached.get().generatedAt(), null);
             }
         }
+
+        List<CatalogQueries.FilmSummary> candidates = selectCandidatePool(allCandidates, forceRefresh, cached);
 
         Long reservation;
         try {
@@ -103,6 +106,26 @@ class AiRecommendationCurator {
         OffsetDateTime generatedAt = writeCache(owner, runtimeKey, locale, fingerprint, result.picks());
         var resolved = resolvePicks(result.picks(), byId);
         return new CuratedResponse("openai", false, resolved.items(), resolved.reasons(), generatedAt, null);
+    }
+
+    private static List<CatalogQueries.FilmSummary> selectCandidatePool(List<CatalogQueries.FilmSummary> allCandidates,
+                                                                        boolean forceRefresh,
+                                                                        Optional<CachedEntry> cached) {
+        if (!forceRefresh) {
+            return allCandidates.stream().limit(CANDIDATE_POOL_SIZE).toList();
+        }
+        Set<Long> previousIds = cached.map(entry -> entry.picks().stream()
+                        .map(OpenAiRecommendationReranker.Pick::movieId)
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
+        List<CatalogQueries.FilmSummary> fresh = allCandidates.stream()
+                .filter(film -> !previousIds.contains(film.id()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (fresh.size() < 6) {
+            return allCandidates.stream().limit(CANDIDATE_POOL_SIZE).toList();
+        }
+        Collections.shuffle(fresh);
+        return fresh.stream().limit(CANDIDATE_POOL_SIZE).toList();
     }
 
     AskResponse ask(long owner, String prompt) {
