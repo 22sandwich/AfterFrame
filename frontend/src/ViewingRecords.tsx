@@ -83,11 +83,12 @@ export function RecentWatchedFilms() {
     <section className="catalog-section" aria-labelledby="recently-watched">
       <h2 id="recently-watched">{t('viewing.recentHeading')}</h2>
       <ul className="film-list">
-        {state.data.items.slice(0, 3).map(({ record, title, year, imdbRating }) => (
+        {state.data.items.slice(0, 3).map(({ record, title, year, userRating, imdbRating }) => (
           <li key={record.movieId}>
             <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
             <p className="film-meta">
               <span>{year ?? t('common.yearUnknown')}</span>
+              {userRating != null && <span className="user-rating">★ {userRating.toFixed(1)}</span>}
               {imdbRating != null && <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span>}
             </p>
           </li>
