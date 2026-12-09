@@ -44,6 +44,7 @@ type CollectionDetail = {
   collection: CollectionSummary
   items: CollectionFilm[]
   collaborators: Collaborator[]
+  canLeave: boolean
 }
 
 type FilmCollectionMembership = {
@@ -265,9 +266,17 @@ export function CollectionDetailPage({ id }: { id: string }) {
   }
 
   function deleteCollection() {
-    if (!window.confirm(t('collections.deleteConfirm'))) return
+    if (!detail || !window.confirm(t('collections.deleteConfirm', { name: detail.collection.title }))) return
     void run(async () => {
       await writeWithCsrf(`/api/me/collections/${id}`, 'DELETE')
+      window.location.assign('/collections')
+    })
+  }
+
+  function leaveCollection() {
+    if (!detail || !window.confirm(t('collections.leaveConfirm', { name: detail.collection.title }))) return
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/leave`, 'DELETE')
       window.location.assign('/collections')
     })
   }
@@ -321,6 +330,14 @@ export function CollectionDetailPage({ id }: { id: string }) {
               </button>
               <button type="button" className="text-button" disabled={pending} onClick={deleteCollection}>
                 {t('collections.deleteList')}
+              </button>
+            </div>
+          )}
+
+          {!isOwner && detail.canLeave && (
+            <div className="account-links">
+              <button type="button" className="text-button" disabled={pending} onClick={leaveCollection}>
+                {t('collections.leaveList')}
               </button>
             </div>
           )}

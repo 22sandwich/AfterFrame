@@ -374,6 +374,8 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'collections.cancelEdit': '取消',
   'collections.deleteList': '删除片单',
   'collections.deleteConfirm': '确定删除片单“{name}”吗？你的个人观影记录与评分不会受到任何影响。',
+  'collections.leaveList': '退出片单',
+  'collections.leaveConfirm': '确定退出片单“{name}”吗？退出后你将不再参与此片单的协作。',
   'collections.saveChanges': '保存修改',
   'collections.saved': '片单已更新。',
   'collections.addFilmHeading': '添加电影到片单',

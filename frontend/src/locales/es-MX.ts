@@ -374,6 +374,8 @@ export const esMxMessages: Record<MessageKey, string> = {
   'collections.cancelEdit': 'Cancelar',
   'collections.deleteList': 'Eliminar lista',
   'collections.deleteConfirm': '¿Eliminar "{name}"? Tu historial personal de películas no se verá afectado.',
+  'collections.leaveList': 'Salir de la lista',
+  'collections.leaveConfirm': '¿Salir de "{name}"? Dejarás de colaborar en esta lista.',
   'collections.saveChanges': 'Guardar cambios',
   'collections.saved': 'Lista actualizada.',
   'collections.addFilmHeading': 'Agregar película',
