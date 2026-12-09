@@ -11,6 +11,7 @@ type FilmEntry = {
   record: ViewingRecord
   title: string
   year: number | null
+  userRating?: number | null
   imdbRating?: number | null
   imdbVotes?: number | null
 }
@@ -170,11 +171,12 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
           <FilmPageSummary data={page} />
           {page.items.length ? (
             <ul className="film-list">
-              {page.items.map(({ record, title, year, imdbRating }) => (
+              {page.items.map(({ record, title, year, userRating, imdbRating }) => (
                 <li key={record.movieId}>
                   <h3><a href={`/movies/${record.movieId}`}>{title}</a></h3>
                   <p>
                     {[year ?? t('common.yearUnknown'), record.status === 'WATCHED' ? t('common.watched') : t('common.watchlist'), record.watchedOn].filter(Boolean).join(' · ')}
+                    {userRating != null && <> · <span className="user-rating">★ {userRating.toFixed(1)}</span></>}
                     {imdbRating != null && <> · <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span></>}
                   </p>
                 </li>
