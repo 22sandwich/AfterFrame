@@ -56,6 +56,7 @@ Third-party terms are dated source claims, not currently verified permissions. P
 | AF-03 | [Architecture and data](03-architecture-and-data.md) | Stack, module boundaries, logical data model, integrations, draft APIs, security. |
 | AF-04 | [Delivery and acceptance](04-delivery-and-acceptance.md) | M0–M6, Definition of Done, AT IDs, release gates, risks. |
 | AF-05 | [Data sources and compliance](05-data-sources-and-compliance.md) | Original rights references, asset lifecycle, Go / No-Go checklist. |
+| AF-V2-PRD | [Version 2 product requirements (draft)](06-v2-product-requirements.md) | Proposed v2.x roadmap (`AF2-01`–`AF2-12`), i18n, social/consent boundaries, release gates, and open decisions. |
 
 For a new task, read AF-00 and the relevant task route below. AF-01 owns purpose/scope, AF-02 owns behavior, AF-03 owns technical boundaries, AF-04 owns delivery/acceptance, and AF-05 owns data admission. If they conflict, identify the conflict and seek a decision before dependent implementation; ownership is not permission to ignore another document's constraints.
 
@@ -85,7 +86,7 @@ For a new task, read AF-00 and the relevant task route below. AF-01 owns purpose
 | Admin site settings | [Registration, maintenance, and announcements](local-development.md#manage-site-settings) | M5; FR-01, FR-02, FR-12 and AT-01/02/09. |
 | Admin system status and recovery evidence | [System status and recovery](local-development.md#review-system-status-and-recovery-evidence) | M5; FR-12 and AT-01/09. |
 | Deployment, backups, trial release | [AF-04 trial readiness](04-delivery-and-acceptance.md#readiness-for-the-invited-trial), [participant walkthrough](04-delivery-and-acceptance.md#invited-trial-participant-walkthrough), [AF-05 checklist](05-data-sources-and-compliance.md#03-pre-release-go--no-go-checklist) | M5; AT-09; 5–10 initial trial users; hosting pending. |
-| Friends, Movie Match, director rankings | [AF-02 v2.0](02-product-requirements.md#05-confirmed-v20-requirements-outside-the-first-release), [AF-03 v2.0](03-architecture-and-data.md#06-v20-extensibility-boundary) | M6; V2-01–V2-04. Deferred; no v1.0 tables or placeholder UI. |
+| Friends, Movie Match, director rankings, v2.x i18n/social planning | [AF-02 v2.0](02-product-requirements.md#05-confirmed-v20-requirements-outside-the-first-release), [AF-03 v2.0](03-architecture-and-data.md#06-v20-extensibility-boundary), [AF-V2-PRD](06-v2-product-requirements.md) | M6 / 2.x; V2-01–V2-04, AF2-01–AF2-12. Draft planning reference; confirm open decisions before implementing. |
 
 The task routes aid navigation, not one-to-one traceability: acceptance scenarios can cover multiple requirements and milestones.
 
@@ -111,8 +112,9 @@ This register consolidates source questions for navigation; linked documents ret
 
 | Series | Preserved range | Canonical location |
 | --- | --- | --- |
-| Document IDs | AF-00–AF-05 | Document map above |
+| Document IDs | AF-00–AF-05, AF-V2-PRD | Document map above |
 | v1.0 requirements | FR-01–FR-12, all P0 | [AF-02 §02](02-product-requirements.md#02-v10-functional-requirements) |
 | v2.0 requirements | V2-01–V2-04 | [AF-02 §05](02-product-requirements.md#05-confirmed-v20-requirements-outside-the-first-release) |
+| v2.x draft requirements | AF2-01–AF2-12 | [AF-V2-PRD §2](06-v2-product-requirements.md#2-release-scope-and-feature-register) |
 | Acceptance scenarios | AT-01–AT-09 | [AF-04 §03](04-delivery-and-acceptance.md#03-v10-acceptance-matrix) |
 | Milestones | M0–M6 | [AF-04 §01](04-delivery-and-acceptance.md#01-delivery-strategy) |
