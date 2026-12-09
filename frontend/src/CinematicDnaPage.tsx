@@ -252,6 +252,7 @@ export function CinematicDnaPage() {
         <div className="dna-header-links">
           <a href="/my-films">{t('nav.myFilms')}</a>
           <a href="/my-directors">{t('nav.myDirectors')}</a>
+          <a href="/taste-grid">{t('grid.title')}</a>
         </div>
       </div>
 

@@ -84,6 +84,8 @@ class IdentitySecurity {
                                 "/api/me/collections/{id}",
                                 "/api/me/movies/{movieId}/collections",
                                 "/api/me/cinematic-dna",
+                                "/api/me/taste-grids",
+                                "/api/me/taste-grids/{id}",
                                 "/api/me/movies/{movieId}/friend-ratings",
                                 "/api/members/{id}",
                                 "/api/members/{id}/avatar").authenticated()
@@ -95,20 +97,23 @@ class IdentitySecurity {
                                 "/api/me/invitations/{id}/revoke",
                                 "/api/me/collections",
                                 "/api/me/collections/{id}/items",
-                                "/api/me/cinematic-dna/refresh").authenticated()
+                                "/api/me/cinematic-dna/refresh",
+                                "/api/me/taste-grids").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
                                 "/api/me/friends/{otherUserId}",
                                 "/api/me/collections/{id}",
                                 "/api/me/collections/{id}/leave",
                                 "/api/me/collections/{id}/items/{movieId}",
-                                "/api/me/collections/{id}/members/{userId}").authenticated()
+                                "/api/me/collections/{id}/members/{userId}",
+                                "/api/me/taste-grids/{id}").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences",
                                 "/api/me/friends/sharing",
                                 "/api/me/friends/{friendId}/match/consent",
                                 "/api/me/collections/{id}",
                                 "/api/me/collections/{id}/items/order",
                                 "/api/me/collections/{id}/members",
-                                "/api/me/cinematic-dna/settings").authenticated()
+                                "/api/me/cinematic-dna/settings",
+                                "/api/me/taste-grids/{id}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()
