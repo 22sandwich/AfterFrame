@@ -75,7 +75,16 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.DELETE, "/api/me/movies/{movieId}/rating",
                                 "/api/me/movies/{movieId}/note").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/directors/{id}/movies",
-                                "/api/me/director-affinity").authenticated()
+                                "/api/me/director-affinity",
+                                "/api/me/friends",
+                                "/api/me/friends/search",
+                                "/api/members/{id}",
+                                "/api/members/{id}/avatar").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/me/friends/requests",
+                                "/api/me/friends/requests/{otherUserId}/accept",
+                                "/api/me/friends/requests/{otherUserId}/decline").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
+                                "/api/me/friends/{otherUserId}").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
