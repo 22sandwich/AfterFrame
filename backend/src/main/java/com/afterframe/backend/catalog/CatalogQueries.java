@@ -449,11 +449,18 @@ public class CatalogQueries {
 
     private Optional<Director> directorById(long id) {
         return jdbc.sql("""
-                SELECT id, wikidata_qid, display_name FROM directors WHERE id = :id
+                SELECT d.id, d.wikidata_qid, d.display_name, p.profile_path
+                FROM directors d
+                LEFT JOIN director_portraits p ON p.director_id = d.id
+                WHERE d.id = :id
                 """)
                 .param("id", id)
-                .query((result, row) -> new Director(result.getLong("id"), result.getString("display_name"),
-                        result.getString("wikidata_qid"))).optional();
+                .query((result, row) -> {
+                    String profilePath = result.getString("profile_path");
+                    String portraitUrl = profilePath == null ? null : "https://image.tmdb.org/t/p/w342" + profilePath;
+                    return new Director(result.getLong("id"), result.getString("display_name"),
+                            result.getString("wikidata_qid"), portraitUrl);
+                }).optional();
     }
 
     private CatalogPage collectedFilms(long directorId, int page, int size) {
@@ -540,7 +547,7 @@ public class CatalogQueries {
 
     private record Film(long id, String wikidataQid, String title, String originalTitle, Integer year,
                         Integer runtimeMinutes) {}
-    private record Director(long id, String name, String wikidataQid) {}
+    private record Director(long id, String name, String wikidataQid, String portraitUrl) {}
     private record FilmDirector(long movieId, DirectorLink director) {}
     private record ImdbRating(BigDecimal averageRating, int numVotes) {}
     private record FilmImdbRating(long movieId, ImdbRating rating) {}

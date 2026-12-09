@@ -26,7 +26,7 @@ import { DirectorPortrait } from './CatalogArtwork'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 
-type Director = { id: number; name: string; wikidataQid?: string | null }
+type Director = { id: number; name: string; wikidataQid?: string | null; portraitUrl?: string | null }
 type Film = {
   id: number
   title: string
@@ -694,7 +694,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
     <>
       <header className="hero artwork-hero">
         <h1>{director.name}</h1>
-        <DirectorPortrait id={director.id} name={director.name} />
+        <DirectorPortrait id={director.id} name={director.name} portraitUrl={director.portraitUrl} />
       </header>
       <section id="director-films" className="catalog-section" aria-labelledby="director-films-heading">
         <h2 id="director-films-heading">Films collected by AfterFrame</h2>
