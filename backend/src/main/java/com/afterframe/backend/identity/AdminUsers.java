@@ -16,7 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Profile("local-db & !wikidata-import & !bootstrap-admin")
 class AdminUsers {
     private static final int PAGE_SIZE = 25;
-    private static final String DIRECTORY_COLUMNS = "SELECT id, email, role, status, created_at, email_verified_at FROM users";
+    private static final String DIRECTORY_COLUMNS = """
+            SELECT u.id, u.email, u.role, u.status, u.created_at, u.email_verified_at, u.ai_daily_limit,
+                   CASE WHEN q.usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date THEN q.request_count ELSE 0 END AS ai_requests_today
+            FROM users u
+            LEFT JOIN openai_request_usage q ON q.user_id = u.id
+            """;
     private final JdbcClient jdbc;
     private final AdminConfirmations confirmations;
     private final AdminAudit audit;
@@ -35,11 +40,11 @@ class AdminUsers {
         Long id = searchId(term);
         var rows = directory(jdbc.sql(DIRECTORY_COLUMNS + """
 
-                WHERE (:status IS NULL OR status = :status)
-                  AND (:beforeId IS NULL OR id < :beforeId)
-                  AND ((:id IS NOT NULL AND id = :id)
-                       OR (:id IS NULL AND strpos(lower(email), lower(:term)) > 0))
-                ORDER BY id DESC LIMIT :limit
+                WHERE (:status IS NULL OR u.status = :status)
+                  AND (:beforeId IS NULL OR u.id < :beforeId)
+                  AND ((:id IS NOT NULL AND u.id = :id)
+                       OR (:id IS NULL AND strpos(lower(u.email), lower(:term)) > 0))
+                ORDER BY u.id DESC LIMIT :limit
                 """).param("status", status == null ? null : status.name(), Types.VARCHAR)
                 .param("beforeId", beforeId, Types.BIGINT).param("id", id, Types.BIGINT)
                 .param("term", term).param("limit", PAGE_SIZE + 1)).list();
@@ -48,8 +53,28 @@ class AdminUsers {
     }
 
     Entry get(long id) {
-        return directory(jdbc.sql(DIRECTORY_COLUMNS + " WHERE id = :id").param("id", id)).optional()
+        return directory(jdbc.sql(DIRECTORY_COLUMNS + " WHERE u.id = :id").param("id", id)).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This account could not be found."));
+    }
+
+    @Transactional
+    public Entry updateAiQuota(long actorId, long actorVersion, long id, Integer dailyLimit) {
+        if (dailyLimit != null && (dailyLimit < 0 || dailyLimit > 10000)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Daily AI limit must be empty (site default), 0 (unlimited), or between 1 and 10,000.");
+        }
+        jdbc.sql("""
+                SELECT id FROM users
+                WHERE id = :id AND credential_version = :version AND role = 'ADMIN' AND status = 'ACTIVE'
+                FOR SHARE
+                """).param("id", actorId).param("version", actorVersion).query(Long.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "An active administrator is required."));
+        int updated = jdbc.sql("UPDATE users SET ai_daily_limit = :limit WHERE id = :id")
+                .param("limit", dailyLimit, Types.INTEGER).param("id", id).update();
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This account could not be found.");
+        }
+        return get(id);
     }
 
     @Transactional
@@ -80,7 +105,9 @@ class AdminUsers {
     private static JdbcClient.MappedQuerySpec<Entry> directory(JdbcClient.StatementSpec statement) {
         return statement.query((row, index) -> new Entry(row.getLong("id"), row.getString("email"),
                 row.getString("role"), row.getString("status"), row.getObject("created_at", OffsetDateTime.class),
-                row.getObject("email_verified_at", OffsetDateTime.class)));
+                row.getObject("email_verified_at", OffsetDateTime.class),
+                row.getObject("ai_daily_limit", Integer.class),
+                row.getInt("ai_requests_today")));
     }
 
     private static Long searchId(String term) {
@@ -97,6 +124,6 @@ class AdminUsers {
     enum Status { ACTIVE, DISABLED }
 
     record Entry(long id, String email, String role, String status, OffsetDateTime createdAt,
-                 OffsetDateTime emailVerifiedAt) {}
+                 OffsetDateTime emailVerifiedAt, Integer aiDailyLimit, int aiRequestsToday) {}
     record Page(List<Entry> items, Long nextBeforeId) {}
 }

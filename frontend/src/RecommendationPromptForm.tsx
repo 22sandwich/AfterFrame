@@ -30,7 +30,7 @@ export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?:
     if (!prompt) return
     void run(async () => {
       if (isLive && onAskResult) {
-        const response = await writeWithCsrf('/api/me/recommendations/ask', 'POST', { prompt })
+        const response = await writeWithCsrf('/api/me/recommendations/ask', 'POST', { prompt }, 25000)
         const data: Omit<AskResult<TFilm>, 'prompt'> = await response.json()
         onAskResult({ ...data, prompt })
         return

@@ -12,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -52,6 +53,14 @@ class AdminUsersController {
         return change(id, change, request, administrator, AdminAction.RESTORE_MEMBER);
     }
 
+    @PutMapping("/{id}/ai-quota")
+    ResponseEntity<AdminUsers.Entry> updateAiQuota(@PathVariable long id, @RequestBody AiQuotaRequest request,
+            @AuthenticationPrincipal IdentitySecurity.MemberPrincipal administrator) {
+        AdminUsers.Entry updated = users.updateAiQuota(
+                administrator.id(), administrator.credentialVersion(), positive(id), request.dailyLimit());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(updated);
+    }
+
     private ResponseEntity<Void> change(long id, ChangeRequest change, HttpServletRequest request,
             IdentitySecurity.MemberPrincipal administrator, AdminAction action) {
         var session = request.getSession(false);
@@ -65,6 +74,8 @@ class AdminUsersController {
         if (id < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a positive account ID.");
         return id;
     }
+
+    record AiQuotaRequest(Integer dailyLimit) {}
 
     record ChangeRequest(String token) {
         @Override

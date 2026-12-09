@@ -69,6 +69,8 @@ class IdentitySchemaTest {
         assertEquals(1, aiCache.migrate().migrationsExecuted);
         var posters = Flyway.configure().dataSource(dataSource).target("20").load();
         assertEquals(1, posters.migrate().migrationsExecuted);
+        var trgm = Flyway.configure().dataSource(dataSource).target("21").load();
+        assertEquals(1, trgm.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);

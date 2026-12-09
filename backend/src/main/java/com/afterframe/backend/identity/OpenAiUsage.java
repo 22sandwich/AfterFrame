@@ -64,7 +64,11 @@ class OpenAiUsage {
                         "The site's monthly model budget is currently exhausted. You can still use the manual runtime filter.");
             }
         }
-        quota.reserve(memberId, policy.dailyLimit() == null ? quota.defaultDailyLimit() : policy.dailyLimit(), day);
+        Integer userLimit = jdbc.sql("SELECT ai_daily_limit FROM users WHERE id = :id")
+                .param("id", memberId).query(Integer.class).optional().orElse(null);
+        int effectiveLimit = userLimit != null ? userLimit
+                : (policy.dailyLimit() == null ? quota.defaultDailyLimit() : policy.dailyLimit());
+        quota.reserve(memberId, effectiveLimit, day);
         return jdbc.sql("""
                 INSERT INTO ai_request_ledger (started_at, budget_month, model, rate_version, reserved_nano_usd)
                 VALUES (:startedAt, :month, :model, :rates, :reserve) RETURNING id

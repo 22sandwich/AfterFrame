@@ -15,8 +15,13 @@ export async function postIdentity(path: string, data: Record<string, string | n
   return writeWithCsrf(path, 'POST', data)
 }
 
-export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', data?: Record<string, unknown> | Blob) {
-  const response = await send(path, method, data).catch(() => { throw new Error(unavailable) })
+export async function writeWithCsrf(
+  path: string,
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  data?: Record<string, unknown> | Blob,
+  timeoutMs = 10000,
+) {
+  const response = await send(path, method, data, timeoutMs).catch(() => { throw new Error(unavailable) })
   if (response.ok) return response
   if (response.status === 403) {
     throw new Error('Your session has changed. Try again.')
@@ -29,7 +34,7 @@ export async function writeWithCsrf(path: string, method: 'POST' | 'PUT' | 'PATC
   throw new Error(unavailable)
 }
 
-async function send(path: string, method: string, data: Record<string, unknown> | Blob | undefined) {
+async function send(path: string, method: string, data: Record<string, unknown> | Blob | undefined, timeoutMs: number) {
   const csrf = await fetch('/api/auth/csrf', {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
@@ -41,7 +46,7 @@ async function send(path: string, method: string, data: Record<string, unknown> 
     method,
     headers: { 'Content-Type': binary ? data.type : 'application/json', [headerName]: token },
     body: binary ? data : JSON.stringify(data),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(timeoutMs),
   })
 }
 
