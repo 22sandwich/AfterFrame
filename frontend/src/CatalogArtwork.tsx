@@ -9,7 +9,7 @@ type ReviewedArtwork = {
   modifications: string | null
 }
 
-export function DirectorPortrait({ id, name }: { id: number; name: string }) {
+export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: string; portraitUrl?: string | null }) {
   const [asset, setAsset] = useState<ReviewedArtwork>()
   const [failedImage, setFailedImage] = useState<string>()
 
@@ -44,19 +44,27 @@ export function DirectorPortrait({ id, name }: { id: number; name: string }) {
     }
   }, [id])
 
-  if (!asset || failedImage === asset.image) {
-    const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('')
-    return <span className="director-placeholder" aria-hidden="true">{initials}</span>
+  if (asset && failedImage !== asset.image) {
+    return (
+      <figure className="catalog-artwork director-portrait">
+        <img src={asset.image} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
+        <figcaption>
+          <a href={asset.sourceUrl}>{asset.author}</a>{' · '}
+          <a href={asset.licenseUrl}>{asset.license}</a>
+          {asset.modifications && ' · ' + asset.modifications}
+        </figcaption>
+      </figure>
+    )
   }
 
-  return (
-    <figure className="catalog-artwork director-portrait">
-      <img src={asset.image} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
-      <figcaption>
-        <a href={asset.sourceUrl}>{asset.author}</a>{' · '}
-        <a href={asset.licenseUrl}>{asset.license}</a>
-        {asset.modifications && ' · ' + asset.modifications}
-      </figcaption>
-    </figure>
-  )
+  if (portraitUrl && failedImage !== portraitUrl) {
+    return (
+      <figure className="catalog-artwork director-portrait">
+        <img src={portraitUrl} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(portraitUrl)} />
+      </figure>
+    )
+  }
+
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('')
+  return <span className="director-placeholder" aria-hidden="true">{initials}</span>
 }

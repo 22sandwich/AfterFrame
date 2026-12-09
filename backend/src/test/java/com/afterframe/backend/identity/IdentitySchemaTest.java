@@ -71,6 +71,8 @@ class IdentitySchemaTest {
         assertEquals(1, posters.migrate().migrationsExecuted);
         var trgm = Flyway.configure().dataSource(dataSource).target("21").load();
         assertEquals(1, trgm.migrate().migrationsExecuted);
+        var aiQuota = Flyway.configure().dataSource(dataSource).target("22").load();
+        assertEquals(1, aiQuota.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);
@@ -87,6 +89,7 @@ class IdentitySchemaTest {
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movie_imdb_ratings", Long.class));
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM user_ai_recommendation_cache", Long.class));
         assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM movie_posters", Long.class));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM director_portraits", Long.class));
     }
 
     @Test
