@@ -223,12 +223,15 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
     <FilmCard film={film}>
       <div className="recommendation-reason">
         {fitsRuntime && <p>{t('rec.fitsRuntime', { limit: runtimeLimit! })}</p>}
-        {director && evidence && (
-          <p>{t('rec.directorEvidencePrefix', {
+        {director && evidence && (() => {
+          const params = {
             count: evidence.ratedFilmCount,
             unit: evidence.ratedFilmCount === 1 ? t('common.filmSingular') : t('common.filmPlural'),
-          })}<a href={`/directors/${director.id}`}>{director.name}</a>{t('rec.directorEvidenceSuffix')}</p>
-        )}
+          }
+          return (
+            <p>{t('rec.directorEvidencePrefix', params)}<a href={`/directors/${director.id}`}>{director.name}</a>{t('rec.directorEvidenceSuffix', params)}</p>
+          )
+        })()}
         {featureEvidence && (
           <p>{t('rec.featureEvidence', {
             label: featureEvidence.label,
