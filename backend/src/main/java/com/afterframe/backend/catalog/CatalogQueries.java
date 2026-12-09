@@ -359,7 +359,7 @@ public class CatalogQueries {
                                            List<String> languages, List<String> countries,
                                            List<String> keywords, List<String> suggestedTitles, int limit) {
         String[] normalizedLanguages = normalizeTerms(languages, 3);
-        String[] normalizedCountries = normalizeTerms(countries, 3);
+        String[] normalizedCountries = normalizeTerms(countries, 10);
         String[] normalizedKeywords = normalizeTerms(keywords, 5);
         String[] normalizedTitles = normalizeTerms(suggestedTitles, 20);
         var films = jdbc.sql("""
