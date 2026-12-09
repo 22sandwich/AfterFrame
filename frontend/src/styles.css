@@ -35,12 +35,23 @@ a:hover { color: var(--accent); }
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
   font: 500 clamp(1.65rem, 4vw, 2.2rem) / 1 Georgia, serif;
   letter-spacing: -0.055em;
   text-decoration: none;
 }
 
-.wordmark span { color: var(--accent); }
+.wordmark-logo {
+  width: clamp(1.65rem, 3.6vw, 2.1rem);
+  height: clamp(1.65rem, 3.6vw, 2.1rem);
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.wordmark .wordmark-dot { color: var(--accent); }
 .catalog-link { color: var(--muted); font-size: 0.9rem; }
 
 .hero {
