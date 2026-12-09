@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export type MemberProfile = { displayName: string | null; hasAvatar: boolean }
+export type MemberProfile = { displayName: string | null; hasAvatar: boolean; preferredLocale?: string }
 export type Member = { id: number; email: string; role: string; onboardingPending?: boolean; profile?: MemberProfile }
 export const profileChangedEvent = 'afterframe-profile-changed'
 

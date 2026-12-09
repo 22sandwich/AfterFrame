@@ -73,9 +73,19 @@ class MemberProfileController {
         jdbc.sql("UPDATE users SET avatar_png = NULL WHERE id = :id").param("id", member.id()).update();
     }
 
+    @PutMapping("/locale")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void setLocale(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member, @RequestBody LocaleInput input) {
+        String locale = MemberProfile.normalizeLocale(input == null ? null : input.locale());
+        jdbc.sql("UPDATE users SET preferred_locale = :locale WHERE id = :id")
+                .param("locale", locale)
+                .param("id", member.id()).update();
+    }
+
     private static ResponseStatusException tooLarge() {
         return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Choose an image no larger than 2 MB.");
     }
 
     record ProfileInput(String displayName) {}
+    record LocaleInput(String locale) {}
 }

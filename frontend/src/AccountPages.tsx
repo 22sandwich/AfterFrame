@@ -6,7 +6,7 @@ import { AccountAvatar } from './AccountProfile'
 import { LanguageSwitcher, useI18n } from './i18n'
 
 export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
-  const { t } = useI18n()
+  const { t, syncAccountLocale } = useI18n()
   const [member, setMember] = useState<Awaited<ReturnType<typeof currentMember>>>()
   const [profileRevision, setProfileRevision] = useState(0)
   const { pending, error, run } = useIdentityAction()
@@ -22,6 +22,9 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
           if (controller.signal.aborted) return
           setMember(account)
           setProfileRevision(value => value + 1)
+          if (account?.profile?.preferredLocale) {
+            syncAccountLocale(account.profile.preferredLocale)
+          }
         })
         .catch(() => { if (!controller.signal.aborted) setMember(null) })
     }
@@ -62,7 +65,7 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
           })}>{pending ? t('nav.signingOut') : t('nav.signOut')}</button>
         </>
       )}
-      <LanguageSwitcher />
+      <LanguageSwitcher signedIn={Boolean(member)} />
       {error && <p role="alert">{error}</p>}
     </nav>
   )

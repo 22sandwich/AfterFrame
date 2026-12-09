@@ -43,14 +43,18 @@ class AiRecommendationCurator {
         this.json = json;
     }
 
-    CuratedResponse curated(long owner, Integer maxRuntimeMinutes, boolean forceRefresh) {
+    CuratedResponse curated(long owner, Integer maxRuntimeMinutes, String requestedLocale, boolean forceRefresh) {
         if (reranker == null || !usage.isLiveEnabled()) {
             return CuratedResponse.unavailable();
         }
+        String locale = resolveLocale(owner, requestedLocale);
+        boolean isSpanish = "es-MX".equals(locale);
         var taste = catalog.memberTasteProfile(owner, TASTE_PROFILE_LIMIT);
         if (taste.isEmpty()) {
             return new CuratedResponse("cold_start", false, List.of(), Map.of(), null,
-                    "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
+                    isSpanish
+                            ? "Agrega películas a tu lista por ver o califica algunas películas para activar la selección de IA."
+                            : "Add films to your watchlist or rate a few films to unlock AI-curated picks.");
         }
         var candidatePage = catalog.recommendationCandidates(owner, maxRuntimeMinutes, 0, CANDIDATE_POOL_SIZE);
         var candidates = candidatePage.items();
@@ -63,7 +67,7 @@ class AiRecommendationCurator {
         String fingerprint = catalog.memberTasteFingerprint(owner);
 
         if (!forceRefresh) {
-            Optional<CachedEntry> cached = readCache(owner, runtimeKey, fingerprint);
+            Optional<CachedEntry> cached = readCache(owner, runtimeKey, locale, fingerprint);
             if (cached.isPresent()) {
                 var resolved = resolvePicks(cached.get().picks(), byId);
                 if (!resolved.items().isEmpty()) {
@@ -85,15 +89,18 @@ class AiRecommendationCurator {
         }
 
         var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
-        var result = reranker.rerank(taste, candidates, genres, maxRuntimeMinutes);
+        String targetLanguage = isSpanish ? "Mexican Spanish" : "English";
+        var result = reranker.rerank(targetLanguage, taste, candidates, genres, maxRuntimeMinutes);
         usage.finish(reservation, result.outcome(), result.inputTokens(), result.outputTokens());
 
         if (result.outcome() != OpenAiUsage.Outcome.SUCCEEDED || result.picks().isEmpty()) {
             return new CuratedResponse("fallback", false, List.of(), Map.of(), null,
-                    "AI curation could not be generated right now. Showing standard recommendations below.");
+                    isSpanish
+                            ? "No se pudo generar la selección de IA en este momento. Mostrando recomendaciones estándar abajo."
+                            : "AI curation could not be generated right now. Showing standard recommendations below.");
         }
 
-        OffsetDateTime generatedAt = writeCache(owner, runtimeKey, fingerprint, result.picks());
+        OffsetDateTime generatedAt = writeCache(owner, runtimeKey, locale, fingerprint, result.picks());
         var resolved = resolvePicks(result.picks(), byId);
         return new CuratedResponse("openai", false, resolved.items(), resolved.reasons(), generatedAt, null);
     }
@@ -154,14 +161,27 @@ class AiRecommendationCurator {
         return new AskResponse(filters, resolved.items(), resolved.reasons(), null);
     }
 
-    private Optional<CachedEntry> readCache(long owner, int runtimeKey, String fingerprint) {
+    private String resolveLocale(long owner, String requestedLocale) {
+        if (requestedLocale != null) {
+            return requestedLocale;
+        }
+        return jdbc.sql("SELECT preferred_locale FROM users WHERE id = :owner")
+                .param("owner", owner)
+                .query(String.class)
+                .optional()
+                .orElse("en");
+    }
+
+    private Optional<CachedEntry> readCache(long owner, int runtimeKey, String locale, String fingerprint) {
         return jdbc.sql("""
                 SELECT picks_json::text AS picks_json, generated_at
                 FROM user_ai_recommendation_cache
-                WHERE user_id = :owner AND max_runtime_minutes = :runtime AND taste_fingerprint = :fingerprint
+                WHERE user_id = :owner AND max_runtime_minutes = :runtime AND locale = :locale
+                  AND taste_fingerprint = :fingerprint
                 """)
                 .param("owner", owner)
                 .param("runtime", runtimeKey)
+                .param("locale", locale)
                 .param("fingerprint", fingerprint)
                 .query((row, index) -> new CachedEntry(
                         parseCachedPicks(row.getString("picks_json")),
@@ -169,14 +189,14 @@ class AiRecommendationCurator {
                 .optional();
     }
 
-    private OffsetDateTime writeCache(long owner, int runtimeKey, String fingerprint,
+    private OffsetDateTime writeCache(long owner, int runtimeKey, String locale, String fingerprint,
                                       List<OpenAiRecommendationReranker.Pick> picks) {
         String picksJson = json.writeValueAsString(picks);
         return jdbc.sql("""
                 INSERT INTO user_ai_recommendation_cache
-                    (user_id, max_runtime_minutes, taste_fingerprint, picks_json, model, generated_at)
-                VALUES (:owner, :runtime, :fingerprint, CAST(:picks AS jsonb), :model, statement_timestamp())
-                ON CONFLICT (user_id, max_runtime_minutes) DO UPDATE SET
+                    (user_id, max_runtime_minutes, locale, taste_fingerprint, picks_json, model, generated_at)
+                VALUES (:owner, :runtime, :locale, :fingerprint, CAST(:picks AS jsonb), :model, statement_timestamp())
+                ON CONFLICT (user_id, max_runtime_minutes, locale) DO UPDATE SET
                     taste_fingerprint = EXCLUDED.taste_fingerprint,
                     picks_json = EXCLUDED.picks_json,
                     model = EXCLUDED.model,
@@ -185,6 +205,7 @@ class AiRecommendationCurator {
                 """)
                 .param("owner", owner)
                 .param("runtime", runtimeKey)
+                .param("locale", locale)
                 .param("fingerprint", fingerprint)
                 .param("picks", picksJson)
                 .param("model", OpenAiUsage.MODEL)

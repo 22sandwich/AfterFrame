@@ -11,10 +11,20 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-record MemberProfile(String displayName, boolean hasAvatar) {
+record MemberProfile(String displayName, boolean hasAvatar, String preferredLocale) {
     static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
     private static final int MAX_INPUT_EDGE = 4096;
     private static final int AVATAR_EDGE = 192;
+
+    static String normalizeLocale(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en and es-MX.");
+        }
+        String trimmed = raw.strip();
+        if ("en".equalsIgnoreCase(trimmed)) return "en";
+        if ("es-MX".equalsIgnoreCase(trimmed) || "es".equalsIgnoreCase(trimmed)) return "es-MX";
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supported locales are en and es-MX.");
+    }
 
     static String normalizeName(String displayName) {
         if (displayName == null || displayName.isBlank()) return null;

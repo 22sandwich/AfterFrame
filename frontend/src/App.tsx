@@ -249,8 +249,10 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
   maxRuntime: string
   onVisibleIds: (ids: readonly number[]) => void
 }) {
-  const { t } = useI18n()
-  const query = maxRuntime ? `?${new URLSearchParams({ maxRuntimeMinutes: maxRuntime })}` : ''
+  const { t, locale } = useI18n()
+  const params = new URLSearchParams({ locale })
+  if (maxRuntime) params.set('maxRuntimeMinutes', maxRuntime)
+  const query = `?${params}`
   const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`, 20000)
   const [override, setOverride] = useState<CuratedRecommendations | null>(null)
   const { pending, error, run } = useIdentityAction()
