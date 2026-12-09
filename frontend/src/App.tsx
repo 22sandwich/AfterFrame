@@ -818,7 +818,10 @@ export function App() {
   return (
     <div className="site">
       <header className="site-header">
-        <a href="/" className="wordmark">AfterFrame<span aria-hidden="true">.</span></a>
+        <a href="/" className="wordmark">
+          <img src="/favicon.svg" alt="" className="wordmark-logo" width={32} height={32} aria-hidden="true" />
+          <span>AfterFrame<span className="wordmark-dot" aria-hidden="true">.</span></span>
+        </a>
         <AccountNav showCatalog={pathname !== '/'} />
       </header>
       {site?.maintenanceMode && <p className="notice" role="status">{t('site.maintenance')}</p>}
