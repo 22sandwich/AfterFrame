@@ -97,6 +97,7 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
                                 "/api/me/friends/{otherUserId}",
                                 "/api/me/collections/{id}",
+                                "/api/me/collections/{id}/leave",
                                 "/api/me/collections/{id}/items/{movieId}",
                                 "/api/me/collections/{id}/members/{userId}").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences",

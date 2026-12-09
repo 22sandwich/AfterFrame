@@ -321,6 +321,22 @@ class CollectionsController {
                 .body(loadDetail(access));
     }
 
+    @DeleteMapping("/api/me/collections/{id}/leave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    void leaveCollection(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                         @PathVariable long id) {
+        if (id < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a positive collection ID.");
+        }
+        int deleted = jdbc.sql("DELETE FROM collection_members WHERE collection_id = :id AND user_id = :me")
+                .param("id", id).param("me", member.id()).update();
+        if (deleted == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "You are not a collaborator on this collection.");
+        }
+        touchCollection(id);
+    }
+
     @DeleteMapping("/api/me/collections/{id}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -438,7 +454,8 @@ class CollectionsController {
                         .list()
                 : List.of();
 
-        return new CollectionDetail(meta, items, collaborators);
+        boolean canLeave = access.directMember() && !"OWNER".equals(access.role());
+        return new CollectionDetail(meta, items, collaborators, canLeave);
     }
 
     private Access requireAccess(long userId, long collectionId) {
@@ -447,6 +464,7 @@ class CollectionsController {
         }
         return jdbc.sql("""
                 SELECT c.id,
+                       (cm.role IS NOT NULL) AS direct_member,
                        CASE
                            WHEN c.owner_id = :me THEN 'OWNER'
                            WHEN cm.role IS NOT NULL THEN cm.role
@@ -465,7 +483,10 @@ class CollectionsController {
                 """)
                 .param("me", userId)
                 .param("id", collectionId)
-                .query((rs, idx) -> new Access(rs.getLong("id"), rs.getString("access_role")))
+                .query((rs, idx) -> new Access(
+                        rs.getLong("id"),
+                        rs.getString("access_role"),
+                        rs.getBoolean("direct_member")))
                 .optional()
                 .filter(a -> a.role() != null)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Collection not found."));
@@ -546,7 +567,7 @@ class CollectionsController {
         return (displayName == null || displayName.isBlank()) ? "Member #" + userId : displayName;
     }
 
-    private record Access(long collectionId, String role) {}
+    private record Access(long collectionId, String role, boolean directMember) {}
 
     record CollectionInput(String title, String description, String visibility) {}
     record AddItemInput(Long movieId) {}
@@ -563,7 +584,7 @@ class CollectionsController {
     record Collaborator(long userId, String displayName, boolean hasAvatar, String role) {}
 
     record CollectionDetail(CollectionSummary collection, List<CollectionFilm> items,
-                            List<Collaborator> collaborators) {}
+                            List<Collaborator> collaborators, boolean canLeave) {}
 
     record CollectionsOverview(List<CollectionSummary> own, List<CollectionSummary> sharedWithMe,
                                List<CollectionSummary> friendVisible) {}

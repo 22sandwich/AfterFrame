@@ -372,6 +372,8 @@ export const enMessages = {
   'collections.cancelEdit': 'Cancel',
   'collections.deleteList': 'Delete list',
   'collections.deleteConfirm': 'Delete "{name}"? Your personal viewing history will not be affected.',
+  'collections.leaveList': 'Leave list',
+  'collections.leaveConfirm': 'Leave "{name}"? You will no longer collaborate on this list.',
   'collections.saveChanges': 'Save changes',
   'collections.saved': 'List updated.',
   'collections.addFilmHeading': 'Add a film',
