@@ -24,7 +24,7 @@ import { RecommendationPromptForm } from './RecommendationPromptForm'
 import type { AskResult } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
 import { DirectorAffinityPage } from './DirectorAffinity'
-import { FriendsPage, MemberProfilePage } from './FriendsPages'
+import { FriendsPage, FriendMovieRatings, MemberProfilePage } from './FriendsPages'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -671,6 +671,7 @@ function FilmPageView({ id }: { id: string }) {
             <div><dt>{movie.directors.length > 1 ? t('film.directors') : t('film.director')}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
           </dl>
           <Sources sources={sources} />
+          <FriendMovieRatings movieId={id} />
           <FilmViewingRecord movieId={id} />
           <FilmJournal key={id} movieId={id} />
         </>

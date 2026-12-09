@@ -231,6 +231,44 @@ a:hover { color: var(--accent); }
   margin-bottom: 0.5rem;
 }
 
+.friend-ratings-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.friend-rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.75rem 0.35rem 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.friend-rating-pill:hover {
+  border-color: var(--accent);
+}
+
+.friend-rating-pill .affinity-portrait,
+.friend-rating-pill .affinity-initials {
+  flex: 0 0 1.75rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.72rem;
+}
+
+.friend-rating-name {
+  font-weight: 500;
+}
+
 .audit-filters {
   display: flex;
   flex-wrap: wrap;

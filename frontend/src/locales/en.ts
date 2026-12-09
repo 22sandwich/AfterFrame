@@ -287,6 +287,14 @@ export const enMessages = {
   'member.sharedAffinityEmpty': 'No rated films yet.',
   'member.privateAffinityFriend': 'This friend keeps their director ranking private.',
   'member.privateAffinityNonFriend': 'Connect as friends to see any film tastes this member chooses to share.',
+  'friends.sharingHeading': 'Privacy & sharing',
+  'friends.shareRatingsLabel': 'Allow friends to view my film star ratings (off by default)',
+  'friends.shareRatingsHint': 'Shows your rated films on your member profile and your star rating on film pages to accepted friends. Private notes are never shared.',
+  'friends.sharingSaved': 'Sharing preference updated.',
+  'member.ratedFilmsHeading': 'Rated films',
+  'member.ratedFilmsEmpty': 'No rated films yet.',
+  'member.privateRatingsFriend': 'This friend keeps their film ratings private.',
+  'film.friendRatingsHeading': 'Friends’ ratings',
 } as const
 
 export type MessageKey = keyof typeof enMessages

@@ -18,6 +18,22 @@ type FriendsOverview = {
   friends: FriendCard[]
   incomingRequests: FriendCard[]
   outgoingRequests: FriendCard[]
+  ratingsShareVisible: boolean
+}
+
+type RatedFilmCard = {
+  movieId: number
+  title: string
+  year: number | null
+  posterUrl: string | null
+  rating: number
+}
+
+type FriendMovieRating = {
+  userId: number
+  displayName: string
+  hasAvatar: boolean
+  rating: number
 }
 
 type DirectorEntry = {
@@ -38,6 +54,8 @@ type MemberPublicProfile = {
   directorRankingVisible: boolean
   qualifiedThreshold: number
   directorAffinity: DirectorEntry[] | null
+  ratingsVisible: boolean
+  ratedFilms: RatedFilmCard[] | null
 }
 
 function MemberAvatarBadge({ id, displayName, hasAvatar }: { id: number; displayName: string; hasAvatar: boolean }) {
@@ -64,9 +82,22 @@ export function FriendsPage() {
   const state = usePrivateRecord<FriendsOverview>(`/api/me/friends?_r=${refreshKey}`)
   const [searchResults, setSearchResults] = useState<FriendCard[] | null>(null)
   const [lastQuery, setLastQuery] = useState('')
+  const [shareOverride, setShareOverride] = useState<boolean | null>(null)
+  const [sharingSaved, setSharingSaved] = useState('')
   const { pending, error, run } = useIdentityAction()
 
   const data = state.status === 'ready' ? state.data : null
+  const ratingsShareVisible = shareOverride ?? data?.ratingsShareVisible ?? false
+
+  function toggleRatingsShare(visible: boolean) {
+    setSharingSaved('')
+    void run(async () => {
+      const response = await writeWithCsrf('/api/me/friends/sharing', 'PUT', { ratingsShareVisible: visible })
+      const updated: { ratingsShareVisible: boolean } = await response.json()
+      setShareOverride(updated.ratingsShareVisible)
+      setSharingSaved(t('friends.sharingSaved'))
+    })
+  }
 
   function reloadAll() {
     setRefreshKey(v => v + 1)
@@ -262,6 +293,25 @@ export function FriendsPage() {
               </ul>
             )}
           </section>
+
+          <section className="catalog-section" aria-labelledby="friends-sharing-heading">
+            <h2 id="friends-sharing-heading">{t('friends.sharingHeading')}</h2>
+            <div className="affinity-prefs">
+              <label className="affinity-toggle">
+                <input
+                  type="checkbox"
+                  checked={ratingsShareVisible}
+                  disabled={pending}
+                  onChange={event => toggleRatingsShare(event.currentTarget.checked)}
+                />
+                <span>
+                  <strong>{t('friends.shareRatingsLabel')}</strong>
+                  <small>{t('friends.shareRatingsHint')}</small>
+                </span>
+              </label>
+              {sharingSaved && <p role="status">{sharingSaved}</p>}
+            </div>
+          </section>
         </>
       )}
     </section>
@@ -342,6 +392,42 @@ export function MemberProfilePage({ id }: { id: string }) {
             </div>
           </div>
 
+          <section className="catalog-section" aria-labelledby="member-rated-films-heading">
+            <h2 id="member-rated-films-heading">{t('member.ratedFilmsHeading')}</h2>
+            {profile.ratingsVisible && profile.ratedFilms ? (
+              profile.ratedFilms.length === 0 ? (
+                <p className="notice" role="status">{t('member.ratedFilmsEmpty')}</p>
+              ) : (
+                <ul className="catalog-grid">
+                  {profile.ratedFilms.map(film => (
+                    <li key={film.movieId} className={film.posterUrl ? 'recommendation-card has-poster' : 'recommendation-card'}>
+                      {film.posterUrl && (
+                        <a className="film-poster-cover" href={`/movies/${film.movieId}`} tabIndex={-1} aria-hidden="true">
+                          <img src={film.posterUrl} alt="" loading="lazy" decoding="async" />
+                        </a>
+                      )}
+                      <div className="recommendation-body">
+                        <h3><a href={`/movies/${film.movieId}`}>{film.title}</a></h3>
+                        <div className="recommendation-details">
+                          <p>
+                            {film.year ?? t('common.yearUnknown')} ·{' '}
+                            <span className="imdb-rating">{film.rating.toFixed(1)} / 5 ★</span>
+                          </p>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <p className="notice" role="status">
+                {profile.relationshipStatus === 'FRIENDS'
+                  ? t('member.privateRatingsFriend')
+                  : t('member.privateAffinityNonFriend')}
+              </p>
+            )}
+          </section>
+
           <section className="catalog-section" aria-labelledby="member-shared-affinity-heading">
             <h2 id="member-shared-affinity-heading">{t('member.sharedAffinityHeading')}</h2>
             {profile.directorRankingVisible && profile.directorAffinity ? (
@@ -389,6 +475,29 @@ export function MemberProfilePage({ id }: { id: string }) {
           </section>
         </>
       )}
+    </section>
+  )
+}
+
+export function FriendMovieRatings({ movieId }: { movieId: string }) {
+  const { t } = useI18n()
+  const state = usePrivateRecord<FriendMovieRating[]>(`/api/me/movies/${movieId}/friend-ratings`)
+  if (state.status !== 'ready' || !state.data || state.data.length === 0) return null
+
+  return (
+    <section className="catalog-section" aria-labelledby="friend-movie-ratings-heading">
+      <h2 id="friend-movie-ratings-heading">{t('film.friendRatingsHeading')}</h2>
+      <ul className="friend-ratings-strip">
+        {state.data.map(entry => (
+          <li key={entry.userId}>
+            <a href={`/members/${entry.userId}`} className="friend-rating-pill">
+              <MemberAvatarBadge id={entry.userId} displayName={entry.displayName} hasAvatar={entry.hasAvatar} />
+              <span className="friend-rating-name">{entry.displayName}</span>
+              <span className="imdb-rating">{entry.rating.toFixed(1)} / 5 ★</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
