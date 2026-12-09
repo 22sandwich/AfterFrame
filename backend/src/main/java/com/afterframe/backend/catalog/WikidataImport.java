@@ -61,17 +61,22 @@ final class WikidataImport implements ApplicationRunner {
                     requested.size() - qids.size(), qids.size());
         }
         int batchSize = manifestBatchSize(arguments);
+        boolean skipInvalid = arguments.containsOption("skip-invalid");
+        int skippedInvalid = 0;
         try (WikidataClient client = new WikidataClient(userAgent)) {
             for (int start = 0; start < qids.size(); start += batchSize) {
                 int end = Math.min(start + batchSize, qids.size());
                 List<String> batch = qids.subList(start, end);
                 try {
-                    importBatch(client, batch);
+                    skippedInvalid += importBatch(client, batch, skipInvalid);
                 } catch (IOException | RuntimeException failure) {
                     log.error("Stopped import after {} of {} requested films. Batch QIDs: {}.", start, qids.size(), batch);
                     throw failure;
                 }
-                log.info("Processed {} of {} requested Wikidata films.", end, qids.size());
+                if (end % 500 == 0 || end == qids.size() || end <= 100) {
+                    log.info("Processed {} of {} requested Wikidata films ({} skipped invalid).",
+                            end, qids.size(), skippedInvalid);
+                }
             }
         }
     }
@@ -118,10 +123,34 @@ final class WikidataImport implements ApplicationRunner {
         return qids;
     }
 
-    private void importBatch(WikidataClient client, List<String> qids) throws IOException, InterruptedException {
+    private int importBatch(WikidataClient client, List<String> qids, boolean skipInvalid)
+            throws IOException, InterruptedException {
         var movieItems = client.fetch(qids);
-        List<WikidataFilm> films = qids.stream()
-                .map(qid -> WikidataFilm.from(qid, movieItems.get(qid).data())).toList();
+        List<WikidataFilm> films = new java.util.ArrayList<>(qids.size());
+        int skipped = 0;
+        for (String qid : qids) {
+            var item = movieItems.get(qid);
+            if (item == null) {
+                if (skipInvalid) {
+                    skipped++;
+                    continue;
+                }
+                throw new IllegalArgumentException("Wikidata item " + qid + " was not returned.");
+            }
+            try {
+                films.add(WikidataFilm.from(qid, item.data()));
+            } catch (IllegalArgumentException invalid) {
+                if (skipInvalid) {
+                    skipped++;
+                    log.debug("Skipping invalid Wikidata film {}: {}", qid, invalid.getMessage());
+                    continue;
+                }
+                throw invalid;
+            }
+        }
+        if (films.isEmpty()) {
+            return skipped;
+        }
         List<String> directorQids = films.stream().flatMap(film -> film.directors().stream())
                 .distinct().sorted().toList();
         var directorItems = client.fetchDirectorLabels(directorQids);
@@ -135,5 +164,6 @@ final class WikidataImport implements ApplicationRunner {
 
         transactions.executeWithoutResult(status ->
                 writer.saveBatch(films, movieRetrievedAt, names, directorRetrievedAt));
+        return skipped;
     }
 }
