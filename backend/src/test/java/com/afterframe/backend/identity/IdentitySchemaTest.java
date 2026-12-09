@@ -93,6 +93,8 @@ class IdentitySchemaTest {
         assertEquals(1, zhLocale.migrate().migrationsExecuted);
         var invitePerm = Flyway.configure().dataSource(dataSource).target("32").load();
         assertEquals(1, invitePerm.migrate().migrationsExecuted);
+        var collections = Flyway.configure().dataSource(dataSource).target("33").load();
+        assertEquals(1, collections.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);
