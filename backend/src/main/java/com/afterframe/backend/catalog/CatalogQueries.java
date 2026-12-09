@@ -437,6 +437,159 @@ public class CatalogQueries {
         return summaries(films);
     }
 
+    public List<FilmSummary> jointMatchCandidates(long userA, long userB, Integer maxRuntimeMinutes,
+                                                  Integer minYear, Integer maxYear,
+                                                  List<String> languages, List<String> countries,
+                                                  List<String> keywords, List<String> suggestedTitles, int limit) {
+        String[] normalizedLanguages = normalizeTerms(languages, 3);
+        String[] normalizedCountries = normalizeTerms(countries, 10);
+        String[] normalizedKeywords = normalizeTerms(keywords, 5);
+        String[] normalizedTitles = normalizeTerms(suggestedTitles, 20);
+        var films = jdbc.sql("""
+                WITH kw AS (
+                    SELECT unnest(CAST(:keywords AS text[])) AS term
+                ), dir_a AS (
+                    SELECT md.director_id, (AVG(r.half_stars) - 6.0) / 10.0 AS boost
+                    FROM movie_ratings r
+                    JOIN movie_directors md ON md.movie_id = r.movie_id
+                    WHERE r.user_id = :userA
+                    GROUP BY md.director_id
+                ), dir_b AS (
+                    SELECT md.director_id, (AVG(r.half_stars) - 6.0) / 10.0 AS boost
+                    FROM movie_ratings r
+                    JOIN movie_directors md ON md.movie_id = r.movie_id
+                    WHERE r.user_id = :userB
+                    GROUP BY md.director_id
+                ), wl_a AS (
+                    SELECT DISTINCT md.director_id
+                    FROM user_movies um
+                    JOIN movie_directors md ON md.movie_id = um.movie_id
+                    WHERE um.user_id = :userA AND um.status = 'WATCHLIST'
+                ), wl_b AS (
+                    SELECT DISTINCT md.director_id
+                    FROM user_movies um
+                    JOIN movie_directors md ON md.movie_id = um.movie_id
+                    WHERE um.user_id = :userB AND um.status = 'WATCHLIST'
+                ), feat_a AS (
+                    SELECT f.feature_type, f.label, (AVG(r.half_stars) - 6.0) / 16.0 AS boost
+                    FROM movie_ratings r
+                    JOIN movie_features f ON f.movie_id = r.movie_id
+                    WHERE r.user_id = :userA
+                    GROUP BY f.feature_type, f.label
+                ), feat_b AS (
+                    SELECT f.feature_type, f.label, (AVG(r.half_stars) - 6.0) / 16.0 AS boost
+                    FROM movie_ratings r
+                    JOIN movie_features f ON f.movie_id = r.movie_id
+                    WHERE r.user_id = :userB
+                    GROUP BY f.feature_type, f.label
+                ), scored AS (
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
+                           (cardinality(CAST(:suggestedTitles AS text[])) > 0 AND (
+                               lower(m.title) = ANY(CAST(:suggestedTitles AS text[]))
+                               OR lower(coalesce(m.original_title, '')) = ANY(CAST(:suggestedTitles AS text[]))
+                               OR EXISTS (
+                                   SELECT 1 FROM movie_title_variants vt
+                                   WHERE vt.movie_id = m.id AND lower(vt.title) = ANY(CAST(:suggestedTitles AS text[]))
+                               )
+                           )) AS title_suggested,
+                           (SELECT count(DISTINCT kw.term) FROM kw
+                            WHERE strpos(lower(m.title), kw.term) > 0
+                               OR strpos(lower(coalesce(m.original_title, '')), kw.term) > 0
+                               OR EXISTS (SELECT 1 FROM movie_features f WHERE f.movie_id = m.id AND strpos(lower(f.label), kw.term) > 0)
+                               OR EXISTS (SELECT 1 FROM movie_directors md JOIN directors d ON d.id = md.director_id
+                                          WHERE md.movie_id = m.id AND strpos(lower(d.display_name), kw.term) > 0)
+                               OR EXISTS (SELECT 1 FROM movie_title_variants v WHERE v.movie_id = m.id AND strpos(lower(v.title), kw.term) > 0)
+                           ) AS keyword_hits,
+                           (0.50
+                            + COALESCE((SELECT MAX(da.boost) FROM movie_directors md JOIN dir_a da ON da.director_id = md.director_id WHERE md.movie_id = m.id), 0.0)
+                            + CASE WHEN EXISTS (SELECT 1 FROM movie_directors md JOIN wl_a w ON w.director_id = md.director_id WHERE md.movie_id = m.id) THEN 0.12 ELSE 0.0 END
+                            + COALESCE((SELECT AVG(fa.boost) FROM movie_features mf JOIN feat_a fa ON fa.feature_type = mf.feature_type AND fa.label = mf.label WHERE mf.movie_id = m.id), 0.0)
+                            + CASE WHEN imdb.movie_id IS NOT NULL
+                                   THEN (((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) - 6.0) / 12.0
+                                   ELSE 0.04 END
+                           ) AS score_a,
+                           (0.50
+                            + COALESCE((SELECT MAX(db.boost) FROM movie_directors md JOIN dir_b db ON db.director_id = md.director_id WHERE md.movie_id = m.id), 0.0)
+                            + CASE WHEN EXISTS (SELECT 1 FROM movie_directors md JOIN wl_b w ON w.director_id = md.director_id WHERE md.movie_id = m.id) THEN 0.12 ELSE 0.0 END
+                            + COALESCE((SELECT AVG(fb.boost) FROM movie_features mf JOIN feat_b fb ON fb.feature_type = mf.feature_type AND fb.label = mf.label WHERE mf.movie_id = m.id), 0.0)
+                            + CASE WHEN imdb.movie_id IS NOT NULL
+                                   THEN (((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) - 6.0) / 12.0
+                                   ELSE 0.04 END
+                           ) AS score_b
+                    FROM movies m
+                    LEFT JOIN user_movies va ON va.user_id = :userA AND va.movie_id = m.id
+                    LEFT JOIN user_movies vb ON vb.user_id = :userB AND vb.movie_id = m.id
+                    LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    WHERE va.status IS DISTINCT FROM 'WATCHED'
+                      AND vb.status IS DISTINCT FROM 'WATCHED'
+                      AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
+                      AND (:minYear IS NULL OR m.year >= :minYear)
+                      AND (:maxYear IS NULL OR m.year <= :maxYear)
+                      AND (cardinality(CAST(:languages AS text[])) = 0 OR EXISTS (
+                          SELECT 1 FROM movie_features fl
+                          WHERE fl.movie_id = m.id AND fl.feature_type = 'LANGUAGE'
+                            AND EXISTS (SELECT 1 FROM unnest(CAST(:languages AS text[])) AS lang(term) WHERE strpos(lower(fl.label), lang.term) > 0)
+                      ))
+                      AND (cardinality(CAST(:countries AS text[])) = 0 OR EXISTS (
+                          SELECT 1 FROM movie_features fc
+                          WHERE fc.movie_id = m.id AND fc.feature_type = 'COUNTRY'
+                            AND EXISTS (SELECT 1 FROM unnest(CAST(:countries AS text[])) AS country(term) WHERE strpos(lower(fc.label), country.term) > 0)
+                      ))
+                )
+                SELECT id, wikidata_qid, title, original_title, year, runtime_minutes
+                FROM scored
+                ORDER BY title_suggested DESC,
+                         keyword_hits DESC,
+                         (0.5 * ((score_a + score_b) / 2.0) + 0.5 * LEAST(score_a, score_b)) DESC,
+                         id ASC
+                LIMIT :limit
+                """)
+                .param("userA", userA)
+                .param("userB", userB)
+                .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
+                .param("minYear", minYear, Types.INTEGER)
+                .param("maxYear", maxYear, Types.INTEGER)
+                .param("languages", normalizedLanguages)
+                .param("countries", normalizedCountries)
+                .param("keywords", normalizedKeywords)
+                .param("suggestedTitles", normalizedTitles)
+                .param("limit", limit)
+                .query(this::readFilm)
+                .list();
+        return summaries(films);
+    }
+
+    public AggregateTasteHints memberAggregateTasteHints(long owner) {
+        int signalCount = jdbc.sql("""
+                SELECT (SELECT count(*) FROM movie_ratings WHERE user_id = :owner)
+                     + (SELECT count(*) FROM user_movies WHERE user_id = :owner AND status = 'WATCHLIST')
+                """)
+                .param("owner", owner).query(Integer.class).single();
+        List<String> topFeatures = jdbc.sql("""
+                SELECT f.label
+                FROM movie_ratings r
+                JOIN movie_features f ON f.movie_id = r.movie_id
+                WHERE r.user_id = :owner AND r.half_stars >= 7
+                  AND f.feature_type IN ('GENRE', 'COUNTRY')
+                GROUP BY f.label
+                ORDER BY COUNT(*) DESC, AVG(r.half_stars) DESC, f.label ASC
+                LIMIT 5
+                """)
+                .param("owner", owner).query(String.class).list();
+        List<String> topDirectors = jdbc.sql("""
+                SELECT d.display_name
+                FROM movie_ratings r
+                JOIN movie_directors md ON md.movie_id = r.movie_id
+                JOIN directors d ON d.id = md.director_id
+                WHERE r.user_id = :owner AND r.half_stars >= 7
+                GROUP BY d.id, d.display_name
+                ORDER BY AVG(r.half_stars) DESC, COUNT(*) DESC, lower(d.display_name) ASC
+                LIMIT 3
+                """)
+                .param("owner", owner).query(String.class).list();
+        return new AggregateTasteHints(signalCount, topFeatures, topDirectors);
+    }
+
     private static String[] normalizeTerms(List<String> terms, int max) {
         if (terms == null) return new String[0];
         return terms.stream()
@@ -559,6 +712,7 @@ public class CatalogQueries {
     public record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                               List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl) {}
     public record TasteSignal(long movieId, String title, Integer year, String directors, String status, Integer halfStars) {}
+    public record AggregateTasteHints(int signalCount, List<String> topFeatures, List<String> topDirectors) {}
     public record CatalogPage(List<FilmSummary> items, int page, int size, boolean hasMore,
                               long totalItems, long totalPages) {}
     record DirectorEvidence(long directorId, long ratedFilmCount) {}

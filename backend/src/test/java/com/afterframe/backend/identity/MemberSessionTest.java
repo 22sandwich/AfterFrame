@@ -2075,6 +2075,76 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void twoFriendsCanConsentAndRunBalancedMovieMatchWithoutLeakingPrivateData() throws Exception {
+        try (var guest = new Browser(); var alice = new Browser(); var bob = new Browser()) {
+            assertEquals(401, guest.get("/api/me/friends/1/match").statusCode());
+
+            var aliceLogin = alice.login("candidate-viewer@example.test", PASSWORD, alice.csrf());
+            assertEquals(200, aliceLogin.statusCode());
+            long aliceId = json.readTree(aliceLogin.body()).path("id").longValue();
+            var bobLogin = bob.login("candidate-admin@example.test", PASSWORD, bob.csrf());
+            assertEquals(200, bobLogin.statusCode());
+            long bobId = json.readTree(bobLogin.body()).path("id").longValue();
+
+            // Not friends yet -> 404.
+            assertEquals(404, alice.get("/api/me/friends/" + bobId + "/match").statusCode());
+
+            // Establish friendship.
+            assertEquals(201, alice.write("POST", "/api/me/friends/requests", Map.of("targetUserId", bobId), alice.csrf()).statusCode());
+            assertEquals(200, bob.post("/api/me/friends/requests/" + aliceId + "/accept", Map.of(), bob.csrf()).statusCode());
+
+            // Friends without mutual consent -> 403.
+            assertEquals(403, alice.write("POST", "/api/me/friends/" + bobId + "/match", Map.of(), alice.csrf()).statusCode());
+
+            // One-sided consent still -> 403.
+            var aliceOnly = alice.write("PUT", "/api/me/friends/" + bobId + "/match/consent",
+                    Map.of("enabled", true), alice.csrf());
+            assertEquals(200, aliceOnly.statusCode(), aliceOnly::body);
+            assertTrue(json.readTree(aliceOnly.body()).path("myConsent").booleanValue());
+            assertFalse(json.readTree(aliceOnly.body()).path("active").booleanValue());
+            assertEquals(403, alice.write("POST", "/api/me/friends/" + bobId + "/match", Map.of(), alice.csrf()).statusCode());
+
+            // Bob also consents -> active!
+            var bothConsented = bob.write("PUT", "/api/me/friends/" + aliceId + "/match/consent",
+                    Map.of("enabled", true), bob.csrf());
+            assertEquals(200, bothConsented.statusCode(), bothConsented::body);
+            assertTrue(json.readTree(bothConsented.body()).path("active").booleanValue());
+
+            // Insert fixture films: one watched by Alice (90201), one watched by Bob (90202), one unwatched by both (90203, 95m), one too long (90204, 180m).
+            long aliceWatched = watchlistFixtureFilm(90201L, "match-a", 90, 1L);
+            long bobWatched = watchlistFixtureFilm(90202L, "match-b", 90, 1L);
+            long sharedUnwatched = watchlistFixtureFilm(90203L, "match-ok", 95, 1L);
+            long tooLong = watchlistFixtureFilm(90204L, "match-long", 180, 1L);
+            jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, ?, 'WATCHED')", aliceId, aliceWatched);
+            jdbc.update("INSERT INTO user_movies (user_id, movie_id, status) VALUES (?, ?, 'WATCHED')", bobId, bobWatched);
+            jdbc.update("INSERT INTO reviews (user_id, movie_id, body) VALUES (?, ?, 'BOB SECRET MATCH NOTE')", bobId, bobWatched);
+
+            var matchRes = alice.write("POST", "/api/me/friends/" + bobId + "/match",
+                    Map.of("maxRuntimeMinutes", 120, "locale", "es-MX"), alice.csrf());
+            assertEquals(200, matchRes.statusCode(), matchRes::body);
+            assertFalse(matchRes.body().contains("BOB SECRET MATCH NOTE"));
+            var items = json.readTree(matchRes.body()).path("items");
+            List<Long> returnedIds = new java.util.ArrayList<>();
+            items.forEach(node -> returnedIds.add(node.path("id").longValue()));
+            assertFalse(returnedIds.contains(aliceWatched));
+            assertFalse(returnedIds.contains(bobWatched));
+            assertFalse(returnedIds.contains(tooLong));
+            assertTrue(returnedIds.contains(sharedUnwatched));
+
+            // Revoking consent immediately blocks Movie Match.
+            assertEquals(200, bob.write("PUT", "/api/me/friends/" + aliceId + "/match/consent",
+                    Map.of("enabled", false), bob.csrf()).statusCode());
+            assertEquals(403, alice.write("POST", "/api/me/friends/" + bobId + "/match", Map.of(), alice.csrf()).statusCode());
+        } finally {
+            jdbc.update("DELETE FROM reviews WHERE movie_id IN (90201, 90202, 90203, 90204)");
+            jdbc.update("DELETE FROM user_movies WHERE movie_id IN (90201, 90202, 90203, 90204)");
+            jdbc.update("DELETE FROM movie_directors WHERE movie_id IN (90201, 90202, 90203, 90204)");
+            jdbc.update("DELETE FROM movies WHERE id IN (90201, 90202, 90203, 90204)");
+            jdbc.update("DELETE FROM friendships");
+        }
+    }
+
     private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
         jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
                 id, "Watchlist fixture " + label, runtime);

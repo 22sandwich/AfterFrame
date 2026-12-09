@@ -78,16 +78,19 @@ class IdentitySecurity {
                                 "/api/me/director-affinity",
                                 "/api/me/friends",
                                 "/api/me/friends/search",
+                                "/api/me/friends/{friendId}/match",
                                 "/api/me/movies/{movieId}/friend-ratings",
                                 "/api/members/{id}",
                                 "/api/members/{id}/avatar").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/me/friends/requests",
                                 "/api/me/friends/requests/{otherUserId}/accept",
-                                "/api/me/friends/requests/{otherUserId}/decline").authenticated()
+                                "/api/me/friends/requests/{otherUserId}/decline",
+                                "/api/me/friends/{friendId}/match").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
                                 "/api/me/friends/{otherUserId}").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences",
-                                "/api/me/friends/sharing").authenticated()
+                                "/api/me/friends/sharing",
+                                "/api/me/friends/{friendId}/match/consent").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()
