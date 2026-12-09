@@ -1,0 +1,519 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { field, useIdentityAction, writeWithCsrf } from './identity'
+import { usePrivateRecord } from './ViewingRecords'
+import { useI18n } from './i18n'
+
+type CollectionSummary = {
+  id: number
+  title: string
+  description: string | null
+  visibility: 'PRIVATE' | 'FRIENDS'
+  ownerId: number
+  ownerName: string
+  updatedAt: string
+  itemCount: number
+  myRole: 'OWNER' | 'EDITOR' | 'VIEWER'
+}
+
+type CollectionsOverview = {
+  own: CollectionSummary[]
+  sharedWithMe: CollectionSummary[]
+  friendVisible: CollectionSummary[]
+}
+
+type CollectionFilm = {
+  movieId: number
+  title: string
+  year: number | null
+  runtimeMinutes: number | null
+  posterUrl: string | null
+  imdbRating: number | null
+  position: number
+  addedByName: string | null
+}
+
+type Collaborator = {
+  userId: number
+  displayName: string
+  hasAvatar: boolean
+  role: 'EDITOR' | 'VIEWER'
+}
+
+type CollectionDetail = {
+  collection: CollectionSummary
+  items: CollectionFilm[]
+  collaborators: Collaborator[]
+}
+
+type FilmCollectionMembership = {
+  id: number
+  title: string
+  myRole: 'OWNER' | 'EDITOR'
+  containsFilm: boolean
+}
+
+type FriendsOverview = {
+  friends: { id: number; displayName: string }[]
+}
+
+type SearchFilm = {
+  id: number
+  title: string
+  year: number | null
+}
+
+export function CollectionsPage() {
+  const { t } = useI18n()
+  const [refreshKey, setRefreshKey] = useState(0)
+  const state = usePrivateRecord<CollectionsOverview>(`/api/me/collections?_r=${refreshKey}`)
+  const { pending, error, run } = useIdentityAction()
+  const data = state.status === 'ready' ? state.data : null
+
+  function createCollection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formEl = event.currentTarget
+    const form = new FormData(formEl)
+    const title = field(form, 'title').trim()
+    const description = field(form, 'description').trim()
+    const visibility = field(form, 'visibility') || 'PRIVATE'
+    if (!title) return
+    void run(async () => {
+      const response = await writeWithCsrf('/api/me/collections', 'POST', {
+        title,
+        description: description || null,
+        visibility,
+      })
+      const created: CollectionSummary = await response.json()
+      formEl.reset()
+      window.location.assign(`/collections/${created.id}`)
+    })
+  }
+
+  function visibilityLabel(v: 'PRIVATE' | 'FRIENDS') {
+    return v === 'FRIENDS' ? t('collections.visibilityFriends') : t('collections.visibilityPrivate')
+  }
+
+  function roleLabel(role: 'OWNER' | 'EDITOR' | 'VIEWER') {
+    if (role === 'OWNER') return t('collections.roleOwner')
+    if (role === 'EDITOR') return t('collections.roleEditor')
+    return t('collections.roleViewer')
+  }
+
+  function renderList(items: CollectionSummary[], showOwner: boolean) {
+    return (
+      <ul className="friend-list">
+        {items.map(col => (
+          <li key={col.id} className="friend-row">
+            <div>
+              <a href={`/collections/${col.id}`}><strong>{col.title}</strong></a>
+              {col.description && <p className="catalog-page-summary">{col.description}</p>}
+              <p className="catalog-page-summary">
+                {t('collections.filmCount', { count: col.itemCount })}
+                {' · '}{visibilityLabel(col.visibility)}
+                {showOwner && ` · ${t('collections.byOwner', { name: col.ownerName })}`}
+                {col.myRole !== 'OWNER' && ` · ${roleLabel(col.myRole)}`}
+              </p>
+            </div>
+            <div className="friend-actions">
+              <a href={`/collections/${col.id}`}>{t('collections.open')}</a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  return (
+    <section className="hero">
+      <h1>{t('collections.title')}</h1>
+      <p className="catalog-page-summary">{t('collections.subtitle')}</p>
+      {state.status === 'guest' && <p className="notice"><a href="/sign-in">{t('nav.signIn')}</a>{t('collections.signInPrompt')}</p>}
+      {state.status === 'loading' && !data && <p className="notice" role="status">{t('collections.loading')}</p>}
+      {state.status === 'error' && <p className="notice" role="alert">{t('collections.loadError')}</p>}
+
+      {data && (
+        <>
+          <section className="catalog-section" aria-labelledby="create-collection-heading">
+            <h2 id="create-collection-heading">{t('collections.createHeading')}</h2>
+            <form className="account-form" onSubmit={createCollection}>
+              <label>
+                {t('collections.nameLabel')}
+                <input name="title" maxLength={80} required disabled={pending} placeholder={t('collections.namePlaceholder')} />
+              </label>
+              <label>
+                {t('collections.descLabel')}
+                <textarea name="description" rows={2} maxLength={400} disabled={pending} placeholder={t('collections.descPlaceholder')} />
+              </label>
+              <label>
+                {t('collections.visibilityLabel')}
+                <select name="visibility" defaultValue="PRIVATE" disabled={pending}>
+                  <option value="PRIVATE">{t('collections.visibilityPrivate')}</option>
+                  <option value="FRIENDS">{t('collections.visibilityFriends')}</option>
+                </select>
+              </label>
+              <button disabled={pending}>{pending ? t('common.pleaseWait') : t('collections.createButton')}</button>
+              {error && <p role="alert">{error}</p>}
+            </form>
+          </section>
+
+          <section className="catalog-section" aria-labelledby="my-collections-heading">
+            <h2 id="my-collections-heading">{t('collections.ownHeading', { count: data.own.length })}</h2>
+            {data.own.length === 0
+              ? <p className="notice">{t('collections.ownEmpty')}</p>
+              : renderList(data.own, false)}
+          </section>
+
+          {data.sharedWithMe.length > 0 && (
+            <section className="catalog-section" aria-labelledby="shared-collections-heading">
+              <h2 id="shared-collections-heading">{t('collections.sharedHeading', { count: data.sharedWithMe.length })}</h2>
+              {renderList(data.sharedWithMe, true)}
+            </section>
+          )}
+
+          {data.friendVisible.length > 0 && (
+            <section className="catalog-section" aria-labelledby="friends-collections-heading">
+              <h2 id="friends-collections-heading">{t('collections.friendsHeading', { count: data.friendVisible.length })}</h2>
+              {renderList(data.friendVisible, true)}
+            </section>
+          )}
+        </>
+      )}
+      {refreshKey < 0 && null}
+    </section>
+  )
+}
+
+export function CollectionDetailPage({ id }: { id: string }) {
+  const { t } = useI18n()
+  const [refreshKey, setRefreshKey] = useState(0)
+  const state = usePrivateRecord<CollectionDetail>(`/api/me/collections/${id}?_r=${refreshKey}`)
+  const friendsState = usePrivateRecord<FriendsOverview>('/api/me/friends')
+  const [searchResults, setSearchResults] = useState<SearchFilm[] | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [notice, setNotice] = useState('')
+  const { pending, error, run } = useIdentityAction()
+
+  const detail = state.status === 'ready' ? state.data : null
+  const canEdit = detail?.collection.myRole === 'OWNER' || detail?.collection.myRole === 'EDITOR'
+  const isOwner = detail?.collection.myRole === 'OWNER'
+
+  function reload() {
+    setRefreshKey(v => v + 1)
+  }
+
+  function searchFilms(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const q = field(new FormData(event.currentTarget), 'query').trim()
+    if (!q) return
+    setNotice('')
+    void run(async () => {
+      const response = await fetch('/api/movies?' + new URLSearchParams({ query: q, size: '8' }), { cache: 'no-store' })
+      if (!response.ok) throw new Error(t('common.catalogLoadError'))
+      const page: { items: SearchFilm[] } = await response.json()
+      setSearchResults(page.items)
+    })
+  }
+
+  function addFilm(movieId: number) {
+    setNotice('')
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/items`, 'POST', { movieId })
+      reload()
+    })
+  }
+
+  function removeFilm(movieId: number) {
+    setNotice('')
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/items/${movieId}`, 'DELETE')
+      reload()
+    })
+  }
+
+  function moveFilm(index: number, delta: number) {
+    if (!detail) return
+    const next = [...detail.items]
+    const target = index + delta
+    if (target < 0 || target >= next.length) return
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/items/order`, 'PUT', {
+        movieIds: next.map(item => item.movieId),
+      })
+      reload()
+    })
+  }
+
+  function saveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const title = field(form, 'title').trim()
+    const description = field(form, 'description').trim()
+    const visibility = field(form, 'visibility') || 'PRIVATE'
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}`, 'PUT', {
+        title,
+        description: description || null,
+        visibility,
+      })
+      setEditing(false)
+      setNotice(t('collections.saved'))
+      reload()
+    })
+  }
+
+  function deleteCollection() {
+    if (!window.confirm(t('collections.deleteConfirm'))) return
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}`, 'DELETE')
+      window.location.assign('/collections')
+    })
+  }
+
+  function addCollaborator(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const userId = Number(field(form, 'userId'))
+    const role = field(form, 'role') || 'EDITOR'
+    if (!userId) return
+    setNotice('')
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/members`, 'PUT', { userId, role })
+      setNotice(t('collections.collaboratorSaved'))
+      reload()
+    })
+  }
+
+  function removeCollaborator(userId: number) {
+    setNotice('')
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/members/${userId}`, 'DELETE')
+      reload()
+    })
+  }
+
+  const existingIds = new Set(detail?.items.map(i => i.movieId) ?? [])
+  const friends = friendsState.status === 'ready' && friendsState.data ? friendsState.data.friends : []
+
+  return (
+    <section className="hero">
+      <p><a href="/collections">{t('collections.backToLists')}</a></p>
+      {state.status === 'guest' && <p className="notice"><a href="/sign-in">{t('nav.signIn')}</a>{t('collections.signInPrompt')}</p>}
+      {state.status === 'loading' && !detail && <p className="notice" role="status">{t('collections.loading')}</p>}
+      {state.status === 'error' && <p className="notice" role="alert">{t('collections.notFound')}</p>}
+
+      {detail && (
+        <>
+          <h1>{detail.collection.title}</h1>
+          {detail.collection.description && <p className="catalog-page-summary">{detail.collection.description}</p>}
+          <p className="catalog-page-summary">
+            {t('collections.byOwner', { name: detail.collection.ownerName })}
+            {' · '}{t('collections.filmCount', { count: detail.items.length })}
+            {' · '}{detail.collection.visibility === 'FRIENDS' ? t('collections.visibilityFriends') : t('collections.visibilityPrivate')}
+          </p>
+
+          {isOwner && (
+            <div className="account-links">
+              <button type="button" className="text-button" onClick={() => setEditing(v => !v)}>
+                {editing ? t('collections.cancelEdit') : t('collections.editList')}
+              </button>
+              <button type="button" className="text-button" disabled={pending} onClick={deleteCollection}>
+                {t('collections.deleteList')}
+              </button>
+            </div>
+          )}
+
+          {notice && <p className="notice" role="status">{notice}</p>}
+          {error && <p className="notice" role="alert">{error}</p>}
+
+          {isOwner && editing && (
+            <section className="catalog-section">
+              <form className="account-form" onSubmit={saveEdit}>
+                <label>
+                  {t('collections.nameLabel')}
+                  <input name="title" maxLength={80} required defaultValue={detail.collection.title} disabled={pending} />
+                </label>
+                <label>
+                  {t('collections.descLabel')}
+                  <textarea name="description" rows={2} maxLength={400} defaultValue={detail.collection.description ?? ''} disabled={pending} />
+                </label>
+                <label>
+                  {t('collections.visibilityLabel')}
+                  <select name="visibility" defaultValue={detail.collection.visibility} disabled={pending}>
+                    <option value="PRIVATE">{t('collections.visibilityPrivate')}</option>
+                    <option value="FRIENDS">{t('collections.visibilityFriends')}</option>
+                  </select>
+                </label>
+                <button disabled={pending}>{pending ? t('common.pleaseWait') : t('collections.saveChanges')}</button>
+              </form>
+            </section>
+          )}
+
+          {canEdit && (
+            <section className="catalog-section" aria-labelledby="add-film-to-list-heading">
+              <h2 id="add-film-to-list-heading">{t('collections.addFilmHeading')}</h2>
+              <form className="search-form" onSubmit={searchFilms}>
+                <label>
+                  <span>{t('search.filmTitle')}</span>
+                  <input name="query" type="search" required disabled={pending} placeholder={t('search.placeholder')} />
+                </label>
+                <button disabled={pending}>{t('common.search')}</button>
+              </form>
+              {searchResults !== null && (
+                searchResults.length === 0 ? (
+                  <p className="notice">{t('search.noMatches')}</p>
+                ) : (
+                  <ul className="friend-list">
+                    {searchResults.map(film => (
+                      <li key={film.id} className="friend-row">
+                        <a href={`/movies/${film.id}`}>
+                          {film.title}{film.year ? ` (${film.year})` : ''}
+                        </a>
+                        <div className="friend-actions">
+                          {existingIds.has(film.id) ? (
+                            <span className="film-status">{t('collections.alreadyAdded')}</span>
+                          ) : (
+                            <button type="button" disabled={pending} onClick={() => addFilm(film.id)}>
+                              {t('collections.addFilmButton')}
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
+            </section>
+          )}
+
+          <section className="catalog-section" aria-labelledby="collection-films-heading">
+            <h2 id="collection-films-heading">{t('collections.filmsHeading')}</h2>
+            {detail.items.length === 0 ? (
+              <p className="notice">{t('collections.filmsEmpty')}</p>
+            ) : (
+              <ol className="collection-film-list">
+                {detail.items.map((film, idx) => (
+                  <li key={film.movieId} className="collection-film-row">
+                    <a href={`/movies/${film.movieId}`} className="collection-film-thumb">
+                      {film.posterUrl ? (
+                        <img src={film.posterUrl} alt={t('film.posterAlt', { title: film.title })} loading="lazy" />
+                      ) : (
+                        <span className="collection-film-fallback">{idx + 1}</span>
+                      )}
+                    </a>
+                    <div className="collection-film-info">
+                      <h3><a href={`/movies/${film.movieId}`}>{idx + 1}. {film.title}</a></h3>
+                      <p className="catalog-page-summary">
+                        {[
+                          film.year ?? t('common.yearUnknown'),
+                          film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+                          film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
+                        ].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    {canEdit && (
+                      <div className="friend-actions">
+                        <button type="button" className="text-button" disabled={pending || idx === 0}
+                          onClick={() => moveFilm(idx, -1)} aria-label={t('collections.moveUp')}>↑</button>
+                        <button type="button" className="text-button" disabled={pending || idx === detail.items.length - 1}
+                          onClick={() => moveFilm(idx, 1)} aria-label={t('collections.moveDown')}>↓</button>
+                        <button type="button" className="text-button" disabled={pending}
+                          onClick={() => removeFilm(film.movieId)}>{t('common.remove')}</button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          {(isOwner || detail.collaborators.length > 0) && (
+            <section className="catalog-section" aria-labelledby="collaborators-heading">
+              <h2 id="collaborators-heading">{t('collections.collaboratorsHeading')}</h2>
+              <p className="catalog-page-summary">{t('collections.collaboratorsHint')}</p>
+              {detail.collaborators.length > 0 && (
+                <ul className="friend-list">
+                  {detail.collaborators.map(collab => (
+                    <li key={collab.userId} className="friend-row">
+                      <a href={`/members/${collab.userId}`}>{collab.displayName}</a>
+                      <div className="friend-actions">
+                        <span>{collab.role === 'EDITOR' ? t('collections.roleEditor') : t('collections.roleViewer')}</span>
+                        {isOwner && (
+                          <button type="button" className="text-button" disabled={pending}
+                            onClick={() => removeCollaborator(collab.userId)}>
+                            {t('common.remove')}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {isOwner && friends.length > 0 && (
+                <form className="audit-filters" onSubmit={addCollaborator}>
+                  <label>
+                    {t('collections.chooseFriend')}
+                    <select name="userId" required defaultValue="" disabled={pending}>
+                      <option value="" disabled>{t('collections.chooseFriendPlaceholder')}</option>
+                      {friends.map(f => <option key={f.id} value={f.id}>{f.displayName}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    {t('collections.roleLabel')}
+                    <select name="role" defaultValue="EDITOR" disabled={pending}>
+                      <option value="EDITOR">{t('collections.roleEditor')}</option>
+                      <option value="VIEWER">{t('collections.roleViewer')}</option>
+                    </select>
+                  </label>
+                  <button type="submit" disabled={pending}>{t('collections.addCollaborator')}</button>
+                </form>
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+export function FilmCollectionsWidget({ movieId }: { movieId: string }) {
+  const { t } = useI18n()
+  const [refreshKey, setRefreshKey] = useState(0)
+  const state = usePrivateRecord<FilmCollectionMembership[]>(`/api/me/movies/${movieId}/collections?_r=${refreshKey}`)
+  const { pending, error, run } = useIdentityAction()
+
+  if (state.status !== 'ready' || !state.data || state.data.length === 0) return null
+
+  function toggle(list: FilmCollectionMembership) {
+    void run(async () => {
+      if (list.containsFilm) {
+        await writeWithCsrf(`/api/me/collections/${list.id}/items/${movieId}`, 'DELETE')
+      } else {
+        await writeWithCsrf(`/api/me/collections/${list.id}/items`, 'POST', { movieId: Number(movieId) })
+      }
+      setRefreshKey(v => v + 1)
+    })
+  }
+
+  return (
+    <section className="catalog-section" aria-labelledby="film-collections-heading">
+      <h2 id="film-collections-heading">{t('collections.filmWidgetHeading')}</h2>
+      <div className="collection-chip-row">
+        {state.data.map(list => (
+          <button
+            key={list.id}
+            type="button"
+            className={list.containsFilm ? 'collection-chip active' : 'collection-chip'}
+            disabled={pending}
+            onClick={() => toggle(list)}
+          >
+            {list.containsFilm ? '✓ ' : '+ '}{list.title}
+          </button>
+        ))}
+      </div>
+      {error && <p className="notice" role="alert">{error}</p>}
+    </section>
+  )
+}

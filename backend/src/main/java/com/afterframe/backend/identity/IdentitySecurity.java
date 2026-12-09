@@ -80,6 +80,9 @@ class IdentitySecurity {
                                 "/api/me/friends/search",
                                 "/api/me/friends/{friendId}/match",
                                 "/api/me/invitations",
+                                "/api/me/collections",
+                                "/api/me/collections/{id}",
+                                "/api/me/movies/{movieId}/collections",
                                 "/api/me/movies/{movieId}/friend-ratings",
                                 "/api/members/{id}",
                                 "/api/members/{id}/avatar").authenticated()
@@ -88,12 +91,20 @@ class IdentitySecurity {
                                 "/api/me/friends/requests/{otherUserId}/decline",
                                 "/api/me/friends/{friendId}/match",
                                 "/api/me/invitations",
-                                "/api/me/invitations/{id}/revoke").authenticated()
+                                "/api/me/invitations/{id}/revoke",
+                                "/api/me/collections",
+                                "/api/me/collections/{id}/items").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
-                                "/api/me/friends/{otherUserId}").authenticated()
+                                "/api/me/friends/{otherUserId}",
+                                "/api/me/collections/{id}",
+                                "/api/me/collections/{id}/items/{movieId}",
+                                "/api/me/collections/{id}/members/{userId}").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences",
                                 "/api/me/friends/sharing",
-                                "/api/me/friends/{friendId}/match/consent").authenticated()
+                                "/api/me/friends/{friendId}/match/consent",
+                                "/api/me/collections/{id}",
+                                "/api/me/collections/{id}/items/order",
+                                "/api/me/collections/{id}/members").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()
