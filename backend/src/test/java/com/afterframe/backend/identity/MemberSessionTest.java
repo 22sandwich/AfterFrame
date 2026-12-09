@@ -1943,10 +1943,11 @@ class MemberSessionTest {
             assertFalse(emptyBody.path("preferences").path("shareVisible").booleanValue());
 
             // Rate one film on director 1 (unqualified < 3) with 5.0 stars; confirm it appears with sample size 1.
+            long fixtureMovieId = watchlistFixtureFilm(90101L, "affinity", 100, 1L);
             jdbc.update("""
-                    INSERT INTO movie_ratings (user_id, movie_id, half_stars) VALUES (?, 1, 10)
+                    INSERT INTO movie_ratings (user_id, movie_id, half_stars) VALUES (?, ?, 10)
                     ON CONFLICT (user_id, movie_id) DO UPDATE SET half_stars = EXCLUDED.half_stars
-                    """, owner);
+                    """, owner, fixtureMovieId);
             var populated = member.get("/api/me/director-affinity");
             assertEquals(200, populated.statusCode(), populated::body);
             var items = json.readTree(populated.body()).path("items");
@@ -1977,7 +1978,7 @@ class MemberSessionTest {
             assertEquals(400, member.write("PUT", "/api/me/director-affinity/preferences",
                     Map.of(), member.csrf()).statusCode());
         } finally {
-            jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 1");
+            jdbc.update("DELETE FROM movies WHERE id = 90101");
             jdbc.update("UPDATE users SET director_ranking_nav_visible = true, director_ranking_share_visible = false");
         }
     }
