@@ -719,3 +719,78 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .privacy-notice li + li {
   margin-top: 0.45rem;
 }
+
+/* Film collections (AF2-07) */
+.collection-film-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.collection-film-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.collection-film-thumb,
+.collection-film-fallback {
+  width: 44px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.collection-film-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.collection-film-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.collection-film-info a {
+  font-weight: 500;
+}
+
+.collection-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.collection-chip {
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.collection-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.collection-chip.active {
+  border-color: var(--accent);
+  background: rgba(235, 138, 86, 0.16);
+  color: var(--accent);
+}

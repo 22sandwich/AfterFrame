@@ -26,6 +26,7 @@ import { DirectorPortrait } from './CatalogArtwork'
 import { DirectorAffinityPage } from './DirectorAffinity'
 import { FriendsPage, FriendMovieRatings, MemberProfilePage } from './FriendsPages'
 import { MovieMatchPage } from './MovieMatchPage'
+import { CollectionDetailPage, CollectionsPage, FilmCollectionsWidget } from './CollectionsPages'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -698,6 +699,7 @@ function FilmPageView({ id }: { id: string }) {
           </dl>
           <Sources sources={sources} />
           <FriendMovieRatings movieId={id} />
+          <FilmCollectionsWidget movieId={id} />
           <FilmViewingRecord movieId={id} />
           <FilmJournal key={id} movieId={id} />
         </>
@@ -764,6 +766,7 @@ export function App() {
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
   const memberDetail = /^\/members\/([1-9]\d*)\/?$/.exec(pathname)
   const matchDetail = /^\/match\/([1-9]\d*)\/?$/.exec(pathname)
+  const collectionDetail = /^\/collections\/([1-9]\d*)\/?$/.exec(pathname)
   const adminUser = /^\/admin\/users\/([1-9]\d*)\/?$/.exec(pathname)
   const adminCatalog = /^\/admin\/catalog\/(movies|directors)(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   const adminImport = /^\/admin\/catalog\/imports(?:\/([1-9]\d*))?\/?$/.exec(pathname)
@@ -809,6 +812,8 @@ export function App() {
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (pathname === '/my-directors') page = <DirectorAffinityPage />
   else if (pathname === '/friends') page = <FriendsPage />
+  else if (pathname === '/collections') page = <CollectionsPage />
+  else if (collectionDetail) page = <CollectionDetailPage id={collectionDetail[1]} />
   else if (memberDetail) page = <MemberProfilePage id={memberDetail[1]} />
   else if (matchDetail) page = <MovieMatchPage friendId={matchDetail[1]} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />

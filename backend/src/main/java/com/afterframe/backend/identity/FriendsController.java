@@ -318,6 +318,15 @@ class FriendsController {
         if (deleted == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Friendship not found.");
         }
+        // Revoke any direct collection collaboration between these two users immediately.
+        jdbc.sql("""
+                DELETE FROM collection_members cm
+                USING collections c
+                WHERE cm.collection_id = c.id
+                  AND ((c.owner_id = :me AND cm.user_id = :other)
+                       OR (c.owner_id = :other AND cm.user_id = :me))
+                """)
+                .param("me", me).param("other", otherUserId).update();
     }
 
     @GetMapping("/api/members/{id}")
