@@ -50,8 +50,9 @@ class RegistrationController {
     @PostMapping
     ResponseEntity<Void> register(@RequestBody RegistrationRequest request) {
         String password = IdentityInput.newPassword(request.password());
+        String displayName = MemberProfile.normalizeName(request.displayName());
         try {
-            registration.register(request.verificationToken(), password);
+            registration.register(request.verificationToken(), password, displayName);
         } catch (InvitationService.InvalidInvitationException | EmailRegistration.InvalidVerificationException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The verification token is invalid or unavailable.");
         } catch (InvitationService.AccountAlreadyExistsException exception) {
@@ -77,7 +78,7 @@ class RegistrationController {
         }
     }
 
-    record RegistrationRequest(String verificationToken, String password) {
+    record RegistrationRequest(String verificationToken, String password, String displayName) {
         @Override
         public String toString() {
             return "RegistrationRequest";

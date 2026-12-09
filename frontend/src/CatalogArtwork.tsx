@@ -13,6 +13,7 @@ type ReviewedArtwork = {
 export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: string; portraitUrl?: string | null }) {
   const { t } = useI18n()
   const [asset, setAsset] = useState<ReviewedArtwork>()
+  const [checkedId, setCheckedId] = useState<number>()
   const [failedImage, setFailedImage] = useState<string>()
 
   useEffect(() => {
@@ -26,9 +27,15 @@ export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: 
         signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
       }).then(async response => {
         const next = response.ok ? await response.json() as ReviewedArtwork : undefined
-        if (!current.signal.aborted) setAsset(next)
+        if (!current.signal.aborted) {
+          setAsset(next)
+          setCheckedId(id)
+        }
       }).catch(() => {
-        if (!current.signal.aborted) setAsset(undefined)
+        if (!current.signal.aborted) {
+          setAsset(undefined)
+          setCheckedId(id)
+        }
       })
     }
 
@@ -38,15 +45,13 @@ export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: 
 
     load()
     window.addEventListener('pageshow', restore)
-    window.addEventListener('focus', load)
     return () => {
       request?.abort()
       window.removeEventListener('pageshow', restore)
-      window.removeEventListener('focus', load)
     }
   }, [id])
 
-  if (asset && failedImage !== asset.image) {
+  if (checkedId === id && asset && failedImage !== asset.image) {
     return (
       <figure className="catalog-artwork director-portrait">
         <img src={asset.image} alt={t('director.portraitAlt', { name })} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
@@ -59,7 +64,7 @@ export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: 
     )
   }
 
-  if (portraitUrl && failedImage !== portraitUrl) {
+  if (checkedId === id && portraitUrl && failedImage !== portraitUrl) {
     return (
       <figure className="catalog-artwork director-portrait">
         <img src={portraitUrl} alt={t('director.portraitAlt', { name })} loading="lazy" decoding="async" onError={() => setFailedImage(portraitUrl)} />

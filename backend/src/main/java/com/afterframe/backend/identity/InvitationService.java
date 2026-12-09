@@ -85,29 +85,37 @@ class InvitationService {
     // Only the registration flow may call this with an already verified address and encoded password.
     @Transactional
     long registerVerifiedAccount(String code, String verifiedEmail, Instant verifiedAt, String passwordHash) {
-        return createAccount(lockActiveInvitation(code), verifiedEmail, verifiedAt, passwordHash);
+        return createAccount(lockActiveInvitation(code), verifiedEmail, verifiedAt, passwordHash, null);
     }
 
     @Transactional
     long registerVerifiedAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash) {
-        lockActiveInvitation(invitationId);
-        return createAccount(invitationId, verifiedEmail, verifiedAt, passwordHash);
+        return registerVerifiedAccount(invitationId, verifiedEmail, verifiedAt, passwordHash, null);
     }
 
-    private long createAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash) {
+    @Transactional
+    long registerVerifiedAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash,
+                                 String displayName) {
+        lockActiveInvitation(invitationId);
+        return createAccount(invitationId, verifiedEmail, verifiedAt, passwordHash, displayName);
+    }
+
+    private long createAccount(long invitationId, String verifiedEmail, Instant verifiedAt, String passwordHash,
+                               String displayName) {
         if (verifiedEmail.isBlank() || passwordHash.isBlank()) {
             throw new IllegalArgumentException("Verified email and encoded password are required.");
         }
         long userId;
         try {
             userId = jdbc.sql("""
-                    INSERT INTO users (email, email_verified_at, password_hash, onboarding_pending)
-                    VALUES (:email, :verifiedAt, :passwordHash, true)
+                    INSERT INTO users (email, email_verified_at, password_hash, onboarding_pending, display_name)
+                    VALUES (:email, :verifiedAt, :passwordHash, true, :displayName)
                     RETURNING id
                     """)
                     .param("email", verifiedEmail.strip())
                     .param("verifiedAt", utc(verifiedAt))
                     .param("passwordHash", passwordHash)
+                    .param("displayName", displayName, Types.VARCHAR)
                     .query(Long.class).single();
         } catch (DuplicateKeyException exception) {
             throw new AccountAlreadyExistsException();

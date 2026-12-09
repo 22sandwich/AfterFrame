@@ -136,8 +136,13 @@ export function Register() {
       setError(t('auth.passwordsMismatch'))
       return
     }
+    const displayName = field(form, 'displayName').trim()
     void run(async () => {
-      await postIdentity('/api/auth/register', { verificationToken: field(form, 'verificationToken').trim(), password })
+      await postIdentity('/api/auth/register', {
+        verificationToken: field(form, 'verificationToken').trim(),
+        displayName,
+        password,
+      })
       window.location.assign('/sign-in?registered=1')
     })
   }
@@ -149,6 +154,7 @@ export function Register() {
         <form key="verify" className="account-form" onSubmit={createAccount}>
           <p role="status">{t('auth.verifySent')}</p>
           <label>{t('auth.verificationToken')}<input name="verificationToken" autoComplete="off" spellCheck={false} maxLength={128} required /></label>
+          <label>{t('auth.displayName')}<input name="displayName" autoComplete="nickname" minLength={2} maxLength={60} placeholder={t('auth.displayNamePlaceholder')} required /></label>
           <label>{t('auth.password')}<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
           <label>{t('auth.confirmPassword')}<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={256} required /></label>
           <button disabled={pending}>{pending ? t('auth.creatingAccount') : t('auth.createAccount')}</button>

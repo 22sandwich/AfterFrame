@@ -559,7 +559,7 @@ class MemberSessionTest {
             assertEquals(400, admin.get(path + "?beforeId=0").statusCode());
             assertEquals(404, admin.get(path + "/" + Long.MAX_VALUE).statusCode());
             var account = json.readTree(admin.get(detail).body());
-            assertEquals(8, account.size());
+            assertEquals(9, account.size());
             assertEquals(email, account.path("email").stringValue());
             assertFalse(account.path("emailVerifiedAt").isNull());
             long adminId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);

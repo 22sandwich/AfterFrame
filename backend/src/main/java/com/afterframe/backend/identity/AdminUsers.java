@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 class AdminUsers {
     private static final int PAGE_SIZE = 25;
     private static final String DIRECTORY_COLUMNS = """
-            SELECT u.id, u.email, u.role, u.status, u.created_at, u.email_verified_at, u.ai_daily_limit,
+            SELECT u.id, u.email, u.display_name, u.role, u.status, u.created_at, u.email_verified_at, u.ai_daily_limit,
                    CASE WHEN q.usage_day = (statement_timestamp() AT TIME ZONE 'UTC')::date THEN q.request_count ELSE 0 END AS ai_requests_today
             FROM users u
             LEFT JOIN openai_request_usage q ON q.user_id = u.id
@@ -43,7 +43,8 @@ class AdminUsers {
                 WHERE (:status IS NULL OR u.status = :status)
                   AND (:beforeId IS NULL OR u.id < :beforeId)
                   AND ((:id IS NOT NULL AND u.id = :id)
-                       OR (:id IS NULL AND strpos(lower(u.email), lower(:term)) > 0))
+                       OR (:id IS NULL AND (strpos(lower(u.email), lower(:term)) > 0
+                                            OR strpos(lower(coalesce(u.display_name, '')), lower(:term)) > 0)))
                 ORDER BY u.id DESC LIMIT :limit
                 """).param("status", status == null ? null : status.name(), Types.VARCHAR)
                 .param("beforeId", beforeId, Types.BIGINT).param("id", id, Types.BIGINT)
@@ -104,7 +105,8 @@ class AdminUsers {
 
     private static JdbcClient.MappedQuerySpec<Entry> directory(JdbcClient.StatementSpec statement) {
         return statement.query((row, index) -> new Entry(row.getLong("id"), row.getString("email"),
-                row.getString("role"), row.getString("status"), row.getObject("created_at", OffsetDateTime.class),
+                row.getString("display_name"), row.getString("role"), row.getString("status"),
+                row.getObject("created_at", OffsetDateTime.class),
                 row.getObject("email_verified_at", OffsetDateTime.class),
                 row.getObject("ai_daily_limit", Integer.class),
                 row.getInt("ai_requests_today")));
@@ -123,7 +125,7 @@ class AdminUsers {
 
     enum Status { ACTIVE, DISABLED }
 
-    record Entry(long id, String email, String role, String status, OffsetDateTime createdAt,
+    record Entry(long id, String email, String displayName, String role, String status, OffsetDateTime createdAt,
                  OffsetDateTime emailVerifiedAt, Integer aiDailyLimit, int aiRequestsToday) {}
     record Page(List<Entry> items, Long nextBeforeId) {}
 }
