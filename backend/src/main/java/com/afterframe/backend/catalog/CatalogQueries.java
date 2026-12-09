@@ -704,15 +704,56 @@ public class CatalogQueries {
                 .query((result, row) -> Map.entry(result.getLong("movie_id"),
                         "https://image.tmdb.org/t/p/w342" + result.getString("poster_path")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Map<Long, String> localized = localizedTitles(ids);
         return films.stream().map(film -> {
             ImdbRating rating = ratings.get(film.id());
-            return new FilmSummary(film.id(), film.wikidataQid(), film.title(), film.originalTitle(), film.year(),
+            String displayTitle = localized.getOrDefault(film.id(), film.title());
+            return new FilmSummary(film.id(), film.wikidataQid(), displayTitle, film.originalTitle(), film.year(),
                     film.runtimeMinutes(), links.getOrDefault(film.id(), List.of()),
                     rating == null ? null : rating.averageRating(),
                     rating == null ? null : rating.numVotes(),
                     posters.get(film.id()));
         }).toList();
     }
+
+    public Map<Long, String> localizedTitles(List<Long> movieIds) {
+        if (movieIds == null || movieIds.isEmpty()) {
+            return Map.of();
+        }
+        String locale = RequestLocaleContext.current();
+        List<String> priority;
+        if ("zh-CN".equals(locale)) {
+            priority = List.of("zh-hans", "zh-cn", "zh", "zh-hant", "zh-tw", "zh-hk");
+        } else if ("es-MX".equals(locale)) {
+            priority = List.of("es-419", "es-mx", "es");
+        } else {
+            return Map.of();
+        }
+        var rows = jdbc.sql("""
+                SELECT movie_id, lower(language_tag) AS tag, title
+                FROM movie_title_variants
+                WHERE movie_id IN (:ids)
+                  AND lower(language_tag) IN (:tags)
+                """)
+                .param("ids", movieIds)
+                .param("tags", priority)
+                .query((rs, row) -> new TitleVariantRow(rs.getLong("movie_id"), rs.getString("tag"), rs.getString("title")))
+                .list();
+        Map<Long, Integer> bestRank = new java.util.HashMap<>();
+        Map<Long, String> chosen = new java.util.HashMap<>();
+        for (TitleVariantRow row : rows) {
+            int rank = priority.indexOf(row.tag());
+            if (rank < 0) continue;
+            Integer existing = bestRank.get(row.movieId());
+            if (existing == null || rank < existing) {
+                bestRank.put(row.movieId(), rank);
+                chosen.put(row.movieId(), row.title());
+            }
+        }
+        return chosen;
+    }
+
+    private record TitleVariantRow(long movieId, String tag, String title) {}
 
     private List<Source> sources(String qid) {
         if (qid == null) {

@@ -3,20 +3,24 @@ import type { ReactNode } from 'react'
 import { enMessages } from './locales/en'
 import type { MessageKey } from './locales/en'
 import { esMxMessages } from './locales/es-MX'
+import { zhCnMessages } from './locales/zh-CN'
 import { writeWithCsrf } from './identity'
 
-export type Locale = 'en' | 'es-MX'
+export type Locale = 'en' | 'es-MX' | 'zh-CN'
 
 const STORAGE_KEY = 'afterframe.locale'
+const LOCALE_HEADER = 'X-AfterFrame-Locale'
 const CATALOGS: Record<Locale, Record<MessageKey, string>> = {
   en: enMessages,
   'es-MX': esMxMessages,
+  'zh-CN': zhCnMessages,
 }
 
 export function normalizeLocale(raw: string | null | undefined): Locale {
   if (!raw) return 'en'
   const lower = raw.trim().toLowerCase()
   if (lower === 'es' || lower.startsWith('es-')) return 'es-MX'
+  if (lower === 'zh' || lower.startsWith('zh-')) return 'zh-CN'
   return 'en'
 }
 
@@ -28,6 +32,24 @@ function readStoredLocale(): Locale {
     // Ignore storage access errors in private contexts.
   }
   return 'en'
+}
+
+// Attach X-AfterFrame-Locale to all same-origin /api/ requests so catalog titles localize automatically.
+let currentActiveLocale: Locale = readStoredLocale()
+if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+  const originalFetch = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const isSameOriginApi = url.startsWith('/api/') || url.startsWith(`${window.location.origin}/api/`)
+    if (!isSameOriginApi) {
+      return originalFetch(input, init)
+    }
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    if (!headers.has(LOCALE_HEADER)) {
+      headers.set(LOCALE_HEADER, currentActiveLocale)
+    }
+    return originalFetch(input, { ...init, headers })
+  }
 }
 
 type I18nContextValue = {
@@ -50,6 +72,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(readStoredLocale)
 
   useEffect(() => {
+    currentActiveLocale = locale
     document.documentElement.lang = locale
     try {
       window.localStorage.setItem(STORAGE_KEY, locale)
@@ -61,7 +84,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key === STORAGE_KEY) {
-        setLocaleState(normalizeLocale(event.newValue))
+        const next = normalizeLocale(event.newValue)
+        currentActiveLocale = next
+        setLocaleState(next)
       }
     }
     window.addEventListener('storage', onStorage)
@@ -70,9 +95,20 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const setLocale = useCallback((next: Locale, persistAccount = false) => {
     const normalized = normalizeLocale(next)
+    if (normalized === currentActiveLocale) return
+    currentActiveLocale = normalized
+    try {
+      window.localStorage.setItem(STORAGE_KEY, normalized)
+    } catch {
+      // Ignore storage access errors.
+    }
     setLocaleState(normalized)
     if (persistAccount) {
-      void writeWithCsrf('/api/me/profile/locale', 'PUT', { locale: normalized }).catch(() => {})
+      void writeWithCsrf('/api/me/profile/locale', 'PUT', { locale: normalized })
+        .catch(() => {})
+        .finally(() => window.location.reload())
+    } else {
+      window.location.reload()
     }
   }, [])
 
@@ -85,7 +121,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       hasLocal = false
     }
     if (!hasLocal) {
-      setLocaleState(normalizeLocale(preferredLocale))
+      const normalized = normalizeLocale(preferredLocale)
+      currentActiveLocale = normalized
+      setLocaleState(normalized)
     }
   }, [])
 
@@ -128,6 +166,14 @@ export function LanguageSwitcher({ signedIn = false }: { signedIn?: boolean }) {
         onClick={() => setLocale('es-MX', signedIn)}
       >
         ES
+      </button>
+      <button
+        type="button"
+        className={locale === 'zh-CN' ? 'lang-option active' : 'lang-option'}
+        aria-pressed={locale === 'zh-CN'}
+        onClick={() => setLocale('zh-CN', signedIn)}
+      >
+        中文
       </button>
     </div>
   )

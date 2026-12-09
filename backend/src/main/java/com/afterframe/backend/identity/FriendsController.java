@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import com.afterframe.backend.catalog.CatalogQueries;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -31,9 +32,11 @@ import org.springframework.web.server.ResponseStatusException;
 class FriendsController {
     private static final int SEARCH_LIMIT = 20;
     private final JdbcClient jdbc;
+    private final CatalogQueries catalog;
 
-    FriendsController(JdbcClient jdbc) {
+    FriendsController(JdbcClient jdbc, CatalogQueries catalog) {
         this.jdbc = jdbc;
+        this.catalog = catalog;
     }
 
     @GetMapping("/api/me/friends")
@@ -382,7 +385,7 @@ class FriendsController {
     }
 
     private List<RatedFilmCard> queryRatedFilms(long userId) {
-        return jdbc.sql("""
+        List<RatedFilmCard> raw = jdbc.sql("""
                 SELECT m.id,
                        m.title,
                        m.year,
@@ -407,6 +410,13 @@ class FriendsController {
                             row.getDouble("rating"));
                 })
                 .list();
+        if (raw.isEmpty()) return raw;
+        var localized = catalog.localizedTitles(raw.stream().map(RatedFilmCard::movieId).toList());
+        if (localized.isEmpty()) return raw;
+        return raw.stream()
+                .map(card -> new RatedFilmCard(card.movieId(), localized.getOrDefault(card.movieId(), card.title()),
+                        card.year(), card.posterUrl(), card.rating()))
+                .toList();
     }
 
     @GetMapping("/api/members/{id}/avatar")
