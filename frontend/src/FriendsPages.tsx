@@ -295,6 +295,8 @@ export function FriendsPage() {
             )}
           </section>
 
+          <MemberInvitationsSection />
+
           <section className="catalog-section" aria-labelledby="friends-sharing-heading">
             <h2 id="friends-sharing-heading">{t('friends.sharingHeading')}</h2>
             <div className="affinity-prefs">
@@ -314,6 +316,126 @@ export function FriendsPage() {
             </div>
           </section>
         </>
+      )}
+    </section>
+  )
+}
+
+type MemberInvitationItem = {
+  id: number
+  createdAt: string
+  expiresAt: string
+  status: 'ACTIVE' | 'REDEEMED' | 'REVOKED' | 'EXPIRED'
+}
+
+type MemberInvitationOverview = {
+  canIssue: boolean
+  invitationLimit: number
+  usedQuota: number
+  items: MemberInvitationItem[]
+}
+
+type IssuedCode = { id: number; code: string; expiresAt: string }
+
+function MemberInvitationsSection() {
+  const { t } = useI18n()
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [issued, setIssued] = useState<IssuedCode | null>(null)
+  const [copied, setCopied] = useState(false)
+  const state = usePrivateRecord<MemberInvitationOverview>(`/api/me/invitations?_r=${refreshKey}`)
+  const { pending, error, run } = useIdentityAction()
+
+  if (state.status !== 'ready' || !state.data) return null
+  const { canIssue, invitationLimit, usedQuota, items } = state.data
+  if (!canIssue && items.length === 0) return null
+
+  const atLimit = invitationLimit > 0 && usedQuota >= invitationLimit
+  const statusLabels: Record<MemberInvitationItem['status'], string> = {
+    ACTIVE: t('friends.inviteStatusActive'),
+    REDEEMED: t('friends.inviteStatusRedeemed'),
+    REVOKED: t('friends.inviteStatusRevoked'),
+    EXPIRED: t('friends.inviteStatusExpired'),
+  }
+
+  function generateCode() {
+    setCopied(false)
+    void run(async () => {
+      const response = await writeWithCsrf('/api/me/invitations', 'POST')
+      setIssued(await response.json())
+      setRefreshKey(v => v + 1)
+    })
+  }
+
+  function revokeCode(id: number) {
+    void run(async () => {
+      await writeWithCsrf(`/api/me/invitations/${id}/revoke`, 'POST')
+      if (issued?.id === id) setIssued(null)
+      setRefreshKey(v => v + 1)
+    })
+  }
+
+  function copyCode() {
+    if (!issued) return
+    void navigator.clipboard?.writeText(issued.code).then(() => setCopied(true)).catch(() => {})
+  }
+
+  return (
+    <section className="catalog-section" aria-labelledby="member-invitations-heading">
+      <h2 id="member-invitations-heading">{t('friends.inviteHeading')}</h2>
+      <p className="catalog-page-summary">
+        {canIssue
+          ? (invitationLimit === 0
+              ? t('friends.inviteUnlimitedHint')
+              : t('friends.inviteQuotaHint', { used: usedQuota, limit: invitationLimit }))
+          : t('friends.inviteRevokedHint')}
+      </p>
+      {canIssue && (
+        <div className="account-links">
+          <button type="button" disabled={pending || atLimit} onClick={generateCode}>
+            {pending ? t('common.pleaseWait') : t('friends.inviteGenerate')}
+          </button>
+          {atLimit && <span className="notice">{t('friends.inviteLimitReached')}</span>}
+        </div>
+      )}
+      {error && <p className="notice" role="alert">{error}</p>}
+      {issued && (
+        <div className="account-form" aria-label={t('friends.inviteNewCodeLabel')}>
+          <p role="status">{t('friends.inviteCopyOnce')}</p>
+          <label>
+            {t('auth.invitationCode')}
+            <input readOnly value={issued.code} onFocus={event => event.currentTarget.select()} />
+          </label>
+          <div className="account-links">
+            <button type="button" onClick={copyCode}>
+              {copied ? t('friends.inviteCopied') : t('friends.inviteCopyButton')}
+            </button>
+            <button type="button" className="text-button" onClick={() => setIssued(null)}>
+              {t('friends.inviteHideCode')}
+            </button>
+          </div>
+        </div>
+      )}
+      {items.length > 0 && (
+        <ul className="friend-list">
+          {items.map(item => (
+            <li key={item.id} className="friend-row">
+              <div>
+                <strong>{t('friends.inviteItemTitle', { id: item.id })}</strong>
+                <p className="catalog-page-summary">
+                  {t('friends.inviteExpires', { date: new Date(item.expiresAt).toLocaleDateString() })}
+                </p>
+              </div>
+              <div className="friend-actions">
+                <span>{statusLabels[item.status]}</span>
+                {item.status === 'ACTIVE' && (
+                  <button type="button" className="text-button" disabled={pending} onClick={() => revokeCode(item.id)}>
+                    {t('friends.inviteRevoke')}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

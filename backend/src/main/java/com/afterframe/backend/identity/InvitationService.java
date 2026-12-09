@@ -27,6 +27,64 @@ class InvitationService {
     InvitationPage list(long administratorId, Long beforeId) {
         requireActiveAdministrator(administratorId);
         var results = jdbc.sql("""
+                SELECT i.id, i.created_at, i.expires_at, i.revoked_at, i.used_at,
+                    CASE
+                        WHEN i.used_at IS NOT NULL THEN 'REDEEMED'
+                        WHEN i.revoked_at IS NOT NULL THEN 'REVOKED'
+                        WHEN i.expires_at <= statement_timestamp() THEN 'EXPIRED'
+                        ELSE 'ACTIVE'
+                    END AS status,
+                    i.created_by,
+                    u.display_name AS creator_display_name,
+                    u.email AS creator_email,
+                    u.role AS creator_role
+                FROM invitations i
+                JOIN users u ON u.id = i.created_by
+                WHERE :beforeId IS NULL OR i.id < :beforeId
+                ORDER BY i.id DESC LIMIT :limit
+                """)
+                .param("beforeId", beforeId, Types.BIGINT)
+                .param("limit", PAGE_SIZE + 1)
+                .query((row, index) -> new InvitationStatus(row.getLong("id"),
+                        row.getObject("created_at", OffsetDateTime.class),
+                        row.getObject("expires_at", OffsetDateTime.class),
+                        row.getObject("revoked_at", OffsetDateTime.class),
+                        row.getObject("used_at", OffsetDateTime.class),
+                        row.getString("status"),
+                        row.getLong("created_by"),
+                        row.getString("creator_display_name"),
+                        row.getString("creator_email"),
+                        row.getString("creator_role"))).list();
+        if (results.size() <= PAGE_SIZE) {
+            return new InvitationPage(results, null);
+        }
+        var page = results.subList(0, PAGE_SIZE);
+        return new InvitationPage(page, page.getLast().id());
+    }
+
+    @Transactional(readOnly = true)
+    MemberInvitationOverview listForMember(long memberId) {
+        var user = jdbc.sql("""
+                SELECT role, can_issue_invitations, invitation_limit
+                FROM users
+                WHERE id = :id AND status = 'ACTIVE'
+                """)
+                .param("id", memberId)
+                .query((row, index) -> new MemberIssuer(
+                        "ADMIN".equals(row.getString("role")),
+                        row.getBoolean("can_issue_invitations"),
+                        row.getInt("invitation_limit")))
+                .optional()
+                .orElseThrow(InvitationAdministrationDeniedException::new);
+        boolean canIssue = user.admin() || user.canIssue();
+        int effectiveLimit = user.admin() ? 0 : user.limit();
+        int usedQuota = jdbc.sql("""
+                SELECT count(*) FROM invitations
+                WHERE created_by = :id AND revoked_at IS NULL
+                """)
+                .param("id", memberId)
+                .query(Integer.class).single();
+        var items = jdbc.sql("""
                 SELECT id, created_at, expires_at, revoked_at, used_at,
                     CASE
                         WHEN used_at IS NOT NULL THEN 'REDEEMED'
@@ -35,21 +93,72 @@ class InvitationService {
                         ELSE 'ACTIVE'
                     END AS status
                 FROM invitations
-                WHERE :beforeId IS NULL OR id < :beforeId
-                ORDER BY id DESC LIMIT :limit
+                WHERE created_by = :id
+                ORDER BY id DESC
+                LIMIT 50
                 """)
-                .param("beforeId", beforeId, Types.BIGINT)
-                .param("limit", PAGE_SIZE + 1)
-                .query((row, index) -> new InvitationStatus(row.getLong("id"),
+                .param("id", memberId)
+                .query((row, index) -> new MemberInvitationItem(row.getLong("id"),
                         row.getObject("created_at", OffsetDateTime.class),
                         row.getObject("expires_at", OffsetDateTime.class),
                         row.getObject("revoked_at", OffsetDateTime.class),
-                        row.getObject("used_at", OffsetDateTime.class), row.getString("status"))).list();
-        if (results.size() <= PAGE_SIZE) {
-            return new InvitationPage(results, null);
+                        row.getObject("used_at", OffsetDateTime.class),
+                        row.getString("status")))
+                .list();
+        return new MemberInvitationOverview(canIssue, effectiveLimit, usedQuota, items);
+    }
+
+    @Transactional
+    IssuedInvitation issueAsMember(long memberId, Instant expiresAt) {
+        var user = jdbc.sql("""
+                SELECT role, can_issue_invitations, invitation_limit
+                FROM users
+                WHERE id = :id AND status = 'ACTIVE' AND (can_issue_invitations = true OR role = 'ADMIN')
+                FOR UPDATE
+                """)
+                .param("id", memberId)
+                .query((row, index) -> new MemberIssuer(
+                        "ADMIN".equals(row.getString("role")),
+                        row.getBoolean("can_issue_invitations"),
+                        row.getInt("invitation_limit")))
+                .optional()
+                .orElseThrow(InvitationAdministrationDeniedException::new);
+        if (!user.admin() && user.limit() > 0) {
+            int usedQuota = jdbc.sql("""
+                    SELECT count(*) FROM invitations
+                    WHERE created_by = :id AND revoked_at IS NULL
+                    """)
+                    .param("id", memberId)
+                    .query(Integer.class).single();
+            if (usedQuota >= user.limit()) {
+                throw new InvitationQuotaExceededException();
+            }
         }
-        var page = results.subList(0, PAGE_SIZE);
-        return new InvitationPage(page, page.getLast().id());
+        String code = IdentityToken.generate();
+        long id = jdbc.sql("""
+                INSERT INTO invitations (created_by, code_hash, created_at, expires_at)
+                SELECT :issuer, :digest, statement_timestamp(), :expiresAt
+                WHERE :expiresAt > statement_timestamp()
+                RETURNING id
+                """)
+                .param("issuer", memberId)
+                .param("digest", IdentityToken.digest(code))
+                .param("expiresAt", utc(expiresAt))
+                .query(Long.class).optional()
+                .orElseThrow(() -> new IllegalArgumentException("Invitation expiry must be in the future."));
+        return new IssuedInvitation(id, code, expiresAt);
+    }
+
+    @Transactional
+    boolean revokeOwn(long memberId, long invitationId) {
+        return jdbc.sql("""
+                UPDATE invitations SET revoked_at = statement_timestamp()
+                WHERE id = :id AND created_by = :memberId AND used_at IS NULL AND revoked_at IS NULL
+                  AND expires_at > statement_timestamp()
+                """)
+                .param("id", invitationId)
+                .param("memberId", memberId)
+                .update() == 1;
     }
 
     @Transactional
@@ -181,10 +290,25 @@ class InvitationService {
         }
     }
 
+    private record MemberIssuer(boolean admin, boolean canIssue, int limit) {}
+
     record InvitationStatus(long id, OffsetDateTime createdAt, OffsetDateTime expiresAt,
-                            OffsetDateTime revokedAt, OffsetDateTime usedAt, String status) {}
+                            OffsetDateTime revokedAt, OffsetDateTime usedAt, String status,
+                            long creatorId, String creatorDisplayName, String creatorEmail, String creatorRole) {}
+
+    record MemberInvitationItem(long id, OffsetDateTime createdAt, OffsetDateTime expiresAt,
+                                OffsetDateTime revokedAt, OffsetDateTime usedAt, String status) {}
+
+    record MemberInvitationOverview(boolean canIssue, int invitationLimit, int usedQuota,
+                                    List<MemberInvitationItem> items) {}
 
     record InvitationPage(List<InvitationStatus> items, Long nextBeforeId) {}
+
+    static final class InvitationQuotaExceededException extends RuntimeException {
+        InvitationQuotaExceededException() {
+            super("You have reached your invitation code limit.");
+        }
+    }
 
     static final class InvalidInvitationException extends RuntimeException {
         InvalidInvitationException() {
