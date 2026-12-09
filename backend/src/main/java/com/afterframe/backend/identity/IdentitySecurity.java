@@ -83,6 +83,7 @@ class IdentitySecurity {
                                 "/api/me/collections",
                                 "/api/me/collections/{id}",
                                 "/api/me/movies/{movieId}/collections",
+                                "/api/me/cinematic-dna",
                                 "/api/me/movies/{movieId}/friend-ratings",
                                 "/api/members/{id}",
                                 "/api/members/{id}/avatar").authenticated()
@@ -93,7 +94,8 @@ class IdentitySecurity {
                                 "/api/me/invitations",
                                 "/api/me/invitations/{id}/revoke",
                                 "/api/me/collections",
-                                "/api/me/collections/{id}/items").authenticated()
+                                "/api/me/collections/{id}/items",
+                                "/api/me/cinematic-dna/refresh").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/me/friends/requests/{otherUserId}",
                                 "/api/me/friends/{otherUserId}",
                                 "/api/me/collections/{id}",
@@ -105,7 +107,8 @@ class IdentitySecurity {
                                 "/api/me/friends/{friendId}/match/consent",
                                 "/api/me/collections/{id}",
                                 "/api/me/collections/{id}/items/order",
-                                "/api/me/collections/{id}/members").authenticated()
+                                "/api/me/collections/{id}/members",
+                                "/api/me/cinematic-dna/settings").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()

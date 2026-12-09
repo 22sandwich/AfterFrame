@@ -162,7 +162,12 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
 
   return (
     <section className="hero">
-      <h1>{t('myFilms.title')}</h1>
+      <div className="dna-header">
+        <h1>{t('myFilms.title')}</h1>
+        <div className="dna-header-links">
+          <a href="/cinematic-dna">{t('dna.title')}</a>
+        </div>
+      </div>
       {state.status === 'guest' && <p><a href="/sign-in">{t('nav.signIn')}</a>{t('myFilms.signInPrompt')}</p>}
       {state.status === 'loading' && <p role="status">{t('myFilms.loading')}</p>}
       {state.status === 'error' && <p role="alert">{t('myFilms.loadError')}</p>}
