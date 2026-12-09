@@ -59,6 +59,9 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
               {t('nav.myDirectors')}
             </a>
           )}
+          <a href="/friends" aria-current={window.location.pathname === '/friends' ? 'page' : undefined}>
+            {t('nav.friends')}
+          </a>
           {member.role === 'ADMIN' && <a href="/admin">{t('nav.admin')}</a>}
           <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
             <AccountAvatar profile={member.profile} revision={profileRevision} />

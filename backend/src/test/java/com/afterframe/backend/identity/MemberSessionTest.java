@@ -1985,6 +1985,67 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void membersCanManageReciprocalFriendshipsAndRespectProfilePrivacy() throws Exception {
+        try (var guest = new Browser(); var alice = new Browser(); var bob = new Browser()) {
+            assertEquals(401, guest.get("/api/me/friends").statusCode());
+            assertEquals(401, guest.get("/api/members/1").statusCode());
+
+            var aliceLogin = alice.login("candidate-viewer@example.test", PASSWORD, alice.csrf());
+            assertEquals(200, aliceLogin.statusCode());
+            long aliceId = json.readTree(aliceLogin.body()).path("id").longValue();
+            var bobLogin = bob.login("candidate-admin@example.test", PASSWORD, bob.csrf());
+            assertEquals(200, bobLogin.statusCode());
+            long bobId = json.readTree(bobLogin.body()).path("id").longValue();
+
+            jdbc.update("UPDATE users SET display_name = 'Alice Cinema' WHERE id = ?", aliceId);
+            jdbc.update("UPDATE users SET display_name = 'Bob Criterion', director_ranking_share_visible = false WHERE id = ?", bobId);
+
+            // Search finds Bob by display name without exposing email.
+            var search = alice.get("/api/me/friends/search?query=Criterion");
+            assertEquals(200, search.statusCode(), search::body);
+            assertFalse(search.body().contains("candidate-admin@example.test"));
+            var hits = json.readTree(search.body());
+            assertEquals(1, hits.size());
+            assertEquals(bobId, hits.get(0).path("id").longValue());
+            assertEquals("NONE", hits.get(0).path("relationshipStatus").stringValue());
+
+            // Self-request rejected; valid request created; duplicate rejected; requester cannot accept own request.
+            assertEquals(400, alice.write("POST", "/api/me/friends/requests", Map.of("targetUserId", aliceId), alice.csrf()).statusCode());
+            assertEquals(201, alice.write("POST", "/api/me/friends/requests", Map.of("targetUserId", bobId), alice.csrf()).statusCode());
+            assertEquals(409, alice.write("POST", "/api/me/friends/requests", Map.of("targetUserId", bobId), alice.csrf()).statusCode());
+            assertEquals(404, alice.post("/api/me/friends/requests/" + bobId + "/accept", Map.of(), alice.csrf()).statusCode());
+
+            // Bob accepts -> reciprocal friendship established.
+            assertEquals(200, bob.post("/api/me/friends/requests/" + aliceId + "/accept", Map.of(), bob.csrf()).statusCode());
+            assertEquals(1, json.readTree(alice.get("/api/me/friends").body()).path("friends").size());
+            assertEquals(1, json.readTree(bob.get("/api/me/friends").body()).path("friends").size());
+
+            // Even as friends, Bob's director ranking is hidden while share_visible is false.
+            var hiddenProfile = json.readTree(alice.get("/api/members/" + bobId).body());
+            assertEquals("FRIENDS", hiddenProfile.path("relationshipStatus").stringValue());
+            assertFalse(hiddenProfile.path("directorRankingVisible").booleanValue());
+            assertTrue(hiddenProfile.path("directorAffinity").isNull());
+
+            // Bob enables share_visible -> Alice can now see Bob's aggregate director ranking (no private notes/email).
+            assertEquals(200, bob.write("PUT", "/api/me/director-affinity/preferences",
+                    Map.of("shareVisible", true), bob.csrf()).statusCode());
+            var sharedProfile = json.readTree(alice.get("/api/members/" + bobId).body());
+            assertTrue(sharedProfile.path("directorRankingVisible").booleanValue());
+            assertTrue(sharedProfile.path("directorAffinity").isArray());
+
+            // Removing friend immediately revokes access to Bob's shared director ranking.
+            assertEquals(204, alice.write("DELETE", "/api/me/friends/" + bobId, null, alice.csrf()).statusCode());
+            var revokedProfile = json.readTree(alice.get("/api/members/" + bobId).body());
+            assertEquals("NONE", revokedProfile.path("relationshipStatus").stringValue());
+            assertFalse(revokedProfile.path("directorRankingVisible").booleanValue());
+            assertTrue(revokedProfile.path("directorAffinity").isNull());
+        } finally {
+            jdbc.update("DELETE FROM friendships");
+            jdbc.update("UPDATE users SET display_name = NULL, director_ranking_share_visible = false");
+        }
+    }
+
     private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
         jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
                 id, "Watchlist fixture " + label, runtime);

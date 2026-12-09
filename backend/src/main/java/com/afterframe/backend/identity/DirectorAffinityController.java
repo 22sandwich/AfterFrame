@@ -31,7 +31,15 @@ class DirectorAffinityController {
 
     @GetMapping
     ResponseEntity<AffinityView> ranking(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member) {
-        List<DirectorEntry> items = jdbc.sql("""
+        List<DirectorEntry> items = queryEntries(jdbc, member.id());
+        Preferences preferences = readPreferences(member.id());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new AffinityView(items, preferences, QUALIFIED_THRESHOLD));
+    }
+
+    static List<DirectorEntry> queryEntries(JdbcClient jdbc, long owner) {
+        return jdbc.sql("""
                 SELECT d.id,
                        d.display_name,
                        p.profile_path,
@@ -49,7 +57,7 @@ class DirectorAffinityController {
                          lower(d.display_name) ASC,
                          d.id ASC
                 """)
-                .param("owner", member.id())
+                .param("owner", owner)
                 .param("threshold", QUALIFIED_THRESHOLD)
                 .query((row, index) -> {
                     String path = row.getString("profile_path");
@@ -64,11 +72,6 @@ class DirectorAffinityController {
                             count >= QUALIFIED_THRESHOLD);
                 })
                 .list();
-
-        Preferences preferences = readPreferences(member.id());
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(new AffinityView(items, preferences, QUALIFIED_THRESHOLD));
     }
 
     @PutMapping("/preferences")
