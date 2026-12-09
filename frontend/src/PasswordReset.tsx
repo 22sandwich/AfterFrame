@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { field, postIdentity, useIdentityAction } from './identity'
+import { useI18n } from './i18n'
 
 export function PasswordReset() {
   const [token, setToken] = useState(readResetToken)
@@ -25,6 +26,7 @@ function readResetToken() {
 }
 
 function PasswordResetForm({ token }: { token: string | null }) {
+  const { t } = useI18n()
   const [done, setDone] = useState(false)
   const { pending, error, setError, run } = useIdentityAction()
 
@@ -33,7 +35,7 @@ function PasswordResetForm({ token }: { token: string | null }) {
     const form = new FormData(event.currentTarget)
     const password = field(form, 'password')
     if (token && password !== field(form, 'confirmPassword')) {
-      setError('The passwords do not match.')
+      setError(t('auth.passwordsMismatch'))
       return
     }
 
@@ -46,27 +48,25 @@ function PasswordResetForm({ token }: { token: string | null }) {
 
   return (
     <section className="hero">
-      <h1>{token ? 'Choose a new password' : 'Reset your password'}</h1>
+      <h1>{token ? t('auth.newPasswordTitle') : t('auth.resetTitle')}</h1>
       {done ? (
         <div className="notice">
-          <p role="status">{token
-            ? 'Your password has been changed.'
-            : 'If an active account uses that email address, a reset link will arrive shortly.'}</p>
-          {token && <a href="/sign-in">Sign in with your new password</a>}
+          <p role="status">{token ? t('auth.passwordChanged') : t('auth.resetSent')}</p>
+          {token && <a href="/sign-in">{t('auth.signInNewPassword')}</a>}
         </div>
       ) : (
         <form className="account-form" onSubmit={submit}>
           {token ? (
             <>
-              <label>New password<input name="password" type="password" autoComplete="new-password" required /></label>
-              <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" required /></label>
+              <label>{t('auth.newPassword')}<input name="password" type="password" autoComplete="new-password" required /></label>
+              <label>{t('auth.confirmPassword')}<input name="confirmPassword" type="password" autoComplete="new-password" required /></label>
             </>
           ) : (
-            <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
+            <label>{t('auth.email')}<input name="email" type="email" autoComplete="email" required /></label>
           )}
-          <button disabled={pending}>{pending ? 'Please wait…' : token ? 'Change password' : 'Send reset link'}</button>
+          <button disabled={pending}>{pending ? t('common.pleaseWait') : token ? t('auth.changePassword') : t('auth.sendReset')}</button>
           {error && <p role="alert">{error}</p>}
-          {token && <a href="/reset-password">Request another reset link</a>}
+          {token && <a href="/reset-password">{t('auth.requestAnotherReset')}</a>}
         </form>
       )}
     </section>

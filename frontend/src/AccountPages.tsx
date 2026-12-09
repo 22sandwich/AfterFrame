@@ -3,8 +3,10 @@ import type { FormEvent } from 'react'
 import { currentMember, field, postIdentity, profileChangedEvent, useIdentityAction } from './identity'
 import type { Member } from './identity'
 import { AccountAvatar } from './AccountProfile'
+import { LanguageSwitcher, useI18n } from './i18n'
 
 export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
+  const { t } = useI18n()
   const [member, setMember] = useState<Awaited<ReturnType<typeof currentMember>>>()
   const [profileRevision, setProfileRevision] = useState(0)
   const { pending, error, run } = useIdentityAction()
@@ -40,32 +42,34 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
   }, [])
 
   return (
-    <nav className="account-nav" aria-label="Account and catalog">
-      {showCatalog && <a href="/" className="catalog-link">Film catalog</a>}
-      {member === null && <a href="/sign-in">Sign in</a>}
+    <nav className="account-nav" aria-label={t('nav.aria')}>
+      {showCatalog && <a href="/" className="catalog-link">{t('nav.catalog')}</a>}
+      {member === null && <a href="/sign-in">{t('nav.signIn')}</a>}
       {member && (
         <>
           <a href="/recommendations" aria-current={window.location.pathname === '/recommendations' ? 'page' : undefined}>
-            Recommendations
+            {t('nav.recommendations')}
           </a>
-          <a href="/my-films">My films</a>
-          {member.role === 'ADMIN' && <a href="/admin">Admin Console</a>}
+          <a href="/my-films">{t('nav.myFilms')}</a>
+          {member.role === 'ADMIN' && <a href="/admin">{t('nav.admin')}</a>}
           <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
             <AccountAvatar profile={member.profile} revision={profileRevision} />
-            <span className="account-email">{member.profile?.displayName || 'Account'}</span>
+            <span className="account-email">{member.profile?.displayName || t('nav.account')}</span>
           </a>
           <button type="button" disabled={pending} onClick={() => void run(async () => {
             await postIdentity('/api/auth/logout')
             window.location.assign('/')
-          })}>{pending ? 'Signing out…' : 'Sign out'}</button>
+          })}>{pending ? t('nav.signingOut') : t('nav.signOut')}</button>
         </>
       )}
+      <LanguageSwitcher />
       {error && <p role="alert">{error}</p>}
     </nav>
   )
 }
 
 export function SignIn({ accountCreated, registrationOpen }: { accountCreated: boolean; registrationOpen: boolean }) {
+  const { t } = useI18n()
   const { pending, error, run } = useIdentityAction()
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -80,16 +84,16 @@ export function SignIn({ accountCreated, registrationOpen }: { accountCreated: b
 
   return (
     <section className="hero">
-      <h1>Sign in</h1>
-      {accountCreated && <p className="notice" role="status">Account created. Sign in with your email and password.</p>}
+      <h1>{t('auth.signInTitle')}</h1>
+      {accountCreated && <p className="notice" role="status">{t('auth.accountCreated')}</p>}
       <form className="account-form" onSubmit={submit}>
-        <label>Email address<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
-        <label>Password<input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>
-        <button disabled={pending}>{pending ? 'Signing in…' : 'Sign in'}</button>
+        <label>{t('auth.email')}<input name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+        <label>{t('auth.password')}<input name="password" type="password" autoComplete="current-password" maxLength={256} required /></label>
+        <button disabled={pending}>{pending ? t('auth.signingIn') : t('auth.signInTitle')}</button>
         {error && <p role="alert">{error}</p>}
         <div className="account-links">
-          {registrationOpen && <a href="/register">Use an invitation</a>}
-          <a href="/reset-password">Forgot your password?</a>
+          {registrationOpen && <a href="/register">{t('auth.useInvitation')}</a>}
+          <a href="/reset-password">{t('auth.forgotPassword')}</a>
         </div>
       </form>
     </section>
@@ -97,6 +101,7 @@ export function SignIn({ accountCreated, registrationOpen }: { accountCreated: b
 }
 
 export function Register() {
+  const { t } = useI18n()
   const [invitation, setInvitation] = useState({ email: '', invitationCode: '' })
   const [tokenRequested, setTokenRequested] = useState(false)
   const { pending, error, setError, run } = useIdentityAction()
@@ -117,7 +122,7 @@ export function Register() {
     const form = new FormData(event.currentTarget)
     const password = field(form, 'password')
     if (password !== field(form, 'confirmPassword')) {
-      setError('The passwords do not match.')
+      setError(t('auth.passwordsMismatch'))
       return
     }
     void run(async () => {
@@ -128,27 +133,27 @@ export function Register() {
 
   return (
     <section className="hero">
-      <h1>{tokenRequested ? 'Verify your email' : 'Join AfterFrame'}</h1>
+      <h1>{tokenRequested ? t('auth.verifyTitle') : t('auth.joinTitle')}</h1>
       {tokenRequested ? (
         <form key="verify" className="account-form" onSubmit={createAccount}>
-          <p role="status">If your invitation is valid, a verification token will arrive in your inbox.</p>
-          <label>Verification token<input name="verificationToken" autoComplete="off" spellCheck={false} maxLength={128} required /></label>
-          <label>Password<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
-          <label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={256} required /></label>
-          <button disabled={pending}>{pending ? 'Creating account…' : 'Create account'}</button>
+          <p role="status">{t('auth.verifySent')}</p>
+          <label>{t('auth.verificationToken')}<input name="verificationToken" autoComplete="off" spellCheck={false} maxLength={128} required /></label>
+          <label>{t('auth.password')}<input name="password" type="password" autoComplete="new-password" maxLength={256} required /></label>
+          <label>{t('auth.confirmPassword')}<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={256} required /></label>
+          <button disabled={pending}>{pending ? t('auth.creatingAccount') : t('auth.createAccount')}</button>
           {error && <p role="alert">{error}</p>}
           <button className="text-button" type="button" disabled={pending} onClick={() => {
             setError('')
             setTokenRequested(false)
-          }}>Change email or request another token</button>
+          }}>{t('auth.changeEmail')}</button>
         </form>
       ) : (
         <form key="invite" className="account-form" onSubmit={requestToken}>
-          <label>Invitation code<input name="invitationCode" defaultValue={invitation.invitationCode} autoComplete="off" spellCheck={false} maxLength={128} required /></label>
-          <label>Email address<input name="email" type="email" defaultValue={invitation.email} autoComplete="email" maxLength={254} required /></label>
-          <button disabled={pending}>{pending ? 'Requesting token…' : 'Send verification email'}</button>
+          <label>{t('auth.invitationCode')}<input name="invitationCode" defaultValue={invitation.invitationCode} autoComplete="off" spellCheck={false} maxLength={128} required /></label>
+          <label>{t('auth.email')}<input name="email" type="email" defaultValue={invitation.email} autoComplete="email" maxLength={254} required /></label>
+          <button disabled={pending}>{pending ? t('auth.requestingToken') : t('auth.sendVerification')}</button>
           {error && <p role="alert">{error}</p>}
-          <a href="/sign-in">Already a member? Sign in</a>
+          <a href="/sign-in">{t('auth.alreadyMember')}</a>
         </form>
       )}
     </section>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { field } from './identity'
+import { useI18n } from './i18n'
 
 export type PageTotals<Item = unknown> = {
   items: readonly Item[]
@@ -21,6 +22,7 @@ function pageHref(params: URLSearchParams, page: number) {
 export function NumberedPagination({ data, params, label, resultsId }: {
   data: PageTotals; params: URLSearchParams; label: string; resultsId: string
 }) {
+  const { t } = useI18n()
   const [jumpError, setJumpError] = useState('')
   const current = data.page + 1
   const last = data.totalPages
@@ -37,7 +39,7 @@ export function NumberedPagination({ data, params, label, resultsId }: {
     const raw = field(new FormData(event.currentTarget), 'pageNumber').trim()
     const page = Number(raw)
     if (!/^\d+$/.test(raw) || !Number.isSafeInteger(page) || page < 1 || page > last) {
-      setJumpError(`Enter a page number from 1 to ${last}.`)
+      setJumpError(t('common.pageJumpError', { last }))
       return
     }
     window.location.assign(href(page))
@@ -46,35 +48,37 @@ export function NumberedPagination({ data, params, label, resultsId }: {
   return (
     <nav className="catalog-pagination" aria-label={label}>
       <div className="catalog-page-links">
-        {current > 1 && <a href={href(Math.min(current - 1, last))}>Previous</a>}
+        {current > 1 && <a href={href(Math.min(current - 1, last))}>{t('common.previous')}</a>}
         {pages.map((page, index) => (
           <span key={page} className={page === 1 || page === last || page === current ? undefined : 'nearby-page'}>
             {index > 0 && page - pages[index - 1] > 1 && <span className="page-gap" aria-hidden="true">…</span>}
-            <a href={href(page)} aria-label={`Page ${page}`} aria-current={page === current ? 'page' : undefined}>{page}</a>
+            <a href={href(page)} aria-label={t('common.pageAria', { page })} aria-current={page === current ? 'page' : undefined}>{page}</a>
           </span>
         ))}
-        {data.hasMore && <a href={href(current + 1)}>Next</a>}
+        {data.hasMore && <a href={href(current + 1)}>{t('common.next')}</a>}
       </div>
       <form className="catalog-page-jump" onSubmit={jump}>
-        <label htmlFor="catalog-page-number">Go to page</label>
+        <label htmlFor="catalog-page-number">{t('common.goToPage')}</label>
         <input id="catalog-page-number" name="pageNumber" inputMode="numeric"
           aria-invalid={jumpError ? true : undefined} aria-describedby={jumpError ? 'catalog-page-error' : undefined}
           onChange={() => setJumpError('')} />
-        <button type="submit">Go</button>
+        <button type="submit">{t('common.go')}</button>
         {jumpError && <p id="catalog-page-error" role="alert">{jumpError}</p>}
       </form>
     </nav>
   )
 }
 
-export function FilmPageSummary({ data, singular = 'film', plural = 'films' }: {
+export function FilmPageSummary({ data, singular, plural }: {
   data: PageTotals; singular?: string; plural?: string
 }) {
+  const { t, formatNumber } = useI18n()
   if (!data.totalItems) return null
+  const unit = data.totalItems === 1 ? (singular ?? t('common.filmSingular')) : (plural ?? t('common.filmPlural'))
   return (
     <p className="catalog-page-summary">
-      {data.totalItems.toLocaleString('en')} {data.totalItems === 1 ? singular : plural}
-      {data.items.length > 0 && ` · Page ${data.page + 1} of ${data.totalPages}`}
+      {formatNumber(data.totalItems)} {unit}
+      {data.items.length > 0 && t('common.pageOf', { page: data.page + 1, total: data.totalPages })}
     </p>
   )
 }
