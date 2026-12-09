@@ -3,12 +3,12 @@ import type { MessageKey } from './en'
 export const esMxMessages: Record<MessageKey, string> = {
   // Navigation & chrome
   'nav.aria': 'Cuenta y catálogo',
-  'nav.catalog': 'Catálogo de películas',
+  'nav.catalog': 'Catálogo',
   'nav.recommendations': 'Recomendaciones',
   'nav.myFilms': 'Mis películas',
   'nav.myDirectors': 'Dirección',
   'nav.friends': 'Amistades',
-  'nav.admin': 'Panel de administración',
+  'nav.admin': 'Admin',
   'nav.account': 'Cuenta',
   'nav.signIn': 'Iniciar sesión',
   'nav.signOut': 'Cerrar sesión',

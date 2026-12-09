@@ -408,10 +408,11 @@ button:disabled { cursor: wait; opacity: 0.75; }
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 0.6rem 1rem;
+  gap: 0.5rem 0.85rem;
   min-width: 0;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
+.account-nav > a, .account-nav > button { white-space: nowrap; }
 .account-email {
   min-width: 0;
   max-width: 15rem;
@@ -469,12 +470,13 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .film-list h3 { margin: 0; font: 500 1.35rem / 1.3 Georgia, serif; }
 .film-list p { margin: 0.3rem 0 0; color: var(--muted); }
 .film-list .film-meta {
-  display: grid;
-  grid-template-columns: 7rem 1fr;
-  gap: 0.4rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1.25rem;
   font-size: 0.95rem;
 }
-.film-status { grid-column: 1 / -1; color: var(--accent); }
+.film-status { flex-basis: 100%; color: var(--accent); }
 .imdb-rating { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 500; }
 .user-rating { color: #f6c453; font-variant-numeric: tabular-nums; font-weight: 600; }
 
