@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Profile("local-db & !wikidata-import & !bootstrap-admin")
 class AiRecommendationCurator {
     private static final int CANDIDATE_POOL_SIZE = 25;
+    private static final int ASK_CANDIDATE_POOL_SIZE = 30;
     private static final int TASTE_PROFILE_LIMIT = 15;
     private final CatalogQueries catalog;
     private final JdbcClient jdbc;
@@ -115,7 +116,8 @@ class AiRecommendationCurator {
         }
         var filters = parsed.filters();
         var candidates = catalog.askCandidates(owner, filters.maxRuntimeMinutes(), filters.minYear(),
-                filters.maxYear(), filters.languages(), filters.countries(), filters.keywords(), CANDIDATE_POOL_SIZE);
+                filters.maxYear(), filters.languages(), filters.countries(), filters.keywords(),
+                filters.suggestedTitles(), ASK_CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
             return new AskResponse(filters, List.of(), Map.of(),
                     "No unwatched films in the catalog match all of your constraints.");

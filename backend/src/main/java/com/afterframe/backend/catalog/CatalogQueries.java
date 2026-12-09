@@ -357,15 +357,24 @@ public class CatalogQueries {
 
     public List<FilmSummary> askCandidates(long owner, Integer maxRuntimeMinutes, Integer minYear, Integer maxYear,
                                            List<String> languages, List<String> countries,
-                                           List<String> keywords, int limit) {
+                                           List<String> keywords, List<String> suggestedTitles, int limit) {
         String[] normalizedLanguages = normalizeTerms(languages, 3);
         String[] normalizedCountries = normalizeTerms(countries, 3);
         String[] normalizedKeywords = normalizeTerms(keywords, 5);
+        String[] normalizedTitles = normalizeTerms(suggestedTitles, 20);
         var films = jdbc.sql("""
                 WITH kw AS (
                     SELECT unnest(CAST(:keywords AS text[])) AS term
                 ), matched AS (
                     SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
+                           (cardinality(CAST(:suggestedTitles AS text[])) > 0 AND (
+                               lower(m.title) = ANY(CAST(:suggestedTitles AS text[]))
+                               OR lower(coalesce(m.original_title, '')) = ANY(CAST(:suggestedTitles AS text[]))
+                               OR EXISTS (
+                                   SELECT 1 FROM movie_title_variants vt
+                                   WHERE vt.movie_id = m.id AND lower(vt.title) = ANY(CAST(:suggestedTitles AS text[]))
+                               )
+                           )) AS title_suggested,
                            (SELECT count(DISTINCT kw.term) FROM kw
                             WHERE strpos(lower(m.title), kw.term) > 0
                                OR strpos(lower(coalesce(m.original_title, '')), kw.term) > 0
@@ -411,7 +420,7 @@ public class CatalogQueries {
                 )
                 SELECT id, wikidata_qid, title, original_title, year, runtime_minutes
                 FROM matched
-                ORDER BY keyword_hits DESC, quality_score DESC, id ASC
+                ORDER BY title_suggested DESC, keyword_hits DESC, quality_score DESC, id ASC
                 LIMIT :limit
                 """)
                 .param("owner", owner)
@@ -421,6 +430,7 @@ public class CatalogQueries {
                 .param("languages", normalizedLanguages)
                 .param("countries", normalizedCountries)
                 .param("keywords", normalizedKeywords)
+                .param("suggestedTitles", normalizedTitles)
                 .param("limit", limit)
                 .query(this::readFilm)
                 .list();
