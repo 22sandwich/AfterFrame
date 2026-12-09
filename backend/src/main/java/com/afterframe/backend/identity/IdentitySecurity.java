@@ -74,7 +74,9 @@ class IdentitySecurity {
                                 "/api/me/movies/{movieId}/note").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/me/movies/{movieId}/rating",
                                 "/api/me/movies/{movieId}/note").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/me/directors/{id}/movies").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/me/directors/{id}/movies",
+                                "/api/me/director-affinity").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/me/director-affinity/preferences").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/recommendations/candidates",
                                 "/api/me/recommendations/curated",
                                 "/api/me/recommendations/interpret").authenticated()

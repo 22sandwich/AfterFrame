@@ -1926,6 +1926,62 @@ class MemberSessionTest {
         }
     }
 
+    @Test
+    void memberCanViewDirectorAffinityAndToggleIndependentPreferences() throws Exception {
+        try (var guest = new Browser(); var member = new Browser()) {
+            assertEquals(401, guest.get("/api/me/director-affinity").statusCode());
+            var login = member.login("candidate-viewer@example.test", PASSWORD, member.csrf());
+            assertEquals(200, login.statusCode());
+            long owner = json.readTree(login.body()).path("id").longValue();
+
+            // Initially empty with default preferences (navVisible=true, shareVisible=false).
+            var empty = member.get("/api/me/director-affinity");
+            assertEquals(200, empty.statusCode(), empty::body);
+            var emptyBody = json.readTree(empty.body());
+            assertEquals(3, emptyBody.path("qualifiedThreshold").intValue());
+            assertTrue(emptyBody.path("preferences").path("navVisible").booleanValue());
+            assertFalse(emptyBody.path("preferences").path("shareVisible").booleanValue());
+
+            // Rate one film on director 1 (unqualified < 3) with 5.0 stars; confirm it appears with sample size 1.
+            jdbc.update("""
+                    INSERT INTO movie_ratings (user_id, movie_id, half_stars) VALUES (?, 1, 10)
+                    ON CONFLICT (user_id, movie_id) DO UPDATE SET half_stars = EXCLUDED.half_stars
+                    """, owner);
+            var populated = member.get("/api/me/director-affinity");
+            assertEquals(200, populated.statusCode(), populated::body);
+            var items = json.readTree(populated.body()).path("items");
+            assertFalse(items.isEmpty());
+            assertEquals(1, items.get(0).path("ratedFilmCount").intValue());
+            assertFalse(items.get(0).path("qualified").booleanValue());
+
+            // Toggle navVisible independently without changing shareVisible.
+            var hideNav = member.write("PUT", "/api/me/director-affinity/preferences",
+                    Map.of("navVisible", false), member.csrf());
+            assertEquals(200, hideNav.statusCode(), hideNav::body);
+            assertFalse(json.readTree(hideNav.body()).path("navVisible").booleanValue());
+            assertFalse(json.readTree(hideNav.body()).path("shareVisible").booleanValue());
+
+            // Toggle shareVisible independently without changing navVisible.
+            var enableShare = member.write("PUT", "/api/me/director-affinity/preferences",
+                    Map.of("shareVisible", true), member.csrf());
+            assertEquals(200, enableShare.statusCode(), enableShare::body);
+            assertFalse(json.readTree(enableShare.body()).path("navVisible").booleanValue());
+            assertTrue(json.readTree(enableShare.body()).path("shareVisible").booleanValue());
+
+            // Session profile reflects updated independent preferences.
+            var sessionProfile = json.readTree(member.get("/api/auth/session").body()).path("profile");
+            assertFalse(sessionProfile.path("directorRankingNavVisible").booleanValue());
+            assertTrue(sessionProfile.path("directorRankingShareVisible").booleanValue());
+
+            // Empty preference payload rejected with 400.
+            assertEquals(400, member.write("PUT", "/api/me/director-affinity/preferences",
+                    Map.of(), member.csrf()).statusCode());
+        } finally {
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 1");
+            jdbc.update("UPDATE users SET director_ranking_nav_visible = true, director_ranking_share_visible = false");
+        }
+    }
+
     private static long watchlistFixtureFilm(long id, String label, Integer runtime, long director) {
         jdbc.update("INSERT INTO movies (id, title, runtime_minutes) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?)",
                 id, "Watchlist fixture " + label, runtime);

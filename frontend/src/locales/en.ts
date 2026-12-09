@@ -4,6 +4,7 @@ export const enMessages = {
   'nav.catalog': 'Film catalog',
   'nav.recommendations': 'Recommendations',
   'nav.myFilms': 'My films',
+  'nav.myDirectors': 'Directors',
   'nav.admin': 'Admin Console',
   'nav.account': 'Account',
   'nav.signIn': 'Sign in',
@@ -231,6 +232,26 @@ export const enMessages = {
   'privacy.manageBody2': 'During the invited trial, to request full account and private-data deletion, contact the AfterFrame administrator who invited you. Removed records are deleted from active tables and expire from database backups as backup retention rolls over.',
   'privacy.sourcesHeading': 'Catalog sources and imagery',
   'privacy.sourcesBody': 'Film and director facts are sourced from Wikidata (CC0) with source links shown on each catalog page. Ratings and poster/portrait imagery are attributed to IMDb and TMDB, with text covers shown when imagery is unavailable.',
+
+  // Director Affinity (AF2-05)
+  'affinity.title': 'Director affinity',
+  'affinity.subtitle': 'Ranked by your ratings of each director’s films. These averages reflect your ratings of their works, not personal endorsement.',
+  'affinity.signInPrompt': ' to view your director ranking.',
+  'affinity.loading': 'Loading your director ranking…',
+  'affinity.loadError': 'Your director ranking could not be loaded.',
+  'affinity.empty': 'Rate a few films on their detail pages to build your personal director ranking.',
+  'affinity.qualifiedHeading': 'Top ranked directors ({threshold}+ rated films)',
+  'affinity.smallSampleHeading': 'Fewer than {threshold} rated films',
+  'affinity.smallSampleNote': 'Small sample — rate more films by these directors for a stronger signal.',
+  'affinity.averageOutOfFive': '{avg} / 5',
+  'affinity.ratedCountSingular': '{count} rated film',
+  'affinity.ratedCountPlural': '{count} rated films',
+  'affinity.prefsHeading': 'Navigation & sharing settings',
+  'affinity.navVisibleLabel': 'Show “Directors” link in the top navigation bar',
+  'affinity.navVisibleHint': 'Hiding the link does not change sharing permissions or disable this page.',
+  'affinity.shareVisibleLabel': 'Allow friends to view my director-work ranking (off by default)',
+  'affinity.shareVisibleHint': 'Independent from navigation visibility. Only aggregate averages and counts are ever shared.',
+  'affinity.prefsSaved': 'Preferences updated.',
 } as const
 
 export type MessageKey = keyof typeof enMessages

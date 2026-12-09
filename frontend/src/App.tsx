@@ -23,6 +23,7 @@ import { PrivacyNotice } from './PrivacyNotice'
 import { RecommendationPromptForm } from './RecommendationPromptForm'
 import type { AskResult } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
+import { DirectorAffinityPage } from './DirectorAffinity'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -776,6 +777,7 @@ export function App() {
   }
   else if (pathname === '/recommendations') page = <RecommendationsPage params={params} />
   else if (pathname === '/my-films') page = <MyFilms params={params} />
+  else if (pathname === '/my-directors') page = <DirectorAffinityPage />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
   else page = <section className="hero"><h1>{t('site.notFoundTitle')}</h1><a href="/">{t('site.returnCatalog')}</a></section>

@@ -54,6 +54,11 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
             {t('nav.recommendations')}
           </a>
           <a href="/my-films">{t('nav.myFilms')}</a>
+          {member.profile?.directorRankingNavVisible !== false && (
+            <a href="/my-directors" aria-current={window.location.pathname === '/my-directors' ? 'page' : undefined}>
+              {t('nav.myDirectors')}
+            </a>
+          )}
           {member.role === 'ADMIN' && <a href="/admin">{t('nav.admin')}</a>}
           <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
             <AccountAvatar profile={member.profile} revision={profileRevision} />
