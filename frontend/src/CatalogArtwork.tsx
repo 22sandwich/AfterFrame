@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useI18n } from './i18n'
 
 type ReviewedArtwork = {
   image: string
@@ -10,6 +11,7 @@ type ReviewedArtwork = {
 }
 
 export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: string; portraitUrl?: string | null }) {
+  const { t } = useI18n()
   const [asset, setAsset] = useState<ReviewedArtwork>()
   const [failedImage, setFailedImage] = useState<string>()
 
@@ -47,7 +49,7 @@ export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: 
   if (asset && failedImage !== asset.image) {
     return (
       <figure className="catalog-artwork director-portrait">
-        <img src={asset.image} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
+        <img src={asset.image} alt={t('director.portraitAlt', { name })} loading="lazy" decoding="async" onError={() => setFailedImage(asset.image)} />
         <figcaption>
           <a href={asset.sourceUrl}>{asset.author}</a>{' · '}
           <a href={asset.licenseUrl}>{asset.license}</a>
@@ -60,7 +62,7 @@ export function DirectorPortrait({ id, name, portraitUrl }: { id: number; name: 
   if (portraitUrl && failedImage !== portraitUrl) {
     return (
       <figure className="catalog-artwork director-portrait">
-        <img src={portraitUrl} alt={`Portrait of ${name}`} loading="lazy" decoding="async" onError={() => setFailedImage(portraitUrl)} />
+        <img src={portraitUrl} alt={t('director.portraitAlt', { name })} loading="lazy" decoding="async" onError={() => setFailedImage(portraitUrl)} />
       </figure>
     )
   }

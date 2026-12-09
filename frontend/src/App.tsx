@@ -13,7 +13,7 @@ import { AdminSystem } from './AdminSystem'
 import { AdminAiUsage } from './AdminAiUsage'
 import { AdminAssets } from './AdminAssets'
 import { AdminCatalogImports } from './AdminCatalogImports'
-import { FilmViewingRecord, MyFilms, RecentWatchedFilms, statusLabels, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
+import { FilmViewingRecord, MyFilms, RecentWatchedFilms, usePrivateRecord, viewingStatus, ViewingStatusFilters } from './ViewingRecords'
 import { FilmJournal, ratings } from './FilmJournal'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
 import type { PageTotals } from './FilmPagination'
@@ -25,6 +25,7 @@ import type { AskResult } from './RecommendationPromptForm'
 import { DirectorPortrait } from './CatalogArtwork'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
+import { useI18n } from './i18n'
 
 type Director = { id: number; name: string; wikidataQid?: string | null; portraitUrl?: string | null }
 type Film = {
@@ -69,9 +70,8 @@ type CatalogState<T> =
   | { status: 'ready'; data: T }
   | { status: 'error'; message: string; retryable: boolean }
 
-const unavailable = 'The catalog is temporarily unavailable. Please try again.'
-
 function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children: (data: T) => ReactNode }) {
+  const { t } = useI18n()
   const [attempt, retry] = useState(0)
   const [state, setState] = useState<CatalogState<T>>({ status: 'loading' })
 
@@ -92,7 +92,9 @@ function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children:
           if (controller.signal.aborted) return
           setState({
             status: 'error',
-            message: response.status >= 500 ? unavailable : detail ?? 'The catalog request could not be completed.',
+            message: response.status >= 500 ? t('common.catalogLoadError')
+              : response.status === 404 ? t('common.catalogNotFound')
+              : detail ?? t('common.catalogLoadError'),
             retryable: response.status >= 500,
           })
           return
@@ -100,14 +102,14 @@ function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children:
         const data: T = await response.json()
         if (!controller.signal.aborted) setState({ status: 'ready', data })
       } catch {
-        if (!controller.signal.aborted) setState({ status: 'error', message: unavailable, retryable: true })
+        if (!controller.signal.aborted) setState({ status: 'error', message: t('common.catalogLoadError'), retryable: true })
       }
     }
     void load()
     return () => controller.abort()
-  }, [endpoint, attempt])
+  }, [endpoint, attempt, t])
 
-  if (state.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
+  if (state.status === 'loading') return <p className="notice" role="status">{t('common.loadingCatalog')}</p>
   if (state.status === 'error') {
     return (
       <div className="notice">
@@ -117,7 +119,7 @@ function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children:
             setState({ status: 'loading' })
             retry(value => value + 1)
           }}>
-            Try again
+            {t('common.tryAgain')}
           </button>
         )}
       </div>
@@ -127,7 +129,8 @@ function CatalogRequest<T>({ endpoint, children }: { endpoint: string; children:
 }
 
 function DirectorLinks({ directors }: { directors: Director[] }) {
-  if (!directors.length) return <span>Director unknown</span>
+  const { t } = useI18n()
+  if (!directors.length) return <span>{t('common.directorUnknown')}</span>
   return directors.map((director, index) => (
     <span key={director.id}>
       {index > 0 && ', '}
@@ -137,6 +140,7 @@ function DirectorLinks({ directors }: { directors: Director[] }) {
 }
 
 function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: FilmStatuses }) {
+  const { t } = useI18n()
   return (
     <ul className="film-list">
       {films.map(film => {
@@ -148,10 +152,10 @@ function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: Film
               {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
             </div>
             <p className="film-meta">
-              <span>{film.year ?? 'Year unknown'}</span>
+              <span>{film.year ?? t('common.yearUnknown')}</span>
               <span><DirectorLinks directors={film.directors} /></span>
               {film.imdbRating != null && <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span>}
-              {status && <span className="film-status">{statusLabels[status]}</span>}
+              {status && <span className="film-status">{status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}</span>}
             </p>
           </li>
         )
@@ -163,6 +167,7 @@ function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: Film
 function FilmCard({ film, heading: Heading = 'h2', children }: {
   film: Film; heading?: 'h2' | 'h3'; children?: ReactNode
 }) {
+  const { t } = useI18n()
   const [posterFailed, setPosterFailed] = useState(false)
   const showPoster = Boolean(film.posterUrl) && !posterFailed
   return (
@@ -176,7 +181,7 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
         <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
         <div className="recommendation-details">
           <p>
-            {film.year ?? 'Year unknown'} · {film.runtimeMinutes === null ? 'Runtime unknown' : `${film.runtimeMinutes} min`}
+            {film.year ?? t('common.yearUnknown')} · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
           </p>
           <p><DirectorLinks directors={film.directors} /></p>
@@ -188,11 +193,12 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
 }
 
 function FilmDetailPoster({ title, posterUrl }: { title: string; posterUrl?: string | null }) {
+  const { t } = useI18n()
   const [failed, setFailed] = useState(false)
   if (!posterUrl || failed) return null
   return (
     <figure className="catalog-artwork film-detail-poster">
-      <img src={posterUrl} alt={`${title} poster`} decoding="async" onError={() => setFailed(true)} />
+      <img src={posterUrl} alt={t('film.posterAlt', { title })} decoding="async" onError={() => setFailed(true)} />
     </figure>
   )
 }
@@ -205,6 +211,7 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
   qualityPrior?: QualityPriorEvidence
   runtimeLimit: number | null
 }) {
+  const { t } = useI18n()
   const director = film.directors.find(item => item.id === evidence?.directorId)
   const watchlistDirector = film.directors.find(item => item.id === watchlistDirectorId)
   const fitsRuntime = runtimeLimit !== null && film.runtimeMinutes !== null && film.runtimeMinutes <= runtimeLimit
@@ -212,23 +219,27 @@ function RecommendationCard({ film, evidence, watchlistDirectorId, featureEviden
   return (
     <FilmCard film={film}>
       <div className="recommendation-reason">
-        {fitsRuntime && <p>Fits your {runtimeLimit}-minute limit.</p>}
+        {fitsRuntime && <p>{t('rec.fitsRuntime', { limit: runtimeLimit! })}</p>}
         {director && evidence && (
-          <p>Your ratings of {evidence.ratedFilmCount} other {evidence.ratedFilmCount === 1 ? 'film' : 'films'} by{' '}
-            <a href={`/directors/${director.id}`}>{director.name}</a> helped rank this film.</p>
+          <p>{t('rec.directorEvidencePrefix', {
+            count: evidence.ratedFilmCount,
+            unit: evidence.ratedFilmCount === 1 ? t('common.filmSingular') : t('common.filmPlural'),
+          })}<a href={`/directors/${director.id}`}>{director.name}</a>{t('rec.directorEvidenceSuffix')}</p>
         )}
         {featureEvidence && (
-          <p>Matches your ratings for {featureEvidence.label} ({featureEvidence.matchedFilmCount}{' '}
-            {featureEvidence.matchedFilmCount === 1 ? 'rated film' : 'rated films'}).</p>
+          <p>{t('rec.featureEvidence', {
+            label: featureEvidence.label,
+            count: featureEvidence.matchedFilmCount,
+            unit: featureEvidence.matchedFilmCount === 1 ? t('rec.ratedFilmSingular') : t('rec.ratedFilmPlural'),
+          })}</p>
         )}
         {watchlistDirector && (
-          <p>Moved up because another film by <a href={`/directors/${watchlistDirector.id}`}>{watchlistDirector.name}</a>{' '}
-            is on your watchlist.</p>
+          <p>{t('rec.watchlistPrefix')}<a href={`/directors/${watchlistDirector.id}`}>{watchlistDirector.name}</a>{t('rec.watchlistSuffix')}</p>
         )}
         {qualityPrior && (
-          <p>Widely acclaimed (IMDb {qualityPrior.averageRating.toFixed(1)}).</p>
+          <p>{t('rec.qualityPrior', { rating: qualityPrior.averageRating.toFixed(1) })}</p>
         )}
-        {!hasReason && <p>Unwatched in your records.</p>}
+        {!hasReason && <p>{t('rec.unwatchedFallback')}</p>}
       </div>
     </FilmCard>
   )
@@ -238,6 +249,7 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
   maxRuntime: string
   onVisibleIds: (ids: readonly number[]) => void
 }) {
+  const { t } = useI18n()
   const query = maxRuntime ? `?${new URLSearchParams({ maxRuntimeMinutes: maxRuntime })}` : ''
   const initial = usePrivateRecord<CuratedRecommendations>(`/api/me/recommendations/curated${query}`, 20000)
   const [override, setOverride] = useState<CuratedRecommendations | null>(null)
@@ -275,15 +287,13 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
     <section className="catalog-section" aria-labelledby="ai-curated-heading">
       <div className="curated-header">
         <div>
-          <h2 id="ai-curated-heading">AI curated for you</h2>
+          <h2 id="ai-curated-heading">{t('rec.curatedHeading')}</h2>
           <p className="catalog-page-summary">
-            {data.cached
-              ? 'Cached for your current watchlist and ratings.'
-              : 'Freshly curated from your top catalog matches.'}
+            {data.cached ? t('rec.curatedCached') : t('rec.curatedFresh')}
           </p>
         </div>
         <button type="button" className="text-button" disabled={pending} onClick={refresh}>
-          {pending ? 'Refreshing…' : 'Refresh AI picks'}
+          {pending ? t('rec.refreshing') : t('rec.refreshPicks')}
         </button>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
@@ -303,12 +313,13 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
 }
 
 function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onClear: () => void }) {
+  const { t } = useI18n()
   const { filters, items, reasons, notice, prompt } = result
   const chips: string[] = []
-  if (filters.maxRuntimeMinutes !== null) chips.push(`≤ ${filters.maxRuntimeMinutes} min`)
+  if (filters.maxRuntimeMinutes !== null) chips.push(`≤ ${t('common.minutes', { minutes: filters.maxRuntimeMinutes })}`)
   if (filters.minYear !== null && filters.maxYear !== null) chips.push(`${filters.minYear}–${filters.maxYear}`)
-  else if (filters.minYear !== null) chips.push(`From ${filters.minYear}`)
-  else if (filters.maxYear !== null) chips.push(`Up to ${filters.maxYear}`)
+  else if (filters.minYear !== null) chips.push(t('rec.askFromYear', { year: filters.minYear }))
+  else if (filters.maxYear !== null) chips.push(t('rec.askUpToYear', { year: filters.maxYear }))
   if (filters.languages?.length) chips.push(filters.languages.join(', '))
   if (filters.countries?.length) chips.push(filters.countries.join(', '))
   if (filters.keywords.length) chips.push(filters.keywords.join(', '))
@@ -317,10 +328,10 @@ function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onCle
     <section className="catalog-section" aria-labelledby="ai-ask-results-heading">
       <div className="curated-header">
         <div>
-          <h2 id="ai-ask-results-heading">Matches for “{prompt}”</h2>
-          {chips.length > 0 && <p className="catalog-page-summary">Filters: {chips.join(' · ')}</p>}
+          <h2 id="ai-ask-results-heading">{t('rec.askHeading', { prompt })}</h2>
+          {chips.length > 0 && <p className="catalog-page-summary">{t('rec.askFilters', { filters: chips.join(' · ') })}</p>}
         </div>
-        <button type="button" className="text-button" onClick={onClear}>Clear results</button>
+        <button type="button" className="text-button" onClick={onClear}>{t('rec.askClear')}</button>
       </div>
       {notice && <p className="notice" role="status">{notice}</p>}
       {items.length > 0 && (
@@ -341,6 +352,7 @@ function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onCle
 }
 
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
+  const { t } = useI18n()
   const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
   const page = params.get('page')
   const isFirstPage = page === null || page === '0'
@@ -365,25 +377,25 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   return (
     <>
       <section className="hero">
-        <h1>Recommendations</h1>
+        <h1>{t('rec.title')}</h1>
         {state.status === 'ready' && <RecommendationPromptForm<Film> onAskResult={setAskResult} />}
         {(state.status === 'ready' || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
             <label>
-              <span>Maximum runtime (minutes)</span>
+              <span>{t('rec.maxRuntime')}</span>
               <input name="maxRuntimeMinutes" type="number" min="1" max="2147483647" step="1"
-                defaultValue={maxRuntime} placeholder="No limit" />
+                defaultValue={maxRuntime} placeholder={t('rec.noLimit')} />
             </label>
-            <button>Apply filter</button>
-            {maxRuntime && <a href="/recommendations">Clear filter</a>}
+            <button>{t('rec.applyFilter')}</button>
+            {maxRuntime && <a href="/recommendations">{t('rec.clearFilter')}</a>}
           </form>
         )}
-        {state.status === 'guest' && <p className="notice"><a href="/sign-in">Sign in</a> to see your recommendations.</p>}
-        {state.status === 'loading' && <p className="notice" role="status">Loading recommendations…</p>}
+        {state.status === 'guest' && <p className="notice"><a href="/sign-in">{t('nav.signIn')}</a>{t('rec.signInPrompt')}</p>}
+        {state.status === 'loading' && <p className="notice" role="status">{t('rec.loading')}</p>}
         {state.status === 'error' && (
           <div className="notice">
-            <p role="alert">Recommendations could not be loaded.</p>
-            <button type="button" onClick={() => window.location.reload()}>Try again</button>
+            <p role="alert">{t('rec.loadError')}</p>
+            <button type="button" onClick={() => window.location.reload()}>{t('common.tryAgain')}</button>
           </div>
         )}
       </section>
@@ -392,8 +404,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
         <CuratedRecommendationsSection maxRuntime={maxRuntime} onVisibleIds={setCuratedIds} />
       )}
       {result && (
-        <section id="recommendation-results" className="catalog-section" aria-label="Recommended films">
-          {curatedIdSet && curatedIdSet.size > 0 && <h2>More recommendations</h2>}
+        <section id="recommendation-results" className="catalog-section" aria-label={t('rec.sectionAria')}>
+          {curatedIdSet && curatedIdSet.size > 0 && <h2>{t('rec.moreHeading')}</h2>}
           <FilmPageSummary data={result} />
           {visibleCatalogItems.length ? (
             <ul className="recommendation-grid">
@@ -407,12 +419,10 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
             </ul>
           ) : (
             <p className="notice" role="status">{result.totalItems > 0
-              ? (curatedIdSet && curatedIdSet.size > 0
-                ? 'All top recommendations on this page are shown in AI curated for you above.'
-                : 'No recommendations on this page.')
-              : maxRuntime ? 'No unwatched films fit this runtime limit.' : 'No unwatched films are available in the catalog.'}</p>
+              ? (curatedIdSet && curatedIdSet.size > 0 ? t('rec.allInCurated') : t('rec.noneOnPage'))
+              : maxRuntime ? t('rec.noneFitRuntime') : t('rec.noneAvailable')}</p>
           )}
-          <NumberedPagination data={result} params={filters} label="Recommendation pages" resultsId="recommendation-results" />
+          <NumberedPagination data={result} params={filters} label={t('rec.pagesAria')} resultsId="recommendation-results" />
         </section>
       )}
     </>
@@ -420,10 +430,11 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
 }
 
 function Sources({ sources }: { sources: Source[] }) {
+  const { t } = useI18n()
   if (!sources.length) return null
   return (
-    <section className="sources" aria-label="Sources">
-      <h2>Sources</h2>
+    <section className="sources" aria-label={t('common.sources')}>
+      <h2>{t('common.sources')}</h2>
       <ul>
         {sources.map(source => (
           <li key={`${source.provider}-${source.itemId}`}>
@@ -437,6 +448,7 @@ function Sources({ sources }: { sources: Source[] }) {
 }
 
 function SearchPage({ params }: { params: URLSearchParams }) {
+  const { t } = useI18n()
   const query = params.get('query')?.trim() ?? ''
   const year = params.get('year') ?? ''
   const page = params.get('page')
@@ -451,40 +463,40 @@ function SearchPage({ params }: { params: URLSearchParams }) {
   return (
     <>
       <section className="hero">
-        <h1>Find a film</h1>
-        <form className="search-form" action="/" method="get" role="search" aria-label="Film catalog">
+        <h1>{t('search.title')}</h1>
+        <form className="search-form" action="/" method="get" role="search" aria-label={t('search.aria')}>
           <label>
-            <span>Film title</span>
-            <input name="query" type="search" defaultValue={query} required placeholder="e.g. Inception" />
+            <span>{t('search.filmTitle')}</span>
+            <input name="query" type="search" defaultValue={query} required placeholder={t('search.placeholder')} />
           </label>
           <label>
-            <span>Year <small>(optional)</small></span>
+            <span>{t('search.year')} <small>{t('search.optional')}</small></span>
             <input name="year" type="number" min="1" max="2147483647" defaultValue={year} placeholder="2010" />
           </label>
-          <button>Search</button>
+          <button>{t('common.search')}</button>
         </form>
       </section>
       {query ? (
-        <section id="catalog-results" className="catalog-section" aria-label="Search results">
-          <h2>Search results</h2>
+        <section id="catalog-results" className="catalog-section" aria-label={t('search.resultsHeading')}>
+          <h2>{t('search.resultsHeading')}</h2>
           <CatalogRequest<CountedFilmPage> endpoint={`/api/movies?${endpoint}`}>
             {data => (
               <>
                 <FilmPageSummary data={data} />
                 {data.items.length ? <FilmList films={data.items} /> : (
-                  <p className="notice" role="status">{data.page > 0 ? 'No films on this page.' : 'No films match your search.'}</p>
+                  <p className="notice" role="status">{data.page > 0 ? t('search.noFilmsOnPage') : t('search.noMatches')}</p>
                 )}
-                <NumberedPagination data={data} params={params} label="Catalog pages" resultsId="catalog-results" />
+                <NumberedPagination data={data} params={params} label={t('search.catalogPagesAria')} resultsId="catalog-results" />
               </>
             )}
           </CatalogRequest>
         </section>
       ) : params.has('query') ? (
-        <p className="notice" role="alert">Enter a film title to search.</p>
+        <p className="notice" role="alert">{t('search.enterTitle')}</p>
       ) : (
         <>
           <section id="catalog-results" className="catalog-section" aria-labelledby="browse-films">
-            <h2 id="browse-films">Browse all films</h2>
+            <h2 id="browse-films">{t('search.browseHeading')}</h2>
             <CatalogRequest<CountedFilmPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
               {data => (
                 <>
@@ -493,8 +505,8 @@ function SearchPage({ params }: { params: URLSearchParams }) {
                     <ul className="catalog-grid">
                       {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
                     </ul>
-                  ) : <p className="notice" role="status">{data.totalItems ? 'No films on this page.' : 'The catalog has no films yet.'}</p>}
-                  <NumberedPagination data={data} params={params} label="Catalog pages" resultsId="catalog-results" />
+                  ) : <p className="notice" role="status">{data.totalItems ? t('search.noFilmsOnPage') : t('search.catalogEmpty')}</p>}
+                  <NumberedPagination data={data} params={params} label={t('search.catalogPagesAria')} resultsId="catalog-results" />
                 </>
               )}
             </CatalogRequest>
@@ -509,16 +521,17 @@ function SearchPage({ params }: { params: URLSearchParams }) {
 type OnboardingSelection = { movieId: number; title: string; status: ViewingStatus; rating: number | null }
 
 function OnboardingPage() {
+  const { t } = useI18n()
   const member = usePrivateRecord<Member>('/api/auth/session')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<OnboardingSelection[]>([])
   const { pending, error, run } = useIdentityAction()
 
-  if (member.status === 'loading') return <p className="notice" role="status">Loading your account…</p>
-  if (member.status === 'guest') return <p className="notice"><a href="/sign-in">Sign in</a> to choose films.</p>
-  if (member.status === 'error') return <p className="notice" role="alert">Your account could not be loaded.</p>
+  if (member.status === 'loading') return <p className="notice" role="status">{t('onboarding.loading')}</p>
+  if (member.status === 'guest') return <p className="notice"><a href="/sign-in">{t('nav.signIn')}</a>{t('onboarding.signInPrompt')}</p>
+  if (member.status === 'error') return <p className="notice" role="alert">{t('onboarding.loadError')}</p>
   if (member.status !== 'ready' || !member.data?.onboardingPending) {
-    return <p className="notice"><a href="/">Go to the film catalog</a></p>
+    return <p className="notice"><a href="/">{t('onboarding.goCatalog')}</a></p>
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -545,14 +558,14 @@ function OnboardingPage() {
   const endpoint = query ? `/api/movies?${new URLSearchParams({ query, size: '12' })}` : '/api/movies/browse'
   return (
     <section className="hero">
-      <h1>Start with a few films</h1>
-      <p>Choose three to five films you’ve watched or want to watch. You can skip this step.</p>
+      <h1>{t('onboarding.title')}</h1>
+      <p>{t('onboarding.subtitle')}</p>
       <form className="account-form" onSubmit={search}>
-        <label>Film title<input name="query" type="search" required maxLength={120} disabled={pending} /></label>
-        <button disabled={pending}>Search</button>
+        <label>{t('search.filmTitle')}<input name="query" type="search" required maxLength={120} disabled={pending} /></label>
+        <button disabled={pending}>{t('common.search')}</button>
       </form>
-      <section className="catalog-section" aria-label={query ? 'Search results' : 'Films to choose from'}>
-        <h2>{query ? 'Search results' : 'Browse films'}</h2>
+      <section className="catalog-section" aria-label={query ? t('search.resultsHeading') : t('onboarding.filmsToChooseAria')}>
+        <h2>{query ? t('search.resultsHeading') : t('onboarding.browseFilms')}</h2>
         <CatalogRequest<FilmPage> key={endpoint} endpoint={endpoint}>
           {data => data.items.length ? (
             <ul className="film-list">
@@ -563,29 +576,29 @@ function OnboardingPage() {
                     <div>
                       <h3>{film.title}</h3>
                       <p>
-                        {film.year ?? 'Year unknown'}
+                        {film.year ?? t('common.yearUnknown')}
                         {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
                       </p>
                     </div>
                     <div className="onboarding-controls">
-                      <label>Status
-                        <select aria-label={`Status for ${film.title}`} value={choice?.status ?? ''} disabled={pending}
+                      <label>{t('viewing.status')}
+                        <select aria-label={`${t('viewing.status')}: ${film.title}`} value={choice?.status ?? ''} disabled={pending}
                           onChange={event => select(film, viewingStatus(event.currentTarget.value))}>
-                          <option value="">Select status</option>
-                          <option value="WATCHED">Watched</option>
-                          <option value="WATCHLIST">Want to watch</option>
+                          <option value="">{t('onboarding.selectStatus')}</option>
+                          <option value="WATCHED">{t('common.watched')}</option>
+                          <option value="WATCHLIST">{t('common.wantToWatch')}</option>
                         </select>
                       </label>
                       {choice?.status === 'WATCHED' && (
-                        <label>Rating (optional)
-                          <select aria-label={`Rating for ${film.title}`} value={choice.rating ?? ''} disabled={pending}
+                        <label>{t('onboarding.ratingOptional')}
+                          <select aria-label={`${t('journal.rating')}: ${film.title}`} value={choice.rating ?? ''} disabled={pending}
                             onChange={event => {
                               const rating = event.currentTarget.value
                               setSelected(previous => previous.map(item => item.movieId === film.id
                                 ? { ...item, rating: rating ? Number(rating) : null } : item))
                             }}>
-                            <option value="">No rating</option>
-                            {ratings.map(rating => <option key={rating} value={rating}>{rating} / 5 stars</option>)}
+                            <option value="">{t('onboarding.noRating')}</option>
+                            {ratings.map(rating => <option key={rating} value={rating}>{t('journal.stars', { rating })}</option>)}
                           </select>
                         </label>
                       )}
@@ -594,19 +607,19 @@ function OnboardingPage() {
                 )
               })}
             </ul>
-          ) : <p className="notice" role="status">{query ? 'No films match your search.' : 'The catalog has no films yet.'}</p>}
+          ) : <p className="notice" role="status">{query ? t('search.noMatches') : t('search.catalogEmpty')}</p>}
         </CatalogRequest>
       </section>
       {selected.length > 0 && (
         <section className="catalog-section" aria-labelledby="onboarding-selections">
-          <h2 id="onboarding-selections">Your selections ({selected.length})</h2>
+          <h2 id="onboarding-selections">{t('onboarding.selectionsHeading', { count: selected.length })}</h2>
           <ul className="film-list">
             {selected.map(item => (
               <li key={item.movieId}>
-                <div><h3>{item.title}</h3><p>{statusLabels[item.status]}{item.rating !== null && ` · ${item.rating} / 5`}</p></div>
-                <button type="button" className="text-button" disabled={pending} aria-label={`Remove ${item.title}`}
+                <div><h3>{item.title}</h3><p>{item.status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}{item.rating !== null && ` · ${item.rating} / 5`}</p></div>
+                <button type="button" className="text-button" disabled={pending} aria-label={`${t('common.remove')} ${item.title}`}
                   onClick={() => setSelected(previous => previous.filter(selection => selection.movieId !== item.movieId))}>
-                  Remove
+                  {t('common.remove')}
                 </button>
               </li>
             ))}
@@ -614,8 +627,8 @@ function OnboardingPage() {
         </section>
       )}
       <div className="account-links">
-        <button type="button" disabled={pending || !selected.length} onClick={() => finish(selected)}>Save and continue</button>
-        <button type="button" className="text-button" disabled={pending} onClick={() => finish([])}>Skip for now</button>
+        <button type="button" disabled={pending || !selected.length} onClick={() => finish(selected)}>{t('onboarding.saveContinue')}</button>
+        <button type="button" className="text-button" disabled={pending} onClick={() => finish([])}>{t('onboarding.skip')}</button>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
     </section>
@@ -623,6 +636,7 @@ function OnboardingPage() {
 }
 
 function FilmPageView({ id }: { id: string }) {
+  const { t, formatNumber } = useI18n()
   return (
     <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
       {({ movie, sources }) => (
@@ -637,20 +651,20 @@ function FilmPageView({ id }: { id: string }) {
             <FilmDetailPoster title={movie.title} posterUrl={movie.posterUrl} />
           </header>
           <dl className="facts">
-            <div><dt>Release year</dt><dd>{movie.year ?? 'Unknown'}</dd></div>
-            <div><dt>Runtime</dt><dd>{movie.runtimeMinutes === null ? 'Unknown' : `${movie.runtimeMinutes} min`}</dd></div>
+            <div><dt>{t('film.releaseYear')}</dt><dd>{movie.year ?? t('common.unknown')}</dd></div>
+            <div><dt>{t('film.runtime')}</dt><dd>{movie.runtimeMinutes === null ? t('common.unknown') : t('common.minutes', { minutes: movie.runtimeMinutes })}</dd></div>
             <div>
-              <dt>IMDb rating</dt>
+              <dt>{t('film.imdbRating')}</dt>
               <dd>
                 {movie.imdbRating != null ? (
                   <>
                     <span className="imdb-rating">{movie.imdbRating.toFixed(1)}</span> / 10
-                    {movie.imdbVotes != null && ` (${movie.imdbVotes.toLocaleString('en-US')} votes)`}
+                    {movie.imdbVotes != null && t('film.votes', { count: formatNumber(movie.imdbVotes) })}
                   </>
-                ) : 'Unavailable'}
+                ) : t('common.unavailable')}
               </dd>
             </div>
-            <div><dt>{movie.directors.length > 1 ? 'Directors' : 'Director'}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
+            <div><dt>{movie.directors.length > 1 ? t('film.directors') : t('film.director')}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
           </dl>
           <Sources sources={sources} />
           <FilmViewingRecord movieId={id} />
@@ -662,13 +676,14 @@ function FilmPageView({ id }: { id: string }) {
 }
 
 function DirectorPageView({ id, params }: { id: string; params: URLSearchParams }) {
+  const { t } = useI18n()
   const page = params.get('page') ?? '0'
   const status = viewingStatus(params.get('status'))
   const publicQuery = new URLSearchParams({ page, size: '12' })
   const memberQuery = new URLSearchParams(publicQuery)
   if (status) memberQuery.set('status', status)
   const member = usePrivateRecord<MemberDirectorDetails>(`/api/me/directors/${id}/movies?${memberQuery}`)
-  if (member.status === 'loading') return <p className="notice" role="status">Loading catalog…</p>
+  if (member.status === 'loading') return <p className="notice" role="status">{t('common.loadingCatalog')}</p>
   if (member.status === 'ready' && member.data) {
     const filters = new URLSearchParams()
     if (status) filters.set('status', status)
@@ -679,7 +694,7 @@ function DirectorPageView({ id, params }: { id: string; params: URLSearchParams 
   return (
     <CatalogRequest<DirectorDetails> endpoint={`/api/directors/${id}/movies?${publicQuery}`}>
       {data => <DirectorContent data={data} params={new URLSearchParams()} controls={member.status === 'error' &&
-        <p role="status">Your viewing status could not be loaded.</p>} />}
+        <p role="status">{t('director.statusLoadError')}</p>} />}
     </CatalogRequest>
   )
 }
@@ -687,9 +702,10 @@ function DirectorPageView({ id, params }: { id: string; params: URLSearchParams 
 function DirectorContent({ data, params, statuses, controls, filtered = false }: {
   data: DirectorDetails; params: URLSearchParams; statuses?: FilmStatuses; controls?: ReactNode; filtered?: boolean
 }) {
+  const { t } = useI18n()
   const { director, sources, collectedFilms } = data
-  const empty = collectedFilms.totalItems > 0 ? 'No films on this page.'
-    : filtered ? 'None of your saved films match this filter.' : 'AfterFrame has no collected films for this director.'
+  const empty = collectedFilms.totalItems > 0 ? t('search.noFilmsOnPage')
+    : filtered ? t('director.noSavedMatches') : t('director.noCollected')
   return (
     <>
       <header className="hero artwork-hero">
@@ -697,12 +713,12 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
         <DirectorPortrait id={director.id} name={director.name} portraitUrl={director.portraitUrl} />
       </header>
       <section id="director-films" className="catalog-section" aria-labelledby="director-films-heading">
-        <h2 id="director-films-heading">Films collected by AfterFrame</h2>
+        <h2 id="director-films-heading">{t('director.collectedHeading')}</h2>
         {controls}
         <FilmPageSummary data={collectedFilms} />
         {collectedFilms.items.length ? <FilmList films={collectedFilms.items} statuses={statuses} />
           : <p className="notice" role="status">{empty}</p>}
-        <NumberedPagination data={collectedFilms} params={params} label="Director film pages" resultsId="director-films" />
+        <NumberedPagination data={collectedFilms} params={params} label={t('director.pagesAria')} resultsId="director-films" />
       </section>
       <Sources sources={sources} />
     </>
@@ -710,6 +726,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
 }
 
 export function App() {
+  const { t } = useI18n()
   const site = useSiteStatus()
   const { pathname, search } = window.location
   const params = new URLSearchParams(search)
@@ -724,11 +741,11 @@ export function App() {
     registrationOpen={site?.registrationOpen === true} />
   else if (pathname === '/register') page = site?.registrationOpen ? <Register /> : (
     <section className="hero">
-      <h1>Join AfterFrame</h1>
-      <p role="status">{site === undefined ? 'Checking registration availability…'
-        : site === null ? 'Registration availability could not be checked. Try again later.'
-        : 'Invitation registration is currently unavailable.'}</p>
-      <a href="/sign-in">Already a member? Sign in</a>
+      <h1>{t('auth.joinTitle')}</h1>
+      <p role="status">{site === undefined ? t('auth.checkingReg')
+        : site === null ? t('auth.regCheckFailed')
+        : t('auth.regClosed')}</p>
+      <a href="/sign-in">{t('auth.alreadyMember')}</a>
     </section>
   )
   else if (pathname === '/onboarding') page = <OnboardingPage />
@@ -759,7 +776,7 @@ export function App() {
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
-  else page = <section className="hero"><h1>Page not found</h1><a href="/">Return to the film catalog</a></section>
+  else page = <section className="hero"><h1>{t('site.notFoundTitle')}</h1><a href="/">{t('site.returnCatalog')}</a></section>
 
   return (
     <div className="site">
@@ -767,16 +784,14 @@ export function App() {
         <a href="/" className="wordmark">AfterFrame<span aria-hidden="true">.</span></a>
         <AccountNav showCatalog={pathname !== '/'} />
       </header>
-      {site?.maintenanceMode && <p className="notice" role="status">
-        AfterFrame is in read-only maintenance. Sign-in, account recovery, and browsing remain available.
-      </p>}
+      {site?.maintenanceMode && <p className="notice" role="status">{t('site.maintenance')}</p>}
       {site?.announcement && <p className="notice site-announcement">{site.announcement}</p>}
       <main>{page}</main>
       <footer className="site-footer">
-        <a href="/privacy" aria-current={pathname === '/privacy' ? 'page' : undefined}>Privacy &amp; data</a>
+        <a href="/privacy" aria-current={pathname === '/privacy' ? 'page' : undefined}>{t('footer.privacy')}</a>
         <span className="footer-attributions">
-          Information courtesy of <a href="https://www.imdb.com">IMDb</a>. This product uses the{' '}
-          <a href="https://www.themoviedb.org">TMDB</a> API but is not endorsed or certified by TMDB.
+          {t('footer.imdbPrefix')}<a href="https://www.imdb.com">IMDb</a>{t('footer.tmdbMid')}
+          <a href="https://www.themoviedb.org">TMDB</a>{t('footer.tmdbSuffix')}
         </span>
       </footer>
     </div>

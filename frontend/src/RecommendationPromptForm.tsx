@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
+import { useI18n } from './i18n'
 
 export type AskFilters = {
   maxRuntimeMinutes: number | null
@@ -20,6 +21,7 @@ export type AskResult<TFilm> = {
 }
 
 export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?: (result: AskResult<TFilm>) => void }) {
+  const { t } = useI18n()
   const { pending, error, run } = useIdentityAction()
   const mode = usePrivateRecord<{ mode: 'simulation' | 'openai' }>('/api/me/recommendations/interpret')
   const isLive = mode.status === 'ready' && mode.data?.mode === 'openai'
@@ -46,19 +48,17 @@ export function RecommendationPromptForm<TFilm>({ onAskResult }: { onAskResult?:
     <form className="recommendation-prompt" onSubmit={submit}>
       <div className="recommendation-prompt-controls">
         <label>
-          <span>Ask for films {mode.status === 'ready' && mode.data && (
-            <small>({isLive ? 'GPT-6 Luna' : 'simulation'})</small>
+          <span>{t('rec.promptLabel')} {mode.status === 'ready' && mode.data && (
+            <small>({isLive ? 'GPT-6 Luna' : t('rec.promptSimulation')})</small>
           )}</span>
           <input name="prompt" type="text" required maxLength={300} disabled={pending}
-            placeholder={isLive ? 'e.g. 1990s Hong Kong drama under 120 minutes' : undefined}
+            placeholder={isLive ? t('rec.promptPlaceholder') : undefined}
             aria-describedby="recommendation-prompt-example" />
         </label>
-        <button disabled={pending}>{pending ? 'Finding films…' : 'Find films'}</button>
+        <button disabled={pending}>{pending ? t('rec.promptFinding') : t('rec.promptSubmit')}</button>
       </div>
       <p className="recommendation-prompt-example" id="recommendation-prompt-example">
-        {isLive
-          ? 'Ask by genre, decade, country, director, mood, or runtime (English, Chinese, Spanish, or Japanese).'
-          : 'Try “Recommend unwatched films within 120 minutes”.'}
+        {isLive ? t('rec.promptHintLive') : t('rec.promptHintSim')}
       </p>
       {error && <p className="notice" role="alert">{error}</p>}
     </form>
