@@ -11,7 +11,8 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-record MemberProfile(String displayName, boolean hasAvatar, String preferredLocale) {
+record MemberProfile(String displayName, boolean hasAvatar, String preferredLocale,
+                     boolean directorRankingNavVisible, boolean directorRankingShareVisible) {
     static final int MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
     private static final int MAX_INPUT_EDGE = 4096;
     private static final int AVATAR_EDGE = 192;
