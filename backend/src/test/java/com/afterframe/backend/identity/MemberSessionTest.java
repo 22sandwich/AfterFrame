@@ -1978,6 +1978,8 @@ class MemberSessionTest {
             assertEquals(400, member.write("PUT", "/api/me/director-affinity/preferences",
                     Map.of(), member.csrf()).statusCode());
         } finally {
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 90101");
+            jdbc.update("DELETE FROM movie_directors WHERE movie_id = 90101");
             jdbc.update("DELETE FROM movies WHERE id = 90101");
             jdbc.update("UPDATE users SET director_ranking_nav_visible = true, director_ranking_share_visible = false");
         }
