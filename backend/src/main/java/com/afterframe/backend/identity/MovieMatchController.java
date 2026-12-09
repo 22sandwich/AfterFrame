@@ -213,7 +213,7 @@ class MovieMatchController {
                                                     boolean sparseEvidence,
                                                     OpenAiRecommendationReranker.AskFilters appliedFilters,
                                                     String notice) {
-        List<CatalogQueries.FilmSummary> top = candidates.stream().limit(MAX_RESULTS).toList();
+        List<CatalogQueries.FilmSummary> top = diversifyDirectors(candidates, MAX_RESULTS);
         Map<Long, String> reasons = new LinkedHashMap<>();
         for (var film : top) {
             String reason;
@@ -229,6 +229,26 @@ class MovieMatchController {
             reasons.put(film.id(), reason);
         }
         return new MatchResponse("deterministic", sparseEvidence, appliedFilters, top, reasons, notice);
+    }
+
+    private static List<CatalogQueries.FilmSummary> diversifyDirectors(List<CatalogQueries.FilmSummary> candidates, int limit) {
+        List<CatalogQueries.FilmSummary> picked = new ArrayList<>();
+        List<CatalogQueries.FilmSummary> deferred = new ArrayList<>();
+        java.util.Set<Long> seenDirectors = new java.util.HashSet<>();
+        for (var film : candidates) {
+            if (picked.size() >= limit) break;
+            Long primaryDirector = film.directors().isEmpty() ? null : film.directors().get(0).id();
+            if (primaryDirector == null || seenDirectors.add(primaryDirector)) {
+                picked.add(film);
+            } else {
+                deferred.add(film);
+            }
+        }
+        for (var film : deferred) {
+            if (picked.size() >= limit) break;
+            picked.add(film);
+        }
+        return picked;
     }
 
     private ConsentStatus loadConsentStatus(long me, long friendId) {
