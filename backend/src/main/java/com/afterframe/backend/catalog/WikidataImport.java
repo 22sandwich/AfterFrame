@@ -128,13 +128,12 @@ final class WikidataImport implements ApplicationRunner {
         Map<String, String> names = new TreeMap<>();
         directorItems.forEach((qid, item) -> names.put(qid, WikidataFilm.directorName(qid, item.data())));
 
-        transactions.executeWithoutResult(status -> {
-            Map<String, Long> directorIds = new HashMap<>();
-            names.forEach((qid, name) -> directorIds.put(qid,
-                    writer.saveDirector(qid, name, directorItems.get(qid).retrievedAt())));
-            for (WikidataFilm film : films) {
-                writer.saveMovie(film, directorIds, movieItems.get(film.qid()).retrievedAt());
-            }
-        });
+        Map<String, java.time.Instant> movieRetrievedAt = new HashMap<>();
+        films.forEach(film -> movieRetrievedAt.put(film.qid(), movieItems.get(film.qid()).retrievedAt()));
+        Map<String, java.time.Instant> directorRetrievedAt = new HashMap<>();
+        names.keySet().forEach(qid -> directorRetrievedAt.put(qid, directorItems.get(qid).retrievedAt()));
+
+        transactions.executeWithoutResult(status ->
+                writer.saveBatch(films, movieRetrievedAt, names, directorRetrievedAt));
     }
 }
