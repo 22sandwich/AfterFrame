@@ -262,7 +262,7 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
 
   function refresh() {
     void run(async () => {
-      const response = await writeWithCsrf(`/api/me/recommendations/curated/refresh${query}`, 'POST')
+      const response = await writeWithCsrf(`/api/me/recommendations/curated/refresh${query}`, 'POST', undefined, 25000)
       setOverride(await response.json())
     })
   }

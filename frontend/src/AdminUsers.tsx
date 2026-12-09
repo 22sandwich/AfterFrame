@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { AdminActionConfirmation } from './AdminActionConfirmation'
 import { useAdminRead } from './adminRead'
-import { postIdentity } from './identity'
+import { postIdentity, useIdentityAction, writeWithCsrf } from './identity'
 
 type User = {
   id: number
@@ -10,12 +11,21 @@ type User = {
   status: 'ACTIVE' | 'DISABLED'
   createdAt: string
   emailVerifiedAt: string
+  aiDailyLimit: number | null
+  aiRequestsToday: number
 }
 type UserPage = { items: User[]; nextBeforeId: number | null }
+type QuotaMode = 'default' | 'unlimited' | 'custom'
 const dateTime = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 
 function statusLabel(user: User) {
   return user.status === 'ACTIVE' ? 'Active' : 'Disabled'
+}
+
+function quotaLabel(limit: number | null) {
+  if (limit === null) return 'Site default'
+  if (limit === 0) return 'Unlimited'
+  return `${limit} / day`
 }
 
 export function AdminUsers({ params }: { params: URLSearchParams }) {
@@ -55,11 +65,12 @@ export function AdminUsers({ params }: { params: URLSearchParams }) {
             <div className="audit-table-scroll" tabIndex={0} role="region" aria-label="Account directory">
               <table className="audit-table">
                 <thead><tr><th scope="col">Account ID</th><th scope="col">Email</th><th scope="col">Role</th>
-                  <th scope="col">Status</th></tr></thead>
+                  <th scope="col">Status</th><th scope="col">AI daily quota</th><th scope="col">Used today</th></tr></thead>
                 <tbody>{state.data.items.map(user => (
                   <tr key={user.id}>
                     <td>{user.id}</td><td><a href={`/admin/users/${user.id}`}>{user.email}</a></td>
                     <td>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</td><td>{statusLabel(user)}</td>
+                    <td>{quotaLabel(user.aiDailyLimit)}</td><td>{user.aiRequestsToday}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -77,10 +88,72 @@ export function AdminUsers({ params }: { params: URLSearchParams }) {
   )
 }
 
+function UserAiQuotaForm({ user, onSaved }: { user: User; onSaved: (updated: User) => void }) {
+  const initialMode: QuotaMode = user.aiDailyLimit === null ? 'default' : user.aiDailyLimit === 0 ? 'unlimited' : 'custom'
+  const [mode, setMode] = useState<QuotaMode>(initialMode)
+  const [customValue, setCustomValue] = useState(user.aiDailyLimit && user.aiDailyLimit > 0 ? String(user.aiDailyLimit) : '20')
+  const [savedNotice, setSavedNotice] = useState('')
+  const { pending, error, run } = useIdentityAction()
+
+  useEffect(() => {
+    setMode(user.aiDailyLimit === null ? 'default' : user.aiDailyLimit === 0 ? 'unlimited' : 'custom')
+    if (user.aiDailyLimit && user.aiDailyLimit > 0) setCustomValue(String(user.aiDailyLimit))
+  }, [user.id, user.aiDailyLimit])
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSavedNotice('')
+    let dailyLimit: number | null = null
+    if (mode === 'unlimited') {
+      dailyLimit = 0
+    } else if (mode === 'custom') {
+      const parsed = Number(customValue)
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10000) return
+      dailyLimit = parsed
+    }
+    void run(async () => {
+      const response = await writeWithCsrf(`/api/admin/users/${user.id}/ai-quota`, 'PUT', { dailyLimit })
+      const updated: User = await response.json()
+      onSaved(updated)
+      setSavedNotice(`Saved AI quota: ${quotaLabel(updated.aiDailyLimit)}.`)
+    })
+  }
+
+  return (
+    <section className="catalog-section" aria-labelledby="user-ai-quota-heading">
+      <h2 id="user-ai-quota-heading">AI daily quota</h2>
+      <p className="catalog-page-summary">
+        Overrides the global daily AI request limit for this account (UTC day). Global monthly budget still applies.
+      </p>
+      <form className="account-form" onSubmit={submit}>
+        <label>
+          <span>Quota mode</span>
+          <select value={mode} disabled={pending} onChange={event => setMode(event.currentTarget.value as QuotaMode)}>
+            <option value="default">Use site default</option>
+            <option value="unlimited">Unlimited (0)</option>
+            <option value="custom">Custom daily limit</option>
+          </select>
+        </label>
+        {mode === 'custom' && (
+          <label>
+            <span>Daily requests (1–10,000)</span>
+            <input type="number" min={1} max={10000} step={1} required disabled={pending}
+              value={customValue} onChange={event => setCustomValue(event.currentTarget.value)} />
+          </label>
+        )}
+        <button disabled={pending}>{pending ? 'Saving…' : 'Save AI quota'}</button>
+        {savedNotice && <p role="status">{savedNotice}</p>}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </section>
+  )
+}
+
 export function AdminUserDetails({ id }: { id: string }) {
   const state = useAdminRead<User>('/api/admin/users/' + id)
+  const [override, setOverride] = useState<User | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const user = state.status === 'ready' ? state.data : null
+  const user = override ?? (state.status === 'ready' ? state.data : null)
   const disabling = user?.status === 'ACTIVE'
   const operation = disabling ? 'Disable account' : 'Restore account'
 
@@ -98,11 +171,14 @@ export function AdminUserDetails({ id }: { id: string }) {
             <div><dt>Email</dt><dd>{user.email}</dd></div>
             <div><dt>Role</dt><dd>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</dd></div>
             <div><dt>Status</dt><dd>{statusLabel(user)}</dd></div>
+            <div><dt>AI daily quota</dt><dd>{quotaLabel(user.aiDailyLimit)}</dd></div>
+            <div><dt>AI requests today (UTC)</dt><dd>{user.aiRequestsToday}</dd></div>
             <div><dt>Registered (UTC)</dt><dd>{dateTime.format(new Date(user.createdAt))}</dd></div>
             <div><dt>Email verified (UTC)</dt><dd>{dateTime.format(new Date(user.emailVerifiedAt))}</dd></div>
           </dl>
+          <UserAiQuotaForm user={user} onSaved={setOverride} />
           {user.role === 'MEMBER' && (
-            <>
+            <section className="catalog-section">
               <button type="button" onClick={() => setConfirming(true)}>{operation}</button>
               {confirming && (
                 <AdminActionConfirmation action={disabling ? 'DISABLE_MEMBER' : 'RESTORE_MEMBER'} targetId={user.id}
@@ -116,7 +192,7 @@ export function AdminUserDetails({ id }: { id: string }) {
                     window.location.reload()
                   }} />
               )}
-            </>
+            </section>
           )}
         </>
       )}

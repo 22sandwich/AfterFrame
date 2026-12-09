@@ -559,7 +559,7 @@ class MemberSessionTest {
             assertEquals(400, admin.get(path + "?beforeId=0").statusCode());
             assertEquals(404, admin.get(path + "/" + Long.MAX_VALUE).statusCode());
             var account = json.readTree(admin.get(detail).body());
-            assertEquals(6, account.size());
+            assertEquals(8, account.size());
             assertEquals(email, account.path("email").stringValue());
             assertFalse(account.path("emailVerifiedAt").isNull());
             long adminId = jdbc.queryForObject("SELECT id FROM users WHERE email = 'administrator@example.test'", Long.class);
@@ -1867,6 +1867,47 @@ class MemberSessionTest {
         } finally {
             jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 2");
             jdbc.update("DELETE FROM user_movies WHERE movie_id = 1");
+        }
+    }
+
+    @Test
+    void adminCanManagePerUserAiDailyQuotaOverrides() throws Exception {
+        try (var member = new Browser(); var admin = new Browser()) {
+            var memberLogin = member.login("candidate-viewer@example.test", PASSWORD, member.csrf());
+            assertEquals(200, memberLogin.statusCode());
+            long memberId = json.readTree(memberLogin.body()).path("id").longValue();
+            var adminLogin = admin.login("candidate-admin@example.test", PASSWORD, admin.csrf());
+            assertEquals(200, adminLogin.statusCode());
+            long adminId = json.readTree(adminLogin.body()).path("id").longValue();
+
+            // Non-admin cannot update quotas.
+            assertEquals(403, member.write("PUT", "/api/admin/users/" + memberId + "/ai-quota",
+                    Map.of("dailyLimit", 0), member.csrf()).statusCode());
+
+            // Invalid limits are rejected.
+            assertEquals(400, admin.write("PUT", "/api/admin/users/" + adminId + "/ai-quota",
+                    Map.of("dailyLimit", -1), admin.csrf()).statusCode());
+            assertEquals(400, admin.write("PUT", "/api/admin/users/" + adminId + "/ai-quota",
+                    Map.of("dailyLimit", 10001), admin.csrf()).statusCode());
+
+            // Admin can set their own account to unlimited (0), a member to custom (50), and reset to site default (null).
+            var unlimited = admin.write("PUT", "/api/admin/users/" + adminId + "/ai-quota",
+                    Map.of("dailyLimit", 0), admin.csrf());
+            assertEquals(200, unlimited.statusCode(), unlimited::body);
+            assertEquals(0, json.readTree(unlimited.body()).path("aiDailyLimit").intValue());
+
+            var custom = admin.write("PUT", "/api/admin/users/" + memberId + "/ai-quota",
+                    Map.of("dailyLimit", 50), admin.csrf());
+            assertEquals(200, custom.statusCode(), custom::body);
+            assertEquals(50, json.readTree(custom.body()).path("aiDailyLimit").intValue());
+
+            var resetPayload = new java.util.HashMap<String, Object>();
+            resetPayload.put("dailyLimit", null);
+            var reset = admin.write("PUT", "/api/admin/users/" + memberId + "/ai-quota", resetPayload, admin.csrf());
+            assertEquals(200, reset.statusCode(), reset::body);
+            assertTrue(json.readTree(reset.body()).path("aiDailyLimit").isNull());
+        } finally {
+            jdbc.update("UPDATE users SET ai_daily_limit = NULL");
         }
     }
 
