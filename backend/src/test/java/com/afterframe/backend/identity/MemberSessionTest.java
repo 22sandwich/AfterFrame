@@ -2021,28 +2021,57 @@ class MemberSessionTest {
             assertEquals(1, json.readTree(alice.get("/api/me/friends").body()).path("friends").size());
             assertEquals(1, json.readTree(bob.get("/api/me/friends").body()).path("friends").size());
 
-            // Even as friends, Bob's director ranking is hidden while share_visible is false.
+            // Even as friends, Bob's director ranking and film ratings are hidden while share flags are false.
+            jdbc.update("""
+                    INSERT INTO movie_ratings (user_id, movie_id, half_stars) VALUES (?, 1, 9)
+                    ON CONFLICT (user_id, movie_id) DO UPDATE SET half_stars = EXCLUDED.half_stars
+                    """, bobId);
+            jdbc.update("""
+                    INSERT INTO movie_notes (user_id, movie_id, body) VALUES (?, 1, 'SECRET PRIVATE NOTE')
+                    ON CONFLICT (user_id, movie_id) DO UPDATE SET body = EXCLUDED.body
+                    """, bobId);
             var hiddenProfile = json.readTree(alice.get("/api/members/" + bobId).body());
             assertEquals("FRIENDS", hiddenProfile.path("relationshipStatus").stringValue());
             assertFalse(hiddenProfile.path("directorRankingVisible").booleanValue());
             assertTrue(hiddenProfile.path("directorAffinity").isNull());
+            assertFalse(hiddenProfile.path("ratingsVisible").booleanValue());
+            assertTrue(hiddenProfile.path("ratedFilms").isNull());
+            assertEquals(0, json.readTree(alice.get("/api/me/movies/1/friend-ratings").body()).size());
 
-            // Bob enables share_visible -> Alice can now see Bob's aggregate director ranking (no private notes/email).
+            // Bob enables director ranking sharing AND ratings sharing -> Alice sees ratings (never private notes!).
             assertEquals(200, bob.write("PUT", "/api/me/director-affinity/preferences",
                     Map.of("shareVisible", true), bob.csrf()).statusCode());
-            var sharedProfile = json.readTree(alice.get("/api/members/" + bobId).body());
+            assertEquals(200, bob.write("PUT", "/api/me/friends/sharing",
+                    Map.of("ratingsShareVisible", true), bob.csrf()).statusCode());
+            var sharedProfileRaw = alice.get("/api/members/" + bobId).body();
+            assertFalse(sharedProfileRaw.contains("SECRET PRIVATE NOTE"));
+            var sharedProfile = json.readTree(sharedProfileRaw);
             assertTrue(sharedProfile.path("directorRankingVisible").booleanValue());
             assertTrue(sharedProfile.path("directorAffinity").isArray());
+            assertTrue(sharedProfile.path("ratingsVisible").booleanValue());
+            assertEquals(1, sharedProfile.path("ratedFilms").size());
+            assertEquals(4.5, sharedProfile.path("ratedFilms").get(0).path("rating").doubleValue());
 
-            // Removing friend immediately revokes access to Bob's shared director ranking.
+            var movieFriendRatings = alice.get("/api/me/movies/1/friend-ratings");
+            assertEquals(200, movieFriendRatings.statusCode(), movieFriendRatings::body);
+            assertFalse(movieFriendRatings.body().contains("SECRET PRIVATE NOTE"));
+            assertEquals(1, json.readTree(movieFriendRatings.body()).size());
+            assertEquals(4.5, json.readTree(movieFriendRatings.body()).get(0).path("rating").doubleValue());
+
+            // Removing friend immediately revokes access to both Bob's profile and movie friend-ratings.
             assertEquals(204, alice.write("DELETE", "/api/me/friends/" + bobId, null, alice.csrf()).statusCode());
             var revokedProfile = json.readTree(alice.get("/api/members/" + bobId).body());
             assertEquals("NONE", revokedProfile.path("relationshipStatus").stringValue());
             assertFalse(revokedProfile.path("directorRankingVisible").booleanValue());
             assertTrue(revokedProfile.path("directorAffinity").isNull());
+            assertFalse(revokedProfile.path("ratingsVisible").booleanValue());
+            assertTrue(revokedProfile.path("ratedFilms").isNull());
+            assertEquals(0, json.readTree(alice.get("/api/me/movies/1/friend-ratings").body()).size());
         } finally {
+            jdbc.update("DELETE FROM movie_notes WHERE movie_id = 1");
+            jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 1");
             jdbc.update("DELETE FROM friendships");
-            jdbc.update("UPDATE users SET display_name = NULL, director_ranking_share_visible = false");
+            jdbc.update("UPDATE users SET display_name = NULL, director_ranking_share_visible = false, ratings_share_visible = false");
         }
     }
 

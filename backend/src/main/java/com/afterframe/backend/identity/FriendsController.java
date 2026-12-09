@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -76,9 +77,60 @@ class FriendsController {
                 incoming.add(new FriendCard(row.otherId(), name, row.hasAvatar(), "INCOMING_PENDING", row.createdAt()));
             }
         }
+        boolean ratingsShareVisible = jdbc.sql("SELECT ratings_share_visible FROM users WHERE id = :me")
+                .param("me", me).query(Boolean.class).single();
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(new FriendsOverview(friends, incoming, outgoing));
+                .body(new FriendsOverview(friends, incoming, outgoing, ratingsShareVisible));
+    }
+
+    @PutMapping("/api/me/friends/sharing")
+    ResponseEntity<SharingSettings> updateSharing(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                                  @RequestBody SharingSettings input) {
+        if (input == null || input.ratingsShareVisible() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify ratingsShareVisible.");
+        }
+        jdbc.sql("UPDATE users SET ratings_share_visible = :visible WHERE id = :me")
+                .param("visible", input.ratingsShareVisible())
+                .param("me", member.id()).update();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new SharingSettings(input.ratingsShareVisible()));
+    }
+
+    @GetMapping("/api/me/movies/{movieId}/friend-ratings")
+    ResponseEntity<List<FriendMovieRating>> movieFriendRatings(
+            @AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+            @PathVariable long movieId) {
+        if (movieId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid movie ID.");
+        }
+        long me = member.id();
+        List<FriendMovieRating> ratings = jdbc.sql("""
+                SELECT u.id,
+                       u.display_name,
+                       u.avatar_png IS NOT NULL AS has_avatar,
+                       r.half_stars / 2.0 AS rating
+                FROM friendships f
+                JOIN users u ON u.id = CASE WHEN f.user_low_id = :me THEN f.user_high_id ELSE f.user_low_id END
+                JOIN movie_ratings r ON r.user_id = u.id AND r.movie_id = :movieId
+                WHERE (f.user_low_id = :me OR f.user_high_id = :me)
+                  AND f.status = 'ACCEPTED'
+                  AND u.status = 'ACTIVE'
+                  AND u.ratings_share_visible = true
+                ORDER BY r.half_stars DESC, lower(coalesce(u.display_name, '')) ASC, u.id ASC
+                """)
+                .param("me", me)
+                .param("movieId", movieId)
+                .query((row, index) -> {
+                    long id = row.getLong("id");
+                    return new FriendMovieRating(id, safeName(row.getString("display_name"), id),
+                            row.getBoolean("has_avatar"), row.getDouble("rating"));
+                })
+                .list();
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ratings);
     }
 
     @GetMapping("/api/me/friends/search")
@@ -273,7 +325,8 @@ class FriendsController {
         }
         long me = member.id();
         var target = jdbc.sql("""
-                SELECT id, display_name, avatar_png IS NOT NULL AS has_avatar, director_ranking_share_visible
+                SELECT id, display_name, avatar_png IS NOT NULL AS has_avatar,
+                       director_ranking_share_visible, ratings_share_visible
                 FROM users
                 WHERE id = :id AND status = 'ACTIVE'
                 """)
@@ -282,7 +335,8 @@ class FriendsController {
                         row.getLong("id"),
                         row.getString("display_name"),
                         row.getBoolean("has_avatar"),
-                        row.getBoolean("director_ranking_share_visible")))
+                        row.getBoolean("director_ranking_share_visible"),
+                        row.getBoolean("ratings_share_visible")))
                 .optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found."));
 
@@ -309,6 +363,8 @@ class FriendsController {
         List<DirectorAffinityController.DirectorEntry> directorAffinity = canViewDirectorRanking
                 ? DirectorAffinityController.queryEntries(jdbc, target.id())
                 : null;
+        boolean canViewRatings = isSelf || ("FRIENDS".equals(rel) && target.shareRatings());
+        List<RatedFilmCard> ratedFilms = canViewRatings ? queryRatedFilms(target.id()) : null;
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -320,7 +376,37 @@ class FriendsController {
                         isSelf,
                         canViewDirectorRanking,
                         DirectorAffinityController.QUALIFIED_THRESHOLD,
-                        directorAffinity));
+                        directorAffinity,
+                        canViewRatings,
+                        ratedFilms));
+    }
+
+    private List<RatedFilmCard> queryRatedFilms(long userId) {
+        return jdbc.sql("""
+                SELECT m.id,
+                       m.title,
+                       m.year,
+                       p.poster_path,
+                       r.half_stars / 2.0 AS rating
+                FROM movie_ratings r
+                JOIN movies m ON m.id = r.movie_id
+                LEFT JOIN movie_posters p ON p.movie_id = m.id
+                WHERE r.user_id = :owner
+                ORDER BY r.half_stars DESC, m.year DESC NULLS LAST, m.id ASC
+                LIMIT 48
+                """)
+                .param("owner", userId)
+                .query((row, index) -> {
+                    String path = row.getString("poster_path");
+                    String posterUrl = path == null ? null : "https://image.tmdb.org/t/p/w342" + path;
+                    return new RatedFilmCard(
+                            row.getLong("id"),
+                            row.getString("title"),
+                            row.getObject("year", Integer.class),
+                            posterUrl,
+                            row.getDouble("rating"));
+                })
+                .list();
     }
 
     @GetMapping("/api/members/{id}/avatar")
@@ -354,13 +440,19 @@ class FriendsController {
     private record FriendshipRow(long otherId, String displayName, boolean hasAvatar, long requesterId,
                                  String status, OffsetDateTime createdAt, OffsetDateTime acceptedAt) {}
     private record ExistingEdge(String status, long requesterId) {}
-    private record TargetMember(long id, String displayName, boolean hasAvatar, boolean shareDirectorRanking) {}
+    private record TargetMember(long id, String displayName, boolean hasAvatar,
+                                boolean shareDirectorRanking, boolean shareRatings) {}
 
     record FriendCard(long id, String displayName, boolean hasAvatar, String relationshipStatus, OffsetDateTime since) {}
-    record FriendsOverview(List<FriendCard> friends, List<FriendCard> incomingRequests, List<FriendCard> outgoingRequests) {}
+    record FriendsOverview(List<FriendCard> friends, List<FriendCard> incomingRequests,
+                           List<FriendCard> outgoingRequests, boolean ratingsShareVisible) {}
+    record SharingSettings(Boolean ratingsShareVisible) {}
     record FriendRequestInput(Long targetUserId) {}
     record RelationshipResult(long targetUserId, String relationshipStatus) {}
+    record RatedFilmCard(long movieId, String title, Integer year, String posterUrl, double rating) {}
+    record FriendMovieRating(long userId, String displayName, boolean hasAvatar, double rating) {}
     record MemberPublicProfile(long id, String displayName, boolean hasAvatar, String relationshipStatus,
                                boolean isSelf, boolean directorRankingVisible, int qualifiedThreshold,
-                               List<DirectorAffinityController.DirectorEntry> directorAffinity) {}
+                               List<DirectorAffinityController.DirectorEntry> directorAffinity,
+                               boolean ratingsVisible, List<RatedFilmCard> ratedFilms) {}
 }

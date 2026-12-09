@@ -289,4 +289,12 @@ export const esMxMessages: Record<MessageKey, string> = {
   'member.sharedAffinityEmpty': 'Aún no hay películas calificadas.',
   'member.privateAffinityFriend': 'Esta persona mantiene su clasificación por dirección en privado.',
   'member.privateAffinityNonFriend': 'Conecta como amistad para ver los gustos de cine que esta persona elija compartir.',
+  'friends.sharingHeading': 'Privacidad y compartir',
+  'friends.shareRatingsLabel': 'Permitir que amistades vean mis calificaciones de películas (desactivado por defecto)',
+  'friends.shareRatingsHint': 'Muestra tus películas calificadas en tu perfil y tus estrellas en las fichas de películas solo a amistades aceptadas. Las notas privadas nunca se comparten.',
+  'friends.sharingSaved': 'Preferencia actualizada.',
+  'member.ratedFilmsHeading': 'Películas calificadas',
+  'member.ratedFilmsEmpty': 'Aún no hay películas calificadas.',
+  'member.privateRatingsFriend': 'Esta persona mantiene sus calificaciones de películas en privado.',
+  'film.friendRatingsHeading': 'Calificaciones de amistades',
 }
