@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { AccountNav, Register, SignIn } from './AccountPages'
 import { AccountProfile } from './AccountProfile'
@@ -267,12 +267,13 @@ function CuratedRecommendationsSection({ maxRuntime, onVisibleIds }: {
   const data = initial.status === 'ready' ? (override ?? initial.data) : null
 
   useEffect(() => {
+    if (initial.status !== 'ready') return
     if (data?.mode === 'openai' && data.items.length > 0) {
       onVisibleIds(data.items.map(item => item.id))
     } else {
       onVisibleIds([])
     }
-  }, [data, onVisibleIds])
+  }, [initial.status, data, onVisibleIds])
 
   if (!data) return null
   if (data.mode === 'unavailable' || data.mode === 'empty') return null
@@ -373,6 +374,9 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const isFirstPage = page === null || page === '0'
   const [askResult, setAskResult] = useState<AskResult<Film> | null>(null)
   const [curatedIds, setCuratedIds] = useState<readonly number[]>([])
+  const updateCuratedIds = useCallback((next: readonly number[]) => {
+    setCuratedIds(prev => (prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next))
+  }, [])
   const filters = new URLSearchParams()
   if (maxRuntime) filters.set('maxRuntimeMinutes', maxRuntime)
   const query = new URLSearchParams(filters)
@@ -382,7 +386,12 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     query.set('exclude', curatedIds.join(','))
   }
   const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`)
-  const result = state.status === 'ready' ? state.data : null
+  const [lastResult, setLastResult] = useState<RecommendationPage | null>(null)
+  useEffect(() => {
+    if (state.status === 'ready') setLastResult(state.data)
+    if (state.status === 'guest') setLastResult(null)
+  }, [state])
+  const result = state.status === 'ready' ? state.data : (state.status === 'loading' ? lastResult : null)
   const requestedLimit = Number(maxRuntime)
   const fallbackLimit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2147483647
     ? requestedLimit : null
@@ -396,8 +405,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     <>
       <section className="hero">
         <h1>{t('rec.title')}</h1>
-        {state.status === 'ready' && <RecommendationPromptForm<Film> onAskResult={setAskResult} />}
-        {(state.status === 'ready' || state.status === 'error') && (
+        {result && <RecommendationPromptForm<Film> onAskResult={setAskResult} />}
+        {(result || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
             <label>
               <span>{t('rec.maxRuntime')}</span>
@@ -409,7 +418,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
           </form>
         )}
         {state.status === 'guest' && <p className="notice"><a href="/sign-in">{t('nav.signIn')}</a>{t('rec.signInPrompt')}</p>}
-        {state.status === 'loading' && <p className="notice" role="status">{t('rec.loading')}</p>}
+        {state.status === 'loading' && !result && <p className="notice" role="status">{t('rec.loading')}</p>}
         {state.status === 'error' && (
           <div className="notice">
             <p role="alert">{t('rec.loadError')}</p>
@@ -418,8 +427,8 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
         )}
       </section>
       {askResult && <AskResultsSection result={askResult} onClear={() => setAskResult(null)} />}
-      {result && isFirstPage && !askResult && (
-        <CuratedRecommendationsSection maxRuntime={maxRuntime} onVisibleIds={setCuratedIds} />
+      {state.status !== 'guest' && isFirstPage && !askResult && (
+        <CuratedRecommendationsSection maxRuntime={maxRuntime} onVisibleIds={updateCuratedIds} />
       )}
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label={t('rec.sectionAria')}>
