@@ -85,6 +85,8 @@ class IdentitySchemaTest {
         assertEquals(1, ratingsShare.migrate().migrationsExecuted);
         var matchConsent = Flyway.configure().dataSource(dataSource).target("28").load();
         assertEquals(1, matchConsent.migrate().migrationsExecuted);
+        var directorTrgm = Flyway.configure().dataSource(dataSource).target("29").load();
+        assertEquals(1, directorTrgm.migrate().migrationsExecuted);
         var current = Flyway.configure().dataSource(dataSource).load();
         assertEquals(1, current.migrate().migrationsExecuted);
         assertEquals(0, current.migrate().migrationsExecuted);

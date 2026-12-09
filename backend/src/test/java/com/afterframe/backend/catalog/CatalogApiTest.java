@@ -69,6 +69,10 @@ class CatalogApiTest {
                        (1, 'es', 'Parásitos'), (1, 'es-419', 'Parásitos')
                 """);
         jdbc.update("""
+                INSERT INTO director_name_variants (director_id, language_tag, name)
+                VALUES (2, 'zh-hans', '第二导演'), (2, 'ja', 'セカンド・ディレクター'), (2, 'es', 'Segundo Director')
+                """);
+        jdbc.update("""
                 INSERT INTO wikidata_catalog_sources (qid, retrieved_at)
                 VALUES ('Q100', '2025-01-01T00:00:00Z'), ('Q101', '2025-01-01T00:00:00Z')
                 """);
@@ -247,11 +251,15 @@ class CatalogApiTest {
                 .path("title").stringValue());
         assertTrue(get("/api/movies?query=no-matches", 200).path("items").isEmpty());
 
-        // Director name search returns films by matching directors and respects optional year filter.
-        JsonNode byDirector = get("/api/movies?query=second%20director", 200);
-        assertEquals(2, byDirector.path("totalItems").longValue());
-        assertEquals(2, byDirector.path("items").get(0).path("id").longValue());
-        assertEquals(1, byDirector.path("items").get(1).path("id").longValue());
+        // Director name search works across English, Chinese, Japanese, and Spanish variants.
+        for (String query : new String[] {"second%20director", "%E7%AC%AC%E4%BA%8C%E5%AF%BC%E6%BC%94",
+                "%E3%82%BB%E3%82%AB%E3%83%B3%E3%83%89%E3%83%BB%E3%83%87%E3%82%A3%E3%83%AC%E3%82%AF%E3%82%BF%E3%83%BC",
+                "segundo%20director"}) {
+            JsonNode byDirector = get("/api/movies?query=" + query, 200);
+            assertEquals(2, byDirector.path("totalItems").longValue());
+            assertEquals(2, byDirector.path("items").get(0).path("id").longValue());
+            assertEquals(1, byDirector.path("items").get(1).path("id").longValue());
+        }
 
         JsonNode byDirectorAndYear = get("/api/movies?query=First%20Director&year=1998", 200);
         assertEquals(1, byDirectorAndYear.path("totalItems").longValue());

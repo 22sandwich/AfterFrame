@@ -34,7 +34,14 @@ public class CatalogQueries {
                 OR EXISTS (
                     SELECT 1 FROM movie_directors md
                     JOIN directors d ON d.id = md.director_id
-                    WHERE md.movie_id = m.id AND lower(d.display_name) LIKE :pattern ESCAPE '\\'
+                    WHERE md.movie_id = m.id
+                      AND (
+                        lower(d.display_name) LIKE :pattern ESCAPE '\\'
+                        OR EXISTS (
+                            SELECT 1 FROM director_name_variants dv
+                            WHERE dv.director_id = d.id AND lower(dv.name) LIKE :pattern ESCAPE '\\'
+                        )
+                      )
                 )
               )
             """;
@@ -85,7 +92,14 @@ public class CatalogQueries {
                          EXISTS (
                              SELECT 1 FROM movie_directors md
                              JOIN directors d ON d.id = md.director_id
-                             WHERE md.movie_id = m.id AND lower(d.display_name) = lower(:query)
+                             WHERE md.movie_id = m.id
+                               AND (
+                                 lower(d.display_name) = lower(:query)
+                                 OR EXISTS (
+                                     SELECT 1 FROM director_name_variants dv
+                                     WHERE dv.director_id = d.id AND lower(dv.name) = lower(:query)
+                                 )
+                               )
                          ) DESC,
                          m.year DESC NULLS LAST, m.id
                 LIMIT :limit OFFSET :offset
