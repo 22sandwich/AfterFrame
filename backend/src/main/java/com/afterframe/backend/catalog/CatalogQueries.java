@@ -31,6 +31,11 @@ public class CatalogQueries {
                     SELECT 1 FROM movie_title_variants v
                     WHERE v.movie_id = m.id AND lower(v.title) LIKE :pattern ESCAPE '\\'
                 )
+                OR EXISTS (
+                    SELECT 1 FROM movie_directors md
+                    JOIN directors d ON d.id = md.director_id
+                    WHERE md.movie_id = m.id AND lower(d.display_name) LIKE :pattern ESCAPE '\\'
+                )
               )
             """;
     private static final String CANDIDATE_FILTER = """
@@ -75,7 +80,13 @@ public class CatalogQueries {
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
                 """ + SEARCH_FILTER + """
-                ORDER BY (lower(m.title) = lower(:query)) DESC, m.year DESC NULLS LAST, m.id
+                ORDER BY (lower(m.title) = lower(:query)) DESC,
+                         EXISTS (
+                             SELECT 1 FROM movie_directors md
+                             JOIN directors d ON d.id = md.director_id
+                             WHERE md.movie_id = m.id AND lower(d.display_name) = lower(:query)
+                         ) DESC,
+                         m.year DESC NULLS LAST, m.id
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("query", query)
