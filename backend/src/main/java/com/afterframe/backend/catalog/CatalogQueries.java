@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -24,11 +25,11 @@ public class CatalogQueries {
             FROM movies m
             WHERE (:year IS NULL OR m.year = :year)
               AND (
-                strpos(lower(m.title), lower(:query)) > 0
-                OR strpos(lower(m.original_title), lower(:query)) > 0
+                lower(m.title) LIKE :pattern ESCAPE '\\'
+                OR lower(m.original_title) LIKE :pattern ESCAPE '\\'
                 OR EXISTS (
                     SELECT 1 FROM movie_title_variants v
-                    WHERE v.movie_id = m.id AND strpos(lower(v.title), lower(:query)) > 0
+                    WHERE v.movie_id = m.id AND lower(v.title) LIKE :pattern ESCAPE '\\'
                 )
               )
             """;
@@ -68,8 +69,9 @@ public class CatalogQueries {
     }
 
     CatalogPage search(String query, Integer year, int page, int size) {
+        String pattern = "%" + escapeLike(query.toLowerCase(Locale.ROOT)) + "%";
         long total = jdbc.sql("SELECT count(*) " + SEARCH_FILTER)
-                .param("query", query).param("year", year, Types.INTEGER).query(Long.class).single();
+                .param("pattern", pattern).param("year", year, Types.INTEGER).query(Long.class).single();
         var films = jdbc.sql("""
                 SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
                 """ + SEARCH_FILTER + """
@@ -77,11 +79,16 @@ public class CatalogQueries {
                 LIMIT :limit OFFSET :offset
                 """)
                 .param("query", query)
+                .param("pattern", pattern)
                 .param("year", year, Types.INTEGER)
                 .param("limit", size)
                 .param("offset", (long) page * size)
                 .query(this::readFilm).list();
         return catalogPage(films, page, size, total);
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private CatalogPage catalogPage(List<Film> films, int page, int size, long total) {
