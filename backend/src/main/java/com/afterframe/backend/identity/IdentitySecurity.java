@@ -79,6 +79,7 @@ class IdentitySecurity {
                                 "/api/me/friends",
                                 "/api/me/friends/search",
                                 "/api/me/friends/{friendId}/match",
+                                "/api/me/friends/{friendId}/compatibility",
                                 "/api/me/invitations",
                                 "/api/me/collections",
                                 "/api/me/collections/{id}",

@@ -1384,3 +1384,48 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
     margin-left: 0;
   }
 }
+
+/* Film Compatibility (AF2-08) */
+.compat-gate-title {
+  margin: 0 0 0.45rem;
+  font-size: 1.2rem;
+}
+
+.compat-score-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem 1.5rem;
+  margin-top: 0.4rem;
+}
+
+.compat-score-number {
+  font-size: 2.6rem;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.compat-score-number span {
+  font-size: 1.05rem;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 0.15rem;
+}
+
+.compat-score-caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.93rem;
+  max-width: 46ch;
+}
+
+.compat-loved-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  border: 1px solid rgba(235, 138, 86, 0.45);
+  background: rgba(235, 138, 86, 0.14);
+  color: var(--accent);
+}

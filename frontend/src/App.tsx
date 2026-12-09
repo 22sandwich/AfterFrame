@@ -29,6 +29,7 @@ import { MovieMatchPage } from './MovieMatchPage'
 import { CollectionDetailPage, CollectionsPage, FilmCollectionsWidget } from './CollectionsPages'
 import { CinematicDnaPage } from './CinematicDnaPage'
 import { TasteGridPage } from './TasteGridPage'
+import { FilmCompatibilityPage } from './FilmCompatibilityPage'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -768,6 +769,7 @@ export function App() {
   const detail = /^\/(movies|directors)\/([1-9]\d*)\/?$/.exec(pathname)
   const memberDetail = /^\/members\/([1-9]\d*)\/?$/.exec(pathname)
   const matchDetail = /^\/match\/([1-9]\d*)\/?$/.exec(pathname)
+  const compatDetail = /^\/compatibility\/([1-9]\d*)\/?$/.exec(pathname)
   const collectionDetail = /^\/collections\/([1-9]\d*)\/?$/.exec(pathname)
   const adminUser = /^\/admin\/users\/([1-9]\d*)\/?$/.exec(pathname)
   const adminCatalog = /^\/admin\/catalog\/(movies|directors)(?:\/([1-9]\d*))?\/?$/.exec(pathname)
@@ -820,6 +822,7 @@ export function App() {
   else if (collectionDetail) page = <CollectionDetailPage id={collectionDetail[1]} />
   else if (memberDetail) page = <MemberProfilePage id={memberDetail[1]} />
   else if (matchDetail) page = <MovieMatchPage friendId={matchDetail[1]} />
+  else if (compatDetail) page = <FilmCompatibilityPage friendId={compatDetail[1]} />
   else if (detail?.[1] === 'movies') page = <FilmPageView id={detail[2]} />
   else if (detail?.[1] === 'directors') page = <DirectorPageView id={detail[2]} params={params} />
   else page = <section className="hero"><h1>{t('site.notFoundTitle')}</h1><a href="/">{t('site.returnCatalog')}</a></section>
