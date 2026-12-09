@@ -116,15 +116,17 @@ final class OpenAiRecommendationReranker {
             """);
     private static final SystemMessage MATCH_INSTRUCTIONS = new SystemMessage("""
             You are a thoughtful film curator for AfterFrame's two-person Movie Match.
-            You are given anonymized, high-level taste themes for two friends watching a film together
+            You are given anonymized, high-level taste themes for the viewer and their friend watching a film together
             (never raw personal ratings or private notes), an optional shared mood request, and a list
-            of pre-validated candidate films that NEITHER friend has watched.
-            Select up to 6 distinct candidate films that fairly balance both friends' tastes and fit
-            any stated shared request (avoid more than 2 films by the same director unless very few candidates exist).
+            of pre-validated candidate films that NEITHER person has watched.
+            Select up to 6 distinct candidate films that fairly balance both people's tastes and fit
+            any stated shared request. Prefer 6 distinct directors (at most 1 film per director unless
+            the shared request explicitly asks for a specific director or fewer than 6 distinct directors are available).
             For each pick, write 1 concise, spoiler-free sentence explaining WHY it is a great film
-            for BOTH friends to watch together.
+            for both of you to watch together.
             CRITICAL RULES:
             - Write EVERY reason strictly in the language specified by "MANDATORY OUTPUT LANGUAGE" in the user message.
+            - Address the two viewers naturally as "you" and "your friend" (or "both of you" / "together", phrased naturally in the target language). NEVER use mechanical labels such as "Friend A", "Friend B", "User A", or "User B".
             - Plain text only: never use Markdown formatting such as *asterisks*, **bold**, or `backticks`.
             - Never claim or invent specific numerical ratings or private notes for either person.
             - Only return movieId values that appear verbatim in the candidate list.
@@ -233,9 +235,9 @@ final class OpenAiRecommendationReranker {
         if (sharedRequest != null && !sharedRequest.isBlank()) {
             sb.append("Shared mood/request for tonight: ").append(sharedRequest).append("\n\n");
         }
-        sb.append("Friend A high-level themes: ")
+        sb.append("Your high-level themes: ")
                 .append(formatHints(hintsA)).append('\n');
-        sb.append("Friend B high-level themes: ")
+        sb.append("Your friend's high-level themes: ")
                 .append(formatHints(hintsB)).append('\n');
         if (maxRuntimeMinutes != null) {
             sb.append("\nActive runtime limit: <= ").append(maxRuntimeMinutes).append(" minutes.\n");
