@@ -136,7 +136,8 @@ class AiRecommendationCurator {
 
         var taste = catalog.memberTasteProfile(owner, 10);
         var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
-        var result = reranker.rerankForPrompt(prompt, taste, candidates, genres, filters.maxRuntimeMinutes());
+        var result = reranker.rerankForPrompt(prompt, filters.replyLanguage(), taste, candidates, genres,
+                filters.maxRuntimeMinutes());
         usage.finish(rerankReservation, result.outcome(), result.inputTokens(), result.outputTokens());
 
         if (result.outcome() == OpenAiUsage.Outcome.SUCCEEDED && result.picks().isEmpty()) {
