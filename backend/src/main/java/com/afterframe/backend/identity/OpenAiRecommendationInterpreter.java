@@ -45,9 +45,10 @@ final class OpenAiRecommendationInterpreter {
             or a general recommendation with an explicit runtime limit.
             Convert the stated duration to minutes with no rounding or upper-bound adjustment.
             Copy the exact words from the request expressing that bound into boundaryPhrase.
-            Use only these phrases (English is case-insensitive):
+            Use only these phrases (English/Spanish are case-insensitive):
             within, at most, up to, no more than, no longer than, maximum, or less,
-            under, less than, shorter than, 以内, 不超过, 最多, 至多, 最长, 少于, 不到, 低于, 短于, 不足.
+            under, less than, shorter than, 以内, 以下, 不超过, 最多, 至多, 最长, 少于, 不到, 低于, 短于, 不足,
+            未満, より短い, hasta, como máximo, máximo, no más de, menos de.
             For "一个半小时以内" return 90 and "以内". For "少于一个半小时" return 90 and "少于".
             Return null for both fields if the intent is unclear, the bound or phrase is missing,
             the duration is not positive, or the request adds an unsupported condition such as genre,
@@ -125,8 +126,10 @@ final class OpenAiRecommendationInterpreter {
         }
         BigDecimal wholeMinutes = switch (boundary) {
             case "within", "at most", "up to", "no more than", "no longer than", "maximum", "or less",
-                    "以内", "不超过", "最多", "至多", "最长" -> minutes.setScale(0, RoundingMode.FLOOR);
-            case "under", "less than", "shorter than", "少于", "不到", "低于", "短于", "不足" ->
+                    "以内", "以下", "不超过", "最多", "至多", "最长",
+                    "hasta", "como máximo", "máximo", "no más de" -> minutes.setScale(0, RoundingMode.FLOOR);
+            case "under", "less than", "shorter than", "少于", "不到", "低于", "短于", "不足",
+                    "未満", "より短い", "menos de" ->
                     minutes.setScale(0, RoundingMode.CEILING).subtract(BigDecimal.ONE);
             default -> throw new IllegalArgumentException("Invalid runtime constraint.");
         };
