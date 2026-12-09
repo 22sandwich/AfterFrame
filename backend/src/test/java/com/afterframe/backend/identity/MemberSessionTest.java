@@ -2027,7 +2027,7 @@ class MemberSessionTest {
                     ON CONFLICT (user_id, movie_id) DO UPDATE SET half_stars = EXCLUDED.half_stars
                     """, bobId);
             jdbc.update("""
-                    INSERT INTO movie_notes (user_id, movie_id, body) VALUES (?, 1, 'SECRET PRIVATE NOTE')
+                    INSERT INTO reviews (user_id, movie_id, body) VALUES (?, 1, 'SECRET PRIVATE NOTE')
                     ON CONFLICT (user_id, movie_id) DO UPDATE SET body = EXCLUDED.body
                     """, bobId);
             var hiddenProfile = json.readTree(alice.get("/api/members/" + bobId).body());
@@ -2068,7 +2068,7 @@ class MemberSessionTest {
             assertTrue(revokedProfile.path("ratedFilms").isNull());
             assertEquals(0, json.readTree(alice.get("/api/me/movies/1/friend-ratings").body()).size());
         } finally {
-            jdbc.update("DELETE FROM movie_notes WHERE movie_id = 1");
+            jdbc.update("DELETE FROM reviews WHERE movie_id = 1");
             jdbc.update("DELETE FROM movie_ratings WHERE movie_id = 1");
             jdbc.update("DELETE FROM friendships");
             jdbc.update("UPDATE users SET display_name = NULL, director_ranking_share_visible = false, ratings_share_visible = false");
