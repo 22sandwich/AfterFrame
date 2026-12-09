@@ -465,6 +465,7 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 }
 .film-status { grid-column: 1 / -1; color: var(--accent); }
 .imdb-rating { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 500; }
+.user-rating { color: #f6c453; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .recommendation-filter, .recommendation-prompt-controls {
   display: flex;
