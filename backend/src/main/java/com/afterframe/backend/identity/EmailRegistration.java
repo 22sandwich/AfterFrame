@@ -61,6 +61,11 @@ class EmailRegistration {
 
     @Transactional
     void register(String token, String password) {
+        register(token, password, null);
+    }
+
+    @Transactional
+    void register(String token, String password, String displayName) {
         settings.requireRegistrationOpen();
         if (!IdentityToken.wellFormed(token)) {
             throw new InvalidVerificationException();
@@ -87,7 +92,8 @@ class EmailRegistration {
                 .query((row, index) -> new VerifiedEmail(row.getString("email"),
                         row.getObject("verified_at", OffsetDateTime.class))).optional()
                 .orElseThrow(InvalidVerificationException::new);
-        invitations.registerVerifiedAccount(invitationId, verified.address(), verified.verifiedAt().toInstant(), passwordHash);
+        invitations.registerVerifiedAccount(invitationId, verified.address(), verified.verifiedAt().toInstant(),
+                passwordHash, displayName);
     }
 
     private record VerifiedEmail(String address, OffsetDateTime verifiedAt) {}

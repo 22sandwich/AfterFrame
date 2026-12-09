@@ -7,6 +7,7 @@ import { postIdentity, useIdentityAction, writeWithCsrf } from './identity'
 type User = {
   id: number
   email: string
+  displayName: string | null
   role: 'ADMIN' | 'MEMBER'
   status: 'ACTIVE' | 'DISABLED'
   createdAt: string
@@ -47,7 +48,7 @@ export function AdminUsers({ params }: { params: URLSearchParams }) {
     <section className="hero">
       <h1>Users</h1>
       <form className="audit-filters" method="get" action="/admin/users">
-        <label>Email or account ID<input name="query" maxLength={254} defaultValue={query.get('query') ?? ''} /></label>
+        <label>Display name, email, or account ID<input name="query" maxLength={254} defaultValue={query.get('query') ?? ''} /></label>
         <label><span id="user-status-label">Status</span>
           <select name="status" aria-labelledby="user-status-label" defaultValue={query.get('status') ?? ''}>
             <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="DISABLED">Disabled</option>
@@ -64,11 +65,13 @@ export function AdminUsers({ params }: { params: URLSearchParams }) {
           {state.data.items.length === 0 ? <p>No accounts match your search.</p> : (
             <div className="audit-table-scroll" tabIndex={0} role="region" aria-label="Account directory">
               <table className="audit-table">
-                <thead><tr><th scope="col">Account ID</th><th scope="col">Email</th><th scope="col">Role</th>
+                <thead><tr><th scope="col">Account ID</th><th scope="col">Display name</th><th scope="col">Email</th><th scope="col">Role</th>
                   <th scope="col">Status</th><th scope="col">AI daily quota</th><th scope="col">Used today</th></tr></thead>
                 <tbody>{state.data.items.map(user => (
                   <tr key={user.id}>
-                    <td>{user.id}</td><td><a href={`/admin/users/${user.id}`}>{user.email}</a></td>
+                    <td>{user.id}</td>
+                    <td><a href={`/admin/users/${user.id}`}>{user.displayName || '—'}</a></td>
+                    <td><a href={`/admin/users/${user.id}`}>{user.email}</a></td>
                     <td>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</td><td>{statusLabel(user)}</td>
                     <td>{quotaLabel(user.aiDailyLimit)}</td><td>{user.aiRequestsToday}</td>
                   </tr>
@@ -168,6 +171,7 @@ export function AdminUserDetails({ id }: { id: string }) {
         <>
           <dl className="admin-user-details">
             <div><dt>Account ID</dt><dd>{user.id}</dd></div>
+            <div><dt>Display name</dt><dd>{user.displayName || '—'}</dd></div>
             <div><dt>Email</dt><dd>{user.email}</dd></div>
             <div><dt>Role</dt><dd>{user.role === 'ADMIN' ? 'Administrator' : 'Member'}</dd></div>
             <div><dt>Status</dt><dd>{statusLabel(user)}</dd></div>

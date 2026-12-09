@@ -180,6 +180,8 @@ export const esMxMessages: Record<MessageKey, string> = {
   'auth.verifyTitle': 'Verifica tu correo',
   'auth.verifySent': 'Si tu invitación es válida, recibirás un código de verificación en tu correo.',
   'auth.verificationToken': 'Código de verificación',
+  'auth.displayName': 'Nombre visible',
+  'auth.displayNamePlaceholder': 'Cómo te encontrarán tus amistades (2–60 caracteres)',
   'auth.confirmPassword': 'Confirmar contraseña',
   'auth.passwordsMismatch': 'Las contraseñas no coinciden.',
   'auth.creatingAccount': 'Creando cuenta…',

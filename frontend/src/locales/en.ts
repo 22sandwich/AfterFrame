@@ -178,6 +178,8 @@ export const enMessages = {
   'auth.verifyTitle': 'Verify your email',
   'auth.verifySent': 'If your invitation is valid, a verification token will arrive in your inbox.',
   'auth.verificationToken': 'Verification token',
+  'auth.displayName': 'Display name',
+  'auth.displayNamePlaceholder': 'How friends will find you (2–60 characters)',
   'auth.confirmPassword': 'Confirm password',
   'auth.passwordsMismatch': 'The passwords do not match.',
   'auth.creatingAccount': 'Creating account…',
