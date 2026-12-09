@@ -127,7 +127,13 @@ class TmdbSeriesImport implements ApplicationRunner {
                             failed.incrementAndGet();
                         }
                     } catch (ExecutionException e) {
-                        failed.incrementAndGet();
+                        if (failed.incrementAndGet() <= 5) {
+                            LOG.warn("[{}] Failed to fetch/persist show: {}", mediaType, e.getCause() == null ? e.getMessage() : e.getCause().getMessage());
+                        }
+                    } catch (RuntimeException e) {
+                        if (failed.incrementAndGet() <= 5) {
+                            LOG.warn("[{}] Failed to persist show: {}", mediaType, e.getMessage());
+                        }
                     }
                 }
                 LOG.info("[{}] Progress: {}/{} saved ({} failed).",
@@ -396,6 +402,10 @@ class TmdbSeriesImport implements ApplicationRunner {
                     Thread.sleep(400L * attempt * attempt);
                     continue;
                 }
+                if (resp.statusCode() == 401 || resp.statusCode() == 403) {
+                    throw new IllegalStateException("TMDB rejected credentials with HTTP " + resp.statusCode()
+                            + ". Check your TMDB Read Access Token or API Key.");
+                }
                 return null;
             } catch (IOException | InterruptedException e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -414,7 +424,10 @@ class TmdbSeriesImport implements ApplicationRunner {
         String token = firstNonBlank(
                 environment.getProperty("afterframe.tmdb.access-token"),
                 System.getenv("AFTERFRAME_TMDB_ACCESS_TOKEN"));
-        if (token != null) return new Auth(true, token);
+        if (token != null) {
+            boolean looksLikeBearer = token.contains(".") || token.length() > 40;
+            return new Auth(looksLikeBearer, token);
+        }
         String apiKey = firstNonBlank(
                 environment.getProperty("afterframe.tmdb.api-key"),
                 System.getenv("AFTERFRAME_TMDB_API_KEY"));
