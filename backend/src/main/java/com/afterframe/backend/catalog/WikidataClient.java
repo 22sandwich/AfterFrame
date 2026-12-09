@@ -45,22 +45,30 @@ final class WikidataClient implements AutoCloseable {
     }
 
     Map<String, Entity> fetch(List<String> qids) throws IOException, InterruptedException {
-        return fetch(qids, "labels%7Caliases%7Cclaims");
+        return fetch(qids, "labels%7Caliases%7Cclaims", false);
+    }
+
+    Map<String, Entity> fetchLenient(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "labels%7Caliases%7Cclaims", true);
     }
 
     Map<String, Entity> fetchClaims(List<String> qids) throws IOException, InterruptedException {
-        return fetch(qids, "claims");
+        return fetch(qids, "claims", true);
     }
 
     Map<String, Entity> fetchDirectorLabels(List<String> qids) throws IOException, InterruptedException {
-        return fetch(qids, "labels");
+        return fetch(qids, "labels", false);
+    }
+
+    Map<String, Entity> fetchDirectorLabelsLenient(List<String> qids) throws IOException, InterruptedException {
+        return fetch(qids, "labels", true);
     }
 
     Map<String, Entity> fetchLabels(List<String> qids) throws IOException, InterruptedException {
-        return fetch(qids, "labels");
+        return fetch(qids, "labels", true);
     }
 
-    private Map<String, Entity> fetch(List<String> qids, String properties) throws IOException, InterruptedException {
+    private Map<String, Entity> fetch(List<String> qids, String properties, boolean lenient) throws IOException, InterruptedException {
         Map<String, Entity> entities = new LinkedHashMap<>();
         for (int start = 0; start < qids.size(); start += BATCH_SIZE) {
             List<String> batch = qids.subList(start, Math.min(start + BATCH_SIZE, qids.size()));
@@ -69,6 +77,9 @@ final class WikidataClient implements AutoCloseable {
             for (String qid : batch) {
                 JsonNode entity = result.path(qid);
                 if (!qid.equals(entity.path("id").stringValue("")) || entity.has("missing")) {
+                    if (lenient) {
+                        continue;
+                    }
                     throw new MissingEntity("Wikidata item " + qid + " is missing or redirected. Verify the canonical QID.");
                 }
                 entities.put(qid, new Entity(entity, retrievedAt));

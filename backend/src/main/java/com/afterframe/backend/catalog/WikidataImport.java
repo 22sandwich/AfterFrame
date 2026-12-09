@@ -125,7 +125,7 @@ final class WikidataImport implements ApplicationRunner {
 
     private int importBatch(WikidataClient client, List<String> qids, boolean skipInvalid)
             throws IOException, InterruptedException {
-        var movieItems = client.fetch(qids);
+        var movieItems = skipInvalid ? client.fetchLenient(qids) : client.fetch(qids);
         List<WikidataFilm> films = new java.util.ArrayList<>(qids.size());
         int skipped = 0;
         for (String qid : qids) {
@@ -153,9 +153,19 @@ final class WikidataImport implements ApplicationRunner {
         }
         List<String> directorQids = films.stream().flatMap(film -> film.directors().stream())
                 .distinct().sorted().toList();
-        var directorItems = client.fetchDirectorLabels(directorQids);
+        var directorItems = skipInvalid ? client.fetchDirectorLabelsLenient(directorQids)
+                : client.fetchDirectorLabels(directorQids);
         Map<String, String> names = new TreeMap<>();
-        directorItems.forEach((qid, item) -> names.put(qid, WikidataFilm.directorName(qid, item.data())));
+        directorItems.forEach((qid, item) -> {
+            try {
+                names.put(qid, WikidataFilm.directorName(qid, item.data()));
+            } catch (IllegalArgumentException invalidDirector) {
+                if (!skipInvalid) {
+                    throw invalidDirector;
+                }
+                log.debug("Skipping unlabeled Wikidata director {}: {}", qid, invalidDirector.getMessage());
+            }
+        });
 
         Map<String, java.time.Instant> movieRetrievedAt = new HashMap<>();
         films.forEach(film -> movieRetrievedAt.put(film.qid(), movieItems.get(film.qid()).retrievedAt()));
