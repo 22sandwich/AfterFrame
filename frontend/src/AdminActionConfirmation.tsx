@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { postIdentity, useIdentityAction } from './identity'
+import { useI18n } from './i18n'
 
 type ConfirmationAction = 'REVOKE_INVITATION' | 'DISABLE_MEMBER' | 'RESTORE_MEMBER' | 'APPLY_CATALOG_IMPORT' | 'APPROVE_CATALOG_ASSET' | 'WITHDRAW_CATALOG_ASSET' | 'CHANGE_AI_POLICY' | 'RECORD_RECOVERY_EVIDENCE' | 'CHANGE_SITE_SETTINGS'
 
@@ -11,6 +12,7 @@ export function AdminActionConfirmation({ action, targetId, title, description, 
   onConfirm: (token: string) => Promise<void>
   onClose: () => void
 }) {
+  const zh = useI18n().locale === 'zh-CN'
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -29,13 +31,13 @@ export function AdminActionConfirmation({ action, targetId, title, description, 
       <p id={descriptionId}>{description}</p>
       {error && <p role="alert">{error}</p>}
       <div className="account-links">
-        <button type="button" autoFocus disabled={pending} onClick={onClose}>Cancel</button>
+        <button type="button" autoFocus disabled={pending} onClick={onClose}>{zh ? '取消' : 'Cancel'}</button>
         <button type="button" disabled={pending} onClick={() => void run(async () => {
           const response = await postIdentity('/api/admin/confirmations', { action, targetId })
           const { token }: { token: string } = await response.json()
           await onConfirm(token)
           onClose()
-        })}>{pending ? 'Applying…' : 'Confirm'}</button>
+        })}>{pending ? (zh ? '正在执行…' : 'Applying…') : (zh ? '确认' : 'Confirm')}</button>
       </div>
     </dialog>
   )

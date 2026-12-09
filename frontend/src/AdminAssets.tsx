@@ -3,10 +3,12 @@ import type { FormEvent } from 'react'
 import { AdminActionConfirmation } from './AdminActionConfirmation'
 import { useAdminRead } from './adminRead'
 import { field, postIdentity, useIdentityAction } from './identity'
+import { useI18n } from './i18n'
 
 const url = '/admin/assets'
 const api = '/api/admin/assets'
 const statuses = { PENDING: 'Pending', APPROVED: 'Approved', WITHDRAWN: 'Withdrawn' }
+const statusesZh = { PENDING: '待审核', APPROVED: '已批准', WITHDRAWN: '已撤回' }
 const licenses = ['CC BY 2.0', 'CC BY 3.0', 'CC BY 4.0', 'CC BY-SA 4.0']
 type State = keyof typeof statuses
 type Asset = {
@@ -34,15 +36,17 @@ type Coverage = {
 type Page = { items: Asset[]; nextBeforeId: number | null }
 
 export function AdminAssets({ id, params }: { id?: string; params: URLSearchParams }) {
+  const zh = useI18n().locale === 'zh-CN'
   return (
     <section className="hero">
-      <h1>Assets</h1>
-      {id ? <AssetDetails id={id} /> : <AssetRegister params={params} />}
+      <h1>{zh ? '素材与版权' : 'Assets'}</h1>
+      {id ? <AssetDetails id={id} /> : <AssetRegister params={params} zh={zh} />}
     </section>
   )
 }
 
-function AssetRegister({ params }: { params: URLSearchParams }) {
+function AssetRegister({ params, zh }: { params: URLSearchParams; zh: boolean }) {
+  const sLabels = zh ? statusesZh : statuses
   const query = new URLSearchParams()
   for (const key of ['state', 'beforeId']) {
     const value = params.get(key)
@@ -58,37 +62,40 @@ function AssetRegister({ params }: { params: URLSearchParams }) {
 
   return (
     <>
-      <h2>Coverage</h2>
-      <p>Film poster display is paused. Films use text covers.</p>
-      {coverage.status === 'loading' && <p role="status">Loading coverage…</p>}
-      {coverage.status !== 'ready' && coverage.status !== 'loading' && <p role="alert">Coverage could not be loaded.</p>}
+      <h2>{zh ? '覆盖率' : 'Coverage'}</h2>
+      {coverage.status === 'loading' && <p role="status">{zh ? '正在加载覆盖率…' : 'Loading coverage…'}</p>}
+      {coverage.status !== 'ready' && coverage.status !== 'loading' && <p role="alert">{zh ? '覆盖率暂时无法加载。' : 'Coverage could not be loaded.'}</p>}
       {coverage.status === 'ready' && <ul>
-        <li>Film posters · {coverage.data.approvedPosters} approved for display · {coverage.data.displayedPosters} displayed · {coverage.data.totalFilms.toLocaleString()} {coverage.data.totalFilms === 1 ? "film" : "films"}</li>
-        <li>Director portraits · {coverage.data.approvedPortraits} approved for display · {coverage.data.displayedPortraits} displayed · {coverage.data.totalDirectors.toLocaleString()} {coverage.data.totalDirectors === 1 ? "director" : "directors"}</li>
+        <li>{zh
+          ? `电影海报 · 已批准 ${coverage.data.approvedPosters} · 已展示 ${coverage.data.displayedPosters} · 共 ${coverage.data.totalFilms.toLocaleString()} 部电影`
+          : `Film posters · ${coverage.data.approvedPosters} approved for display · ${coverage.data.displayedPosters} displayed · ${coverage.data.totalFilms.toLocaleString()} ${coverage.data.totalFilms === 1 ? 'film' : 'films'}`}</li>
+        <li>{zh
+          ? `导演肖像 · 已批准 ${coverage.data.approvedPortraits} · 已展示 ${coverage.data.displayedPortraits} · 共 ${coverage.data.totalDirectors.toLocaleString()} 位导演`
+          : `Director portraits · ${coverage.data.approvedPortraits} approved for display · ${coverage.data.displayedPortraits} displayed · ${coverage.data.totalDirectors.toLocaleString()} ${coverage.data.totalDirectors === 1 ? 'director' : 'directors'}`}</li>
       </ul>}
-      <h2>Rights register</h2>
+      <h2>{zh ? '版权登记表' : 'Rights register'}</h2>
       <form className="audit-filters" method="get" action={url}>
-        <label>Status <select name="state" defaultValue={query.get('state') ?? ''}>
-          <option value="">All statuses</option>
-          {Object.entries(statuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        <label>{zh ? '状态' : 'Status'} <select name="state" defaultValue={query.get('state') ?? ''}>
+          <option value="">{zh ? '全部状态' : 'All statuses'}</option>
+          {Object.entries(sLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        <button type="submit">Filter</button>
-        {query.size > 0 && <a href={url}>Clear filters</a>}
+        <button type="submit">{zh ? '筛选' : 'Filter'}</button>
+        {query.size > 0 && <a href={url}>{zh ? '清除筛选' : 'Clear filters'}</a>}
       </form>
-      {register.status === 'loading' && <p role="status">Loading assets…</p>}
-      {register.status !== 'ready' && register.status !== 'loading' && <p role="alert">Assets could not be loaded.</p>}
-      {register.status === 'ready' && (register.data.items.length === 0 ? <p>No matching assets.</p> : (
+      {register.status === 'loading' && <p role="status">{zh ? '正在加载素材…' : 'Loading assets…'}</p>}
+      {register.status !== 'ready' && register.status !== 'loading' && <p role="alert">{zh ? '素材列表暂时无法加载。' : 'Assets could not be loaded.'}</p>}
+      {register.status === 'ready' && (register.data.items.length === 0 ? <p>{zh ? '没有匹配的素材。' : 'No matching assets.'}</p> : (
         <>
-          <div className="audit-table-scroll" tabIndex={0} role="region" aria-label="Registered artwork">
+          <div className="audit-table-scroll" tabIndex={0} role="region" aria-label={zh ? '已登记素材' : 'Registered artwork'}>
             <table className="audit-table">
-              <thead><tr><th scope="col">Asset</th><th scope="col">Credit</th><th scope="col">License</th><th scope="col">Status</th></tr></thead>
+              <thead><tr><th scope="col">{zh ? '素材' : 'Asset'}</th><th scope="col">{zh ? '署名' : 'Credit'}</th><th scope="col">{zh ? '协议' : 'License'}</th><th scope="col">{zh ? '状态' : 'Status'}</th></tr></thead>
               <tbody>{register.data.items.map(asset => <tr key={asset.id}>
-                <th scope="row"><a href={url + '/' + asset.id}>{asset.kind === 'POSTER' ? 'Film poster' : 'Director portrait'} · {asset.subjectQid}</a></th>
-                <td>{asset.author}</td><td>{asset.license}</td><td>{statuses[asset.state]}</td>
+                <th scope="row"><a href={url + '/' + asset.id}>{asset.kind === 'POSTER' ? (zh ? '电影海报' : 'Film poster') : (zh ? '导演肖像' : 'Director portrait')} · {asset.subjectQid}</a></th>
+                <td>{asset.author}</td><td>{asset.license}</td><td>{sLabels[asset.state]}</td>
               </tr>)}</tbody>
             </table>
           </div>
-          {register.data.nextBeforeId !== null && <a href={older(register.data.nextBeforeId)}>Older assets</a>}
+          {register.data.nextBeforeId !== null && <a href={older(register.data.nextBeforeId)}>{zh ? '更早素材' : 'Older assets'}</a>}
         </>
       ))}
       <AssetForm />

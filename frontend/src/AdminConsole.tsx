@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AdminOverview } from './AdminOverview'
+import { useI18n } from './i18n'
 
 type Access = 'loading' | 'ready' | 'guest' | 'denied' | 'error'
 
@@ -8,6 +9,7 @@ export function AdminConsole({ page, children }: {
   page: 'overview' | 'invitations' | 'audit' | 'users' | 'catalog' | 'assets' | 'ai' | 'system' | 'settings'
   children?: ReactNode
 }) {
+  const zh = useI18n().locale === 'zh-CN'
   const [access, setAccess] = useState<Access>('loading')
 
   useEffect(() => {
@@ -50,27 +52,27 @@ export function AdminConsole({ page, children }: {
   if (access !== 'ready') {
     return (
       <section className="hero">
-        <h1>Admin Console</h1>
-        {access === 'loading' && <p role="status">Checking administrator access…</p>}
-        {access === 'guest' && <p><a href="/sign-in">Sign in</a> to open the Admin Console.</p>}
-        {access === 'denied' && <p role="alert">Only administrators can open the Admin Console.</p>}
-        {access === 'error' && <p role="alert">The Admin Console is unavailable. Try again later.</p>}
+        <h1>{zh ? '管理后台' : 'Admin Console'}</h1>
+        {access === 'loading' && <p role="status">{zh ? '正在验证管理员权限…' : 'Checking administrator access…'}</p>}
+        {access === 'guest' && <p><a href="/sign-in">{zh ? '登录' : 'Sign in'}</a>{zh ? '后即可进入管理后台。' : ' to open the Admin Console.'}</p>}
+        {access === 'denied' && <p role="alert">{zh ? '仅管理员可以进入管理后台。' : 'Only administrators can open the Admin Console.'}</p>}
+        {access === 'error' && <p role="alert">{zh ? '管理后台暂时不可用，请稍后再试。' : 'The Admin Console is unavailable. Try again later.'}</p>}
       </section>
     )
   }
 
   return (
     <>
-      <nav className="admin-nav" aria-label="Admin Console">
-        <a href="/admin/overview" aria-current={page === 'overview' ? 'page' : undefined}>Overview</a>
-        <a href="/admin/users" aria-current={page === 'users' ? 'page' : undefined}>Users</a>
-        <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>Invitations</a>
-        <a href="/admin/catalog/movies" aria-current={page === 'catalog' ? 'page' : undefined}>Catalog</a>
-        <a href="/admin/assets" aria-current={page === 'assets' ? 'page' : undefined}>Assets</a>
-        <a href="/admin/ai-usage" aria-current={page === 'ai' ? 'page' : undefined}>AI Usage</a>
-        <a href="/admin/system" aria-current={page === 'system' ? 'page' : undefined}>System</a>
-        <a href="/admin/settings" aria-current={page === 'settings' ? 'page' : undefined}>Settings</a>
-        <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>Audit Logs</a>
+      <nav className="admin-nav" aria-label={zh ? '管理后台' : 'Admin Console'}>
+        <a href="/admin/overview" aria-current={page === 'overview' ? 'page' : undefined}>{zh ? '概览' : 'Overview'}</a>
+        <a href="/admin/users" aria-current={page === 'users' ? 'page' : undefined}>{zh ? '用户' : 'Users'}</a>
+        <a href="/admin/invitations" aria-current={page === 'invitations' ? 'page' : undefined}>{zh ? '邀请码' : 'Invitations'}</a>
+        <a href="/admin/catalog/movies" aria-current={page === 'catalog' ? 'page' : undefined}>{zh ? '片库' : 'Catalog'}</a>
+        <a href="/admin/assets" aria-current={page === 'assets' ? 'page' : undefined}>{zh ? '素材' : 'Assets'}</a>
+        <a href="/admin/ai-usage" aria-current={page === 'ai' ? 'page' : undefined}>{zh ? 'AI 用量' : 'AI Usage'}</a>
+        <a href="/admin/system" aria-current={page === 'system' ? 'page' : undefined}>{zh ? '系统' : 'System'}</a>
+        <a href="/admin/settings" aria-current={page === 'settings' ? 'page' : undefined}>{zh ? '设置' : 'Settings'}</a>
+        <a href="/admin/audit-logs" aria-current={page === 'audit' ? 'page' : undefined}>{zh ? '审计日志' : 'Audit Logs'}</a>
       </nav>
       {page === 'overview' ? <AdminOverview /> : children}
     </>
