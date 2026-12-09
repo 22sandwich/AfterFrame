@@ -115,7 +115,7 @@ function ProfileEditor({ member }: { member: Member }) {
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       <p className="profile-sign-in">Signed in as <strong>{member.email}</strong></p>
-      <div className="account-links"><a href="/my-films">My films</a><a href="/cinematic-dna">Cinematic DNA</a><a href="/reset-password">Reset password</a></div>
+      <div className="account-links"><a href="/my-films">My films</a><a href="/cinematic-dna">Cinematic DNA</a><a href="/taste-grid">Movie Taste Grid</a><a href="/reset-password">Reset password</a></div>
     </div>
   )
 }

@@ -28,6 +28,7 @@ import { FriendsPage, FriendMovieRatings, MemberProfilePage } from './FriendsPag
 import { MovieMatchPage } from './MovieMatchPage'
 import { CollectionDetailPage, CollectionsPage, FilmCollectionsWidget } from './CollectionsPages'
 import { CinematicDnaPage } from './CinematicDnaPage'
+import { TasteGridPage } from './TasteGridPage'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -813,6 +814,7 @@ export function App() {
   else if (pathname === '/my-films') page = <MyFilms params={params} />
   else if (pathname === '/my-directors') page = <DirectorAffinityPage />
   else if (pathname === '/cinematic-dna') page = <CinematicDnaPage />
+  else if (pathname === '/taste-grid') page = <TasteGridPage />
   else if (pathname === '/friends') page = <FriendsPage />
   else if (pathname === '/collections') page = <CollectionsPage />
   else if (collectionDetail) page = <CollectionDetailPage id={collectionDetail[1]} />
