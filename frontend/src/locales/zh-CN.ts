@@ -302,8 +302,8 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'film.friendRatingsHeading': '好友评分',
 
   // Movie Match (AF2-04)
-  'match.navLink': '双人片单匹配',
-  'match.title': '与 {name} 的双人片单匹配',
+  'match.navLink': '双人选片',
+  'match.title': '与 {name} 的双人选片',
   'match.subtitle': '为你和好友均衡挑选两人都未看过的电影。双方的私人评分与笔记绝不向对方公开。',
   'match.signInPrompt': '后即可使用双人片单匹配。',
   'match.loading': '正在加载双人片单匹配…',

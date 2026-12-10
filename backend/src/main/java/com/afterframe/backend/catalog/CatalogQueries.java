@@ -569,6 +569,16 @@ public class CatalogQueries {
                                                   Integer minYear, Integer maxYear,
                                                   List<String> languages, List<String> countries,
                                                   List<String> keywords, List<String> suggestedTitles, int limit) {
+        return jointMatchCandidates(userA, userB, maxRuntimeMinutes, minYear, maxYear,
+                languages, countries, keywords, suggestedTitles, "MOVIE", limit);
+    }
+
+    public List<FilmSummary> jointMatchCandidates(long userA, long userB, Integer maxRuntimeMinutes,
+                                                  Integer minYear, Integer maxYear,
+                                                  List<String> languages, List<String> countries,
+                                                  List<String> keywords, List<String> suggestedTitles,
+                                                  String mediaScope, int limit) {
+        String[] types = mediaTypesForScope(mediaScope);
         String[] normalizedLanguages = normalizeTerms(languages, 3);
         String[] normalizedCountries = normalizeTerms(countries, 10);
         String[] normalizedKeywords = normalizeTerms(keywords, 5);
@@ -648,8 +658,9 @@ public class CatalogQueries {
                     LEFT JOIN user_movies va ON va.user_id = :userA AND va.movie_id = m.id
                     LEFT JOIN user_movies vb ON vb.user_id = :userB AND vb.movie_id = m.id
                     LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
-                    WHERE va.status IS DISTINCT FROM 'WATCHED'
-                      AND vb.status IS DISTINCT FROM 'WATCHED'
+                    WHERE (va.status IS NULL OR va.status = 'WATCHLIST')
+                      AND (vb.status IS NULL OR vb.status = 'WATCHLIST')
+                      AND m.media_type = ANY(:mediaTypes)
                       AND (:maxRuntime IS NULL OR m.runtime_minutes <= :maxRuntime)
                       AND (:minYear IS NULL OR m.year >= :minYear)
                       AND (:maxYear IS NULL OR m.year <= :maxYear)
@@ -674,6 +685,7 @@ public class CatalogQueries {
                 """)
                 .param("userA", userA)
                 .param("userB", userB)
+                .param("mediaTypes", types)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("minYear", minYear, Types.INTEGER)
                 .param("maxYear", maxYear, Types.INTEGER)

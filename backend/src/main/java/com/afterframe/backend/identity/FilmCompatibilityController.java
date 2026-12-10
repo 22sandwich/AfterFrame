@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -40,11 +41,13 @@ class FilmCompatibilityController {
 
     @GetMapping("/api/me/friends/{friendId}/compatibility")
     ResponseEntity<CompatibilityResponse> get(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
-                                              @PathVariable long friendId) {
+                                              @PathVariable long friendId,
+                                              @RequestParam(defaultValue = "MOVIE") String mediaType) {
         long me = member.id();
         if (friendId < 1 || friendId == me) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an accepted friend to compare film taste.");
         }
+        String normalizedType = normalizeMediaType(mediaType);
 
         long low = Math.min(me, friendId);
         long high = Math.max(me, friendId);
@@ -83,15 +86,23 @@ class FilmCompatibilityController {
                     .body(new CompatibilityResponse(friend, myConsent, friendConsent, false, null));
         }
 
-        CompatibilityReport report = computeReport(me, friendId, row.ratingsShareVisible());
+        CompatibilityReport report = computeReport(me, friendId, normalizedType, row.ratingsShareVisible());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new CompatibilityResponse(friend, myConsent, friendConsent, true, report));
     }
 
-    private CompatibilityReport computeReport(long me, long friendId, boolean friendSharesRatings) {
-        Map<Long, Integer> myFilms = loadUserFilmRatings(me);
-        Map<Long, Integer> friendFilms = loadUserFilmRatings(friendId);
+    private static String normalizeMediaType(String raw) {
+        if (raw == null) return "MOVIE";
+        return switch (raw.strip().toUpperCase(java.util.Locale.ROOT)) {
+            case "TV_SERIES", "ANIME", "DOCUMENTARY" -> raw.strip().toUpperCase(java.util.Locale.ROOT);
+            default -> "MOVIE";
+        };
+    }
+
+    private CompatibilityReport computeReport(long me, long friendId, String mediaType, boolean friendSharesRatings) {
+        Map<Long, Integer> myFilms = loadUserFilmRatings(me, mediaType);
+        Map<Long, Integer> friendFilms = loadUserFilmRatings(friendId, mediaType);
 
         int myFilmCount = myFilms.size();
         int friendFilmCount = friendFilms.size();
@@ -113,12 +124,12 @@ class FilmCompatibilityController {
             }
         }
 
-        Map<String, Double> myGenres = loadFeatureWeights(me, "GENRE");
-        Map<String, Double> friendGenres = loadFeatureWeights(friendId, "GENRE");
-        Map<Long, DirectorWeight> myDirectors = loadDirectorWeights(me);
-        Map<Long, DirectorWeight> friendDirectors = loadDirectorWeights(friendId);
-        Map<Integer, Double> myDecades = loadDecadeWeights(me);
-        Map<Integer, Double> friendDecades = loadDecadeWeights(friendId);
+        Map<String, Double> myGenres = loadFeatureWeights(me, "GENRE", mediaType);
+        Map<String, Double> friendGenres = loadFeatureWeights(friendId, "GENRE", mediaType);
+        Map<Long, DirectorWeight> myDirectors = loadDirectorWeights(me, mediaType);
+        Map<Long, DirectorWeight> friendDirectors = loadDirectorWeights(friendId, mediaType);
+        Map<Integer, Double> myDecades = loadDecadeWeights(me, mediaType);
+        Map<Integer, Double> friendDecades = loadDecadeWeights(friendId, mediaType);
 
         int genreSim = cosineScore(myGenres, friendGenres);
         int directorSim = cosineDirectorScore(myDirectors, friendDirectors);
@@ -203,7 +214,7 @@ class FilmCompatibilityController {
                 commonFilms);
     }
 
-    private Map<Long, Integer> loadUserFilmRatings(long userId) {
+    private Map<Long, Integer> loadUserFilmRatings(long userId, String mediaType) {
         Map<Long, Integer> map = new HashMap<>();
         jdbc.sql("""
                 WITH member_films AS (
@@ -213,16 +224,18 @@ class FilmCompatibilityController {
                 )
                 SELECT mf.movie_id, mr.half_stars
                 FROM member_films mf
+                JOIN movies m ON m.id = mf.movie_id AND m.media_type = :mt
                 LEFT JOIN movie_ratings mr ON mr.user_id = :u AND mr.movie_id = mf.movie_id
                 """)
                 .param("u", userId)
+                .param("mt", mediaType)
                 .query(rs -> {
                     map.put(rs.getLong("movie_id"), rs.getObject("half_stars", Integer.class));
                 });
         return map;
     }
 
-    private Map<String, Double> loadFeatureWeights(long userId, String featureType) {
+    private Map<String, Double> loadFeatureWeights(long userId, String featureType, String mediaType) {
         Map<String, Double> map = new LinkedHashMap<>();
         jdbc.sql("""
                 WITH member_films AS (
@@ -233,11 +246,13 @@ class FilmCompatibilityController {
                 SELECT f.label,
                        sum(CASE WHEN mr.half_stars IS NULL THEN 1.0 ELSE 0.5 + mr.half_stars / 10.0 END) AS weight
                 FROM member_films mf
+                JOIN movies m ON m.id = mf.movie_id AND m.media_type = :mt
                 JOIN movie_features f ON f.movie_id = mf.movie_id AND f.feature_type = :type
                 LEFT JOIN movie_ratings mr ON mr.user_id = :u AND mr.movie_id = mf.movie_id
                 GROUP BY f.label
                 """)
                 .param("u", userId)
+                .param("mt", mediaType)
                 .param("type", featureType)
                 .query(rs -> {
                     map.put(rs.getString("label"), rs.getDouble("weight"));
@@ -245,7 +260,7 @@ class FilmCompatibilityController {
         return map;
     }
 
-    private Map<Long, DirectorWeight> loadDirectorWeights(long userId) {
+    private Map<Long, DirectorWeight> loadDirectorWeights(long userId, String mediaType) {
         Map<Long, DirectorWeight> map = new LinkedHashMap<>();
         jdbc.sql("""
                 WITH member_films AS (
@@ -256,12 +271,14 @@ class FilmCompatibilityController {
                 SELECT d.id, d.display_name,
                        sum(CASE WHEN mr.half_stars IS NULL THEN 1.0 ELSE 0.5 + mr.half_stars / 10.0 END) AS weight
                 FROM member_films mf
+                JOIN movies m ON m.id = mf.movie_id AND m.media_type = :mt
                 JOIN movie_directors md ON md.movie_id = mf.movie_id
                 JOIN directors d ON d.id = md.director_id
                 LEFT JOIN movie_ratings mr ON mr.user_id = :u AND mr.movie_id = mf.movie_id
                 GROUP BY d.id, d.display_name
                 """)
                 .param("u", userId)
+                .param("mt", mediaType)
                 .query(rs -> {
                     long id = rs.getLong("id");
                     map.put(id, new DirectorWeight(id, rs.getString("display_name"), rs.getDouble("weight")));
@@ -269,7 +286,7 @@ class FilmCompatibilityController {
         return map;
     }
 
-    private Map<Integer, Double> loadDecadeWeights(long userId) {
+    private Map<Integer, Double> loadDecadeWeights(long userId, String mediaType) {
         Map<Integer, Double> map = new LinkedHashMap<>();
         jdbc.sql("""
                 WITH member_films AS (
@@ -279,11 +296,12 @@ class FilmCompatibilityController {
                 )
                 SELECT (m.year / 10) * 10 AS decade, count(*) AS cnt
                 FROM member_films mf
-                JOIN movies m ON m.id = mf.movie_id
+                JOIN movies m ON m.id = mf.movie_id AND m.media_type = :mt
                 WHERE m.year IS NOT NULL
                 GROUP BY (m.year / 10) * 10
                 """)
                 .param("u", userId)
+                .param("mt", mediaType)
                 .query(rs -> {
                     map.put(rs.getInt("decade"), rs.getDouble("cnt"));
                 });
