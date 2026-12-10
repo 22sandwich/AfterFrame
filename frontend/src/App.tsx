@@ -30,7 +30,7 @@ import { CollectionDetailPage, CollectionsPage, FilmCollectionsWidget } from './
 import { CinematicDnaPage } from './CinematicDnaPage'
 import { TasteGridPage } from './TasteGridPage'
 import { FilmCompatibilityPage } from './FilmCompatibilityPage'
-import { SeriesCatalogPage, SeriesTrackingWidget, mediaTypeLabelKey } from './SeriesPages'
+import { SeriesTrackingWidget, mediaTypeLabelKey } from './SeriesPages'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import type { Member } from './identity'
 import { useI18n } from './i18n'
@@ -190,7 +190,10 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
         <Heading><a href={`/movies/${film.id}`}>{film.title}</a></Heading>
         <div className="recommendation-details">
           <p>
-            {film.year ?? t('common.yearUnknown')} · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}
+            {film.year ?? t('common.yearUnknown')}
+            {(film.mediaType === undefined || film.mediaType === 'MOVIE' || film.runtimeMinutes !== null) && (
+              <> · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}</>
+            )}
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
           </p>
           <p><DirectorLinks directors={film.directors} /></p>
@@ -514,22 +517,45 @@ function Sources({ sources }: { sources: Source[] }) {
 
 function SearchPage({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
+  const rawType = params.get('type') ?? 'MOVIE'
+  const mediaType: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
+    rawType === 'TV_SERIES' || rawType === 'ANIME' || rawType === 'DOCUMENTARY' ? rawType : 'MOVIE'
   const query = params.get('query')?.trim() ?? ''
   const year = params.get('year') ?? ''
   const page = params.get('page')
-  const endpoint = new URLSearchParams({ query, size: '18' })
-  const browseEndpoint = new URLSearchParams({ size: '18' })
+  const endpoint = new URLSearchParams({ query, mediaType, size: '18' })
+  const browseEndpoint = new URLSearchParams({ mediaType, size: '18' })
   if (year) endpoint.set('year', year)
   if (page !== null) {
     endpoint.set('page', page)
     browseEndpoint.set('page', page)
   }
 
+  const tabs: readonly { value: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
+
   return (
     <>
       <section className="hero">
         <h1>{t('search.title')}</h1>
+        <nav className="collection-chip-row series-tabs" aria-label={t('series.mediaFilterAria')}>
+          {tabs.map(tab => (
+            <a
+              key={tab.value}
+              href={tab.value === 'MOVIE' ? '/' : `/?type=${tab.value}`}
+              className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+              aria-current={mediaType === tab.value ? 'page' : undefined}
+            >
+              {tab.label}
+            </a>
+          ))}
+        </nav>
         <form className="search-form" action="/" method="get" role="search" aria-label={t('search.aria')}>
+          {mediaType !== 'MOVIE' && <input type="hidden" name="type" value={mediaType} />}
           <label>
             <span>{t('search.filmTitle')}</span>
             <input name="query" type="search" defaultValue={query} required placeholder={t('search.placeholder')} />
@@ -812,7 +838,11 @@ export function App() {
   const adminAsset = /^\/admin\/assets(?:\/([1-9]\d*))?\/?$/.exec(pathname)
   let page: ReactNode
   if (pathname === '/') page = <SearchPage params={params} />
-  else if (pathname === '/series') page = <SeriesCatalogPage params={params} />
+  else if (pathname === '/series') {
+    const legacy = new URLSearchParams(params)
+    if (!legacy.get('type') || legacy.get('type') === 'SERIES') legacy.set('type', 'TV_SERIES')
+    page = <SearchPage params={legacy} />
+  }
   else if (pathname === '/sign-in') page = <SignIn accountCreated={params.get('registered') === '1'}
     registrationOpen={site?.registrationOpen === true} />
   else if (pathname === '/register') page = site?.registrationOpen ? <Register /> : (
