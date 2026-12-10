@@ -18,6 +18,7 @@ type FilmEntry = {
   imdbVotes?: number | null
   currentSeason?: number | null
   currentEpisode?: number | null
+  posterUrl?: string | null
 }
 type FilmPage = PageTotals<FilmEntry>
 type ReadState<T> = { status: 'loading' | 'guest' | 'error' } | { status: 'ready'; data: T | null }
@@ -164,8 +165,57 @@ function ViewingForm({ path, initial, isSeries = false }: { path: string; initia
   )
 }
 
+function readStoredViewMode(key: string): 'grid' | 'list' {
+  try {
+    return window.localStorage.getItem(key) === 'list' ? 'list' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
+function LibraryPosterCard({ entry, statusText }: { entry: FilmEntry; statusText: (s: ViewingStatus) => string }) {
+  const { t } = useI18n()
+  const [posterFailed, setPosterFailed] = useState(false)
+  const { record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode, posterUrl } = entry
+  const showPoster = Boolean(posterUrl) && !posterFailed
+  return (
+    <li className={showPoster ? 'recommendation-card has-poster' : 'recommendation-card'}>
+      {showPoster && (
+        <a className="film-poster-cover" href={`/movies/${record.movieId}`} tabIndex={-1} aria-hidden="true">
+          <img src={posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+        </a>
+      )}
+      <div className="recommendation-body">
+        <h3>
+          <a href={`/movies/${record.movieId}`}>{title}</a>
+          {itemType && itemType !== 'MOVIE' && (
+            <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
+          )}
+        </h3>
+        <div className="recommendation-details">
+          <p>
+            {[
+              year ?? t('common.yearUnknown'),
+              statusText(record.status),
+              currentSeason != null && (currentEpisode ?? 0) > 0 ? `S${currentSeason}E${currentEpisode}` : null,
+            ].filter(Boolean).join(' · ')}
+          </p>
+          {(userRating != null || imdbRating != null) && (
+            <p>
+              {userRating != null && <span className="user-rating">★ {userRating.toFixed(1)}</span>}
+              {userRating != null && imdbRating != null && ' · '}
+              {imdbRating != null && <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span>}
+            </p>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export function MyFilms({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => readStoredViewMode('afterframe.libraryView'))
   const status = viewingStatus(params.get('status'))
   const rawMedia = params.get('mediaType')
   const mediaType: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
@@ -176,8 +226,18 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
   if (mediaType !== 'ALL') filters.set('mediaType', mediaType)
   const query = new URLSearchParams(filters)
   query.set('page', params.get('page') ?? '0')
+  query.set('size', '18')
   const state = usePrivateRecord<FilmPage>(`/api/me/movies?${query}`)
   const page = state.status === 'ready' ? state.data : null
+
+  function changeViewMode(next: 'grid' | 'list') {
+    setViewMode(next)
+    try {
+      window.localStorage.setItem('afterframe.libraryView', next)
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   function statusText(s: ViewingStatus) {
     if (s === 'WATCHED') return t('common.watched')
@@ -216,45 +276,73 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
       {state.status === 'error' && <p role="alert">{t('myFilms.loadError')}</p>}
       {page && (
         <section id="saved-films" className="catalog-section" aria-label={t('myFilms.sectionAria')}>
-          <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
-            {mediaTabs.map(tab => (
-              <a
-                key={tab.value}
-                href={mediaHref(tab.value)}
-                className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
-                aria-current={mediaType === tab.value ? 'page' : undefined}
+          <div className="view-toolbar">
+            <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
+              {mediaTabs.map(tab => (
+                <a
+                  key={tab.value}
+                  href={mediaHref(tab.value)}
+                  className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+                  aria-current={mediaType === tab.value ? 'page' : undefined}
+                >
+                  {tab.label}
+                </a>
+              ))}
+            </nav>
+            <div className="view-toggle" role="group" aria-label={t('common.viewModeAria')}>
+              <button
+                type="button"
+                className={viewMode === 'grid' ? 'active' : undefined}
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => changeViewMode('grid')}
               >
-                {tab.label}
-              </a>
-            ))}
-          </nav>
+                {t('common.viewGrid')}
+              </button>
+              <button
+                type="button"
+                className={viewMode === 'list' ? 'active' : undefined}
+                aria-pressed={viewMode === 'list'}
+                onClick={() => changeViewMode('list')}
+              >
+                {t('common.viewList')}
+              </button>
+            </div>
+          </div>
           <ViewingStatusFilters path="/my-films" status={status} mediaType={mediaType === 'ALL' ? undefined : mediaType} includeSeriesStatuses={mediaType !== 'MOVIE'} />
           <FilmPageSummary data={page} mediaType={mediaType} />
           {page.items.length ? (
-            <ul className="film-list">
-              {page.items.map(({ record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode }) => (
-                <li key={record.movieId}>
-                  <div>
-                    <h3>
-                      <a href={`/movies/${record.movieId}`}>{title}</a>
-                      {itemType && itemType !== 'MOVIE' && (
-                        <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
-                      )}
-                    </h3>
-                  </div>
-                  <p>
-                    {[
-                      year ?? t('common.yearUnknown'),
-                      statusText(record.status),
-                      record.watchedOn,
-                      currentSeason != null && (currentEpisode ?? 0) > 0 ? `S${currentSeason}E${currentEpisode}` : null,
-                    ].filter(Boolean).join(' · ')}
-                    {userRating != null && <> · <span className="user-rating">★ {userRating.toFixed(1)}</span></>}
-                    {imdbRating != null && <> · <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span></>}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            viewMode === 'grid' ? (
+              <ul className="catalog-grid">
+                {page.items.map(entry => (
+                  <LibraryPosterCard key={entry.record.movieId} entry={entry} statusText={statusText} />
+                ))}
+              </ul>
+            ) : (
+              <ul className="film-list">
+                {page.items.map(({ record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode }) => (
+                  <li key={record.movieId}>
+                    <div>
+                      <h3>
+                        <a href={`/movies/${record.movieId}`}>{title}</a>
+                        {itemType && itemType !== 'MOVIE' && (
+                          <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
+                        )}
+                      </h3>
+                    </div>
+                    <p>
+                      {[
+                        year ?? t('common.yearUnknown'),
+                        statusText(record.status),
+                        record.watchedOn,
+                        currentSeason != null && (currentEpisode ?? 0) > 0 ? `S${currentSeason}E${currentEpisode}` : null,
+                      ].filter(Boolean).join(' · ')}
+                      {userRating != null && <> · <span className="user-rating">★ {userRating.toFixed(1)}</span></>}
+                      {imdbRating != null && <> · <span className="imdb-rating">IMDb {imdbRating.toFixed(1)}</span></>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )
           ) : <p className="notice" role="status">{page.totalItems ? t('myFilms.emptyPage') : t('myFilms.emptyView')}</p>}
           <NumberedPagination data={page} params={filters} label={t('myFilms.pagesAria')} resultsId="saved-films" />
         </section>

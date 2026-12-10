@@ -59,11 +59,16 @@ class ViewingRecords {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     RecordPage list(long owner, Status status, int page) {
-        return list(owner, status, "ALL", page);
+        return list(owner, status, "ALL", page, PAGE_SIZE);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     RecordPage list(long owner, Status status, String mediaType, int page) {
+        return list(owner, status, mediaType, page, PAGE_SIZE);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    RecordPage list(long owner, Status status, String mediaType, int page, int pageSize) {
         String filterStatus = status == null ? null : status.name();
         String[] types = CatalogQueries.mediaTypesForScope(mediaType == null || mediaType.isBlank() ? "ALL" : mediaType);
         long totalItems = jdbc.sql("SELECT count(*) " + SAVED_FILM_FILTER)
@@ -72,11 +77,13 @@ class ViewingRecords {
                 .query(Long.class).single();
         var rawItems = jdbc.sql("""
                 SELECT r.movie_id, r.status, r.watched_on, m.title, m.year, m.media_type,
+                       p.poster_path,
                        mr.half_stars,
                        imdb.average_rating AS imdb_rating, imdb.num_votes AS imdb_votes,
                        sp.current_season, sp.current_episode
                 FROM user_movies r
                 JOIN movies m ON m.id = r.movie_id
+                LEFT JOIN movie_posters p ON p.movie_id = m.id
                 LEFT JOIN movie_ratings mr ON mr.user_id = r.user_id AND mr.movie_id = r.movie_id
                 LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
                 LEFT JOIN user_series_progress sp ON sp.user_id = r.user_id AND sp.movie_id = r.movie_id
@@ -87,10 +94,12 @@ class ViewingRecords {
                 LIMIT :limit OFFSET :offset
                 """).param("owner", owner).param("status", filterStatus, Types.VARCHAR)
                 .param("mediaTypes", types)
-                .param("limit", PAGE_SIZE).param("offset", (long) page * PAGE_SIZE)
+                .param("limit", pageSize).param("offset", (long) page * pageSize)
                 .query((row, index) -> {
                     Integer halfStars = row.getObject("half_stars", Integer.class);
                     Double userRating = halfStars == null ? null : halfStars / 2.0;
+                    String posterPath = row.getString("poster_path");
+                    String posterUrl = posterPath == null ? null : "https://image.tmdb.org/t/p/w342" + posterPath;
                     return new ListedFilm(record(row), row.getString("title"),
                             row.getObject("year", Integer.class),
                             row.getString("media_type"),
@@ -98,16 +107,17 @@ class ViewingRecords {
                             row.getBigDecimal("imdb_rating"),
                             row.getObject("imdb_votes", Integer.class),
                             row.getObject("current_season", Integer.class),
-                            row.getObject("current_episode", Integer.class));
+                            row.getObject("current_episode", Integer.class),
+                            posterUrl);
                 }).list();
         var localized = catalog.localizedTitles(rawItems.stream().map(item -> item.record().movieId()).toList());
         var items = localized.isEmpty() ? rawItems : rawItems.stream()
                 .map(item -> new ListedFilm(item.record(),
                         localized.getOrDefault(item.record().movieId(), item.title()),
                         item.year(), item.mediaType(), item.userRating(), item.imdbRating(),
-                        item.imdbVotes(), item.currentSeason(), item.currentEpisode()))
+                        item.imdbVotes(), item.currentSeason(), item.currentEpisode(), item.posterUrl()))
                 .toList();
-        long totalPages = Math.ceilDiv(totalItems, PAGE_SIZE);
+        long totalPages = Math.ceilDiv(totalItems, pageSize);
         return new RecordPage(items, page, (long) page + 1 < totalPages, totalItems, totalPages);
     }
 
@@ -119,6 +129,7 @@ class ViewingRecords {
     enum Status { WATCHED, WATCHLIST, WATCHING, DROPPED }
     record ViewingRecord(long movieId, Status status, LocalDate watchedOn) {}
     record ListedFilm(ViewingRecord record, String title, Integer year, String mediaType, Double userRating,
-                      BigDecimal imdbRating, Integer imdbVotes, Integer currentSeason, Integer currentEpisode) {}
+                      BigDecimal imdbRating, Integer imdbVotes, Integer currentSeason, Integer currentEpisode,
+                      String posterUrl) {}
     record RecordPage(List<ListedFilm> items, int page, boolean hasMore, long totalItems, long totalPages) {}
 }

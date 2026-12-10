@@ -57,6 +57,9 @@ export const enMessages = {
   'common.docPlural': 'documentaries',
   'common.titleSingular': 'title',
   'common.titlePlural': 'titles',
+  'common.viewGrid': 'Grid',
+  'common.viewList': 'List',
+  'common.viewModeAria': 'Display layout',
 
   // Browse & Search
   'search.title': 'Find a film',
