@@ -81,6 +81,8 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'search.year': '年份',
   'search.optional': '（可选）',
   'search.resultsHeading': '搜索结果',
+  'search.backToBrowse': '← 返回浏览全部',
+  'common.back': '← 返回',
   'search.noFilmsOnPage': '当前页没有作品。',
   'search.noMatches': '没有找到匹配的作品。',
   'search.enterTitle': '请输入作品名或导演/主创姓名进行搜索。',

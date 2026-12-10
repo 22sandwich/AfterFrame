@@ -81,6 +81,8 @@ export const esMxMessages: Record<MessageKey, string> = {
   'search.year': 'Año',
   'search.optional': '(opcional)',
   'search.resultsHeading': 'Resultados de búsqueda',
+  'search.backToBrowse': '← Volver al catálogo',
+  'common.back': '← Volver',
   'search.noFilmsOnPage': 'No hay títulos en esta página.',
   'search.noMatches': 'Ningún título coincide con tu búsqueda.',
   'search.enterTitle': 'Ingresa un título o dirección para buscar.',

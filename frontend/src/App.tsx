@@ -689,7 +689,10 @@ function SearchPage({ params }: { params: URLSearchParams }) {
       </section>
       {query ? (
         <section id="catalog-results" className="catalog-section" aria-label={t('search.resultsHeading')}>
-          <h2>{t('search.resultsHeading')}</h2>
+          <div className="browse-header-row">
+            <h2>{t('search.resultsHeading')}</h2>
+            <a href="/" className="back-nav-link">{t('search.backToBrowse')}</a>
+          </div>
           <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
             {searchFilterTabs.map(tab => (
               <a
@@ -1006,13 +1009,41 @@ function OnboardingPage() {
   )
 }
 
+function BackNav({ fallback = '/' }: { fallback?: string }) {
+  const { t } = useI18n()
+  function goBack() {
+    let sameOriginReferrer = false
+    try {
+      if (document.referrer) {
+        sameOriginReferrer = new URL(document.referrer).origin === window.location.origin
+      }
+    } catch {
+      sameOriginReferrer = false
+    }
+    if (sameOriginReferrer && window.history.length > 1) {
+      window.history.back()
+    } else {
+      window.location.assign(fallback)
+    }
+  }
+  return (
+    <p className="detail-back-nav">
+      <button type="button" className="text-button back-nav-button" onClick={goBack}>
+        {t('common.back')}
+      </button>
+    </p>
+  )
+}
+
 function FilmPageView({ id }: { id: string }) {
   const { t, formatNumber } = useI18n()
   return (
-    <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
-      {({ movie, sources }) => (
-        <>
-          <header className="hero artwork-hero">
+    <>
+      <BackNav />
+      <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
+        {({ movie, sources }) => (
+          <>
+            <header className="hero artwork-hero">
             <div>
               {movie.mediaType && movie.mediaType !== 'MOVIE' && (
                 <p className="media-type-badge">{t(mediaTypeLabelKey(movie.mediaType))}</p>
@@ -1049,6 +1080,7 @@ function FilmPageView({ id }: { id: string }) {
         </>
       )}
     </CatalogRequest>
+    </>
   )
 }
 
@@ -1085,6 +1117,7 @@ function DirectorContent({ data, params, statuses, controls, filtered = false }:
     : filtered ? t('director.noSavedMatches') : t('director.noCollected')
   return (
     <>
+      <BackNav />
       <header className="hero artwork-hero">
         <h1>{director.name}</h1>
         <DirectorPortrait id={director.id} name={director.name} portraitUrl={director.portraitUrl} />
