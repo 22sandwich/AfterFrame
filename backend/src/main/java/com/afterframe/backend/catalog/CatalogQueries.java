@@ -203,6 +203,17 @@ public class CatalogQueries {
     public RecommendationPage recommendationCandidates(long owner, Integer maxRuntimeMinutes, List<Long> excludeIds,
                                                        String mediaScope, int page, int size) {
         String[] types = mediaTypesForScope(mediaScope);
+        Integer categoryRated = jdbc.sql("""
+                SELECT count(*) FROM movie_ratings r
+                JOIN movies m ON m.id = r.movie_id
+                WHERE r.user_id = :owner AND m.media_type = ANY(:mediaTypes)
+                """)
+                .param("owner", owner)
+                .param("mediaTypes", types)
+                .query(Integer.class).single();
+        String[] tasteTypes = (categoryRated != null && categoryRated >= 3)
+                ? types
+                : mediaTypesForScope("ALL");
         Long[] excluded = excludeIds == null || excludeIds.isEmpty()
                 ? new Long[0]
                 : excludeIds.toArray(Long[]::new);
@@ -218,24 +229,30 @@ public class CatalogQueries {
                 """ + CANDIDATE_FILTER + """
                 ), director_ratings AS (
                     SELECT md.director_id, sum(r.half_stars) AS total, count(*) AS samples
-                    FROM movie_ratings r JOIN movie_directors md ON md.movie_id = r.movie_id
-                    WHERE r.user_id = :owner
+                    FROM movie_ratings r
+                    JOIN movies m ON m.id = r.movie_id
+                    JOIN movie_directors md ON md.movie_id = r.movie_id
+                    WHERE r.user_id = :owner AND m.media_type = ANY(:tasteTypes)
                     GROUP BY md.director_id
                 ), feature_ratings AS (
                     SELECT f.feature_type, f.wikidata_qid, max(f.label) AS label,
                            sum(r.half_stars) AS total, count(*) AS samples
-                    FROM movie_ratings r JOIN movie_features f ON f.movie_id = r.movie_id
-                    WHERE r.user_id = :owner
+                    FROM movie_ratings r
+                    JOIN movies m ON m.id = r.movie_id
+                    JOIN movie_features f ON f.movie_id = r.movie_id
+                    WHERE r.user_id = :owner AND m.media_type = ANY(:tasteTypes)
                     GROUP BY f.feature_type, f.wikidata_qid
                 ), decade_ratings AS (
                     SELECT (m.year / 10) * 10 AS decade, sum(r.half_stars) AS total, count(*) AS samples
                     FROM movie_ratings r JOIN movies m ON m.id = r.movie_id
-                    WHERE r.user_id = :owner AND m.year IS NOT NULL
+                    WHERE r.user_id = :owner AND m.year IS NOT NULL AND m.media_type = ANY(:tasteTypes)
                     GROUP BY (m.year / 10) * 10
                 ), watchlist_directors AS (
                     SELECT md.director_id, count(*) AS films
-                    FROM user_movies r JOIN movie_directors md ON md.movie_id = r.movie_id
-                    WHERE r.user_id = :owner AND r.status = 'WATCHLIST'
+                    FROM user_movies r
+                    JOIN movies m ON m.id = r.movie_id
+                    JOIN movie_directors md ON md.movie_id = r.movie_id
+                    WHERE r.user_id = :owner AND r.status = 'WATCHLIST' AND m.media_type = ANY(:tasteTypes)
                     GROUP BY md.director_id
                 ), primary_dirs AS (
                     SELECT md.movie_id, min(md.director_id) AS director_id
@@ -344,6 +361,7 @@ public class CatalogQueries {
                 """)
                 .param("owner", owner)
                 .param("mediaTypes", types)
+                .param("tasteTypes", tasteTypes)
                 .param("maxRuntime", maxRuntimeMinutes, Types.INTEGER)
                 .param("excludeIds", excluded)
                 .param("limit", size)
@@ -378,6 +396,22 @@ public class CatalogQueries {
     }
 
     public List<TasteSignal> memberTasteProfile(long owner, int limit) {
+        return memberTasteProfile(owner, "ALL", limit);
+    }
+
+    public List<TasteSignal> memberTasteProfile(long owner, String mediaScope, int limit) {
+        String[] types = mediaTypesForScope(mediaScope == null || mediaScope.isBlank() ? "ALL" : mediaScope);
+        Integer categoryRated = jdbc.sql("""
+                SELECT count(*) FROM movie_ratings r
+                JOIN movies m ON m.id = r.movie_id
+                WHERE r.user_id = :owner AND m.media_type = ANY(:mediaTypes)
+                """)
+                .param("owner", owner)
+                .param("mediaTypes", types)
+                .query(Integer.class).single();
+        String[] tasteTypes = (categoryRated != null && categoryRated >= 3)
+                ? types
+                : mediaTypesForScope("ALL");
         return jdbc.sql("""
                 SELECT m.id, m.title, m.year,
                        (SELECT string_agg(d.display_name, ', ' ORDER BY lower(d.display_name), d.id)
@@ -388,7 +422,8 @@ public class CatalogQueries {
                 FROM movies m
                 LEFT JOIN user_movies um ON um.movie_id = m.id AND um.user_id = :owner
                 LEFT JOIN movie_ratings mr ON mr.movie_id = m.id AND mr.user_id = :owner
-                WHERE um.movie_id IS NOT NULL OR mr.movie_id IS NOT NULL
+                WHERE m.media_type = ANY(:tasteTypes)
+                  AND (um.movie_id IS NOT NULL OR mr.movie_id IS NOT NULL)
                 ORDER BY (mr.half_stars IS NOT NULL) DESC,
                          coalesce(mr.half_stars, 0) DESC,
                          coalesce(um.updated_at, '-infinity'::timestamptz) DESC,
@@ -396,6 +431,7 @@ public class CatalogQueries {
                 LIMIT :limit
                 """)
                 .param("owner", owner)
+                .param("tasteTypes", tasteTypes)
                 .param("limit", limit)
                 .query((row, index) -> new TasteSignal(
                         row.getLong("id"),
