@@ -82,20 +82,50 @@ public class CatalogQueries {
     }
 
     CatalogPage browse(int page, int size) {
-        return browse("MOVIE", page, size);
+        return browse("MOVIE", "latest", page, size);
     }
 
     CatalogPage browse(String mediaType, int page, int size) {
+        return browse(mediaType, "latest", page, size);
+    }
+
+    CatalogPage browse(String mediaType, String sort, int page, int size) {
         String[] types = mediaTypesForScope(mediaType);
         long total = jdbc.sql("SELECT count(*) FROM movies WHERE media_type = ANY(:mediaTypes)")
                 .param("mediaTypes", types).query(Long.class).single();
-        var films = jdbc.sql("""
-                SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
-                FROM movies m
-                WHERE m.media_type = ANY(:mediaTypes)
-                ORDER BY m.year DESC NULLS LAST, m.id
-                LIMIT :limit OFFSET :offset
-                """)
+        String normalizedSort = sort == null ? "latest" : sort.strip().toLowerCase(Locale.ROOT);
+        String sql = switch (normalizedSort) {
+            case "rating" -> """
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                    FROM movies m
+                    LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    WHERE m.media_type = ANY(:mediaTypes)
+                    ORDER BY CASE WHEN imdb.movie_id IS NOT NULL
+                                  THEN (imdb.num_votes * imdb.average_rating + 2000.0 * 6.5) / (imdb.num_votes + 2000.0)
+                                  ELSE 0.0 END DESC,
+                             COALESCE(imdb.num_votes, 0) DESC,
+                             m.id ASC
+                    LIMIT :limit OFFSET :offset
+                    """;
+            case "popular" -> """
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                    FROM movies m
+                    LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    WHERE m.media_type = ANY(:mediaTypes)
+                    ORDER BY COALESCE(imdb.num_votes, 0) DESC,
+                             COALESCE(imdb.average_rating, 0.0) DESC,
+                             m.id ASC
+                    LIMIT :limit OFFSET :offset
+                    """;
+            default -> """
+                    SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes
+                    FROM movies m
+                    WHERE m.media_type = ANY(:mediaTypes)
+                    ORDER BY m.year DESC NULLS LAST, m.id
+                    LIMIT :limit OFFSET :offset
+                    """;
+        };
+        var films = jdbc.sql(sql)
                 .param("mediaTypes", types)
                 .param("limit", size)
                 .param("offset", (long) page * size)

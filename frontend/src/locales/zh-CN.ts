@@ -83,6 +83,10 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'search.noMatches': '没有找到匹配的作品。',
   'search.enterTitle': '请输入作品名或导演/主创姓名进行搜索。',
   'search.browseHeading': '浏览全部电影',
+  'search.sortLabel': '排序',
+  'search.sortLatest': '最新',
+  'search.sortRating': 'IMDb 最高分',
+  'search.sortPopular': '最热门',
   'search.catalogEmpty': '这里还没有收录作品。',
   'search.catalogPagesAria': '片库分页',
 

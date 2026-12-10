@@ -148,7 +148,9 @@ function DirectorLinks({ directors }: { directors: Director[] }) {
   ))
 }
 
-function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: FilmStatuses }) {
+function FilmList({ films, statuses, showMediaBadge = false }: {
+  films: readonly Film[]; statuses?: FilmStatuses; showMediaBadge?: boolean
+}) {
   const { t } = useI18n()
   return (
     <ul className="film-list">
@@ -157,7 +159,12 @@ function FilmList({ films, statuses }: { films: readonly Film[]; statuses?: Film
         return (
           <li key={film.id}>
             <div>
-              <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
+              <h3>
+                <a href={`/movies/${film.id}`}>{film.title}</a>
+                {showMediaBadge && (
+                  <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType ?? 'MOVIE'))}</span></>
+                )}
+              </h3>
               {film.originalTitle && film.originalTitle !== film.title && <p>{film.originalTitle}</p>}
             </div>
             <p className="film-meta">
@@ -520,11 +527,18 @@ function SearchPage({ params }: { params: URLSearchParams }) {
   const rawType = params.get('type') ?? 'MOVIE'
   const mediaType: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
     rawType === 'TV_SERIES' || rawType === 'ANIME' || rawType === 'DOCUMENTARY' ? rawType : 'MOVIE'
+  const rawSearchType = params.get('searchType') ?? 'ALL'
+  const searchMediaType: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
+    rawSearchType === 'MOVIE' || rawSearchType === 'TV_SERIES' || rawSearchType === 'ANIME' || rawSearchType === 'DOCUMENTARY'
+      ? rawSearchType : 'ALL'
+  const rawSort = params.get('sort') ?? 'latest'
+  const browseSort: 'latest' | 'rating' | 'popular' =
+    rawSort === 'rating' || rawSort === 'popular' ? rawSort : 'latest'
   const query = params.get('query')?.trim() ?? ''
   const year = params.get('year') ?? ''
   const page = params.get('page')
-  const endpoint = new URLSearchParams({ query, mediaType, size: '18' })
-  const browseEndpoint = new URLSearchParams({ mediaType, size: '18' })
+  const endpoint = new URLSearchParams({ query, mediaType: searchMediaType, size: '18' })
+  const browseEndpoint = new URLSearchParams({ mediaType, sort: browseSort, size: '18' })
   if (year) endpoint.set('year', year)
   if (page !== null) {
     endpoint.set('page', page)
@@ -538,6 +552,38 @@ function SearchPage({ params }: { params: URLSearchParams }) {
     { value: 'DOCUMENTARY', label: t('media.documentary') },
   ]
 
+  const searchFilterTabs: readonly { value: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'ALL', label: t('common.all') },
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
+
+  function browseTabHref(nextType: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY') {
+    const p = new URLSearchParams()
+    if (nextType !== 'MOVIE') p.set('type', nextType)
+    if (browseSort !== 'latest') p.set('sort', browseSort)
+    const qs = p.toString()
+    return qs ? `/?${qs}` : '/'
+  }
+
+  function searchFilterHref(nextSearchType: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY') {
+    const p = new URLSearchParams()
+    p.set('query', query)
+    if (year) p.set('year', year)
+    if (nextSearchType !== 'ALL') p.set('searchType', nextSearchType)
+    return `/?${p.toString()}#catalog-results`
+  }
+
+  function changeSort(nextSort: string) {
+    const p = new URLSearchParams()
+    if (mediaType !== 'MOVIE') p.set('type', mediaType)
+    if (nextSort !== 'latest') p.set('sort', nextSort)
+    const qs = p.toString()
+    window.location.assign(qs ? `/?${qs}` : '/')
+  }
+
   const heroTitle = mediaType === 'TV_SERIES' ? t('search.titleTv')
     : mediaType === 'ANIME' ? t('search.titleAnime')
     : mediaType === 'DOCUMENTARY' ? t('search.titleDoc')
@@ -547,15 +593,6 @@ function SearchPage({ params }: { params: URLSearchParams }) {
     : mediaType === 'DOCUMENTARY' ? t('search.browseDoc')
     : t('search.browseHeading')
 
-  const searchLabel = mediaType === 'TV_SERIES' ? t('search.tvTitle')
-    : mediaType === 'ANIME' ? t('search.animeTitle')
-    : mediaType === 'DOCUMENTARY' ? t('search.docTitle')
-    : t('search.filmTitle')
-  const searchPlaceholder = mediaType === 'TV_SERIES' ? t('search.placeholderTv')
-    : mediaType === 'ANIME' ? t('search.placeholderAnime')
-    : mediaType === 'DOCUMENTARY' ? t('search.placeholderDoc')
-    : t('search.placeholder')
-
   return (
     <>
       <section className="hero">
@@ -564,19 +601,18 @@ function SearchPage({ params }: { params: URLSearchParams }) {
           {tabs.map(tab => (
             <a
               key={tab.value}
-              href={tab.value === 'MOVIE' ? '/' : `/?type=${tab.value}`}
-              className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
-              aria-current={mediaType === tab.value ? 'page' : undefined}
+              href={browseTabHref(tab.value)}
+              className={`collection-chip ${!query && mediaType === tab.value ? 'active' : ''}`}
+              aria-current={!query && mediaType === tab.value ? 'page' : undefined}
             >
               {tab.label}
             </a>
           ))}
         </nav>
         <form className="search-form" action="/" method="get" role="search" aria-label={t('search.aria')}>
-          {mediaType !== 'MOVIE' && <input type="hidden" name="type" value={mediaType} />}
           <label>
-            <span>{searchLabel}</span>
-            <input name="query" type="search" defaultValue={query} required placeholder={searchPlaceholder} />
+            <span>{t('search.allTitle')}</span>
+            <input name="query" type="search" defaultValue={query} required placeholder={t('search.placeholderAll')} />
           </label>
           <label>
             <span>{t('search.year')} <small>{t('search.optional')}</small></span>
@@ -588,11 +624,23 @@ function SearchPage({ params }: { params: URLSearchParams }) {
       {query ? (
         <section id="catalog-results" className="catalog-section" aria-label={t('search.resultsHeading')}>
           <h2>{t('search.resultsHeading')}</h2>
+          <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
+            {searchFilterTabs.map(tab => (
+              <a
+                key={tab.value}
+                href={searchFilterHref(tab.value)}
+                className={`collection-chip ${searchMediaType === tab.value ? 'active' : ''}`}
+                aria-current={searchMediaType === tab.value ? 'page' : undefined}
+              >
+                {tab.label}
+              </a>
+            ))}
+          </nav>
           <CatalogRequest<CountedFilmPage> endpoint={`/api/movies?${endpoint}`}>
             {data => (
               <>
-                <FilmPageSummary data={data} mediaType={mediaType} />
-                {data.items.length ? <FilmList films={data.items} /> : (
+                <FilmPageSummary data={data} mediaType={searchMediaType} />
+                {data.items.length ? <FilmList films={data.items} showMediaBadge /> : (
                   <p className="notice" role="status">{data.page > 0 ? t('search.noFilmsOnPage') : t('search.noMatches')}</p>
                 )}
                 <NumberedPagination data={data} params={params} label={t('search.catalogPagesAria')} resultsId="catalog-results" />
@@ -605,7 +653,17 @@ function SearchPage({ params }: { params: URLSearchParams }) {
       ) : (
         <>
           <section id="catalog-results" className="catalog-section" aria-labelledby="browse-films">
-            <h2 id="browse-films">{browseHeading}</h2>
+            <div className="browse-header-row">
+              <h2 id="browse-films">{browseHeading}</h2>
+              <label className="browse-sort-control">
+                <span>{t('search.sortLabel')}</span>
+                <select value={browseSort} onChange={e => changeSort(e.target.value)}>
+                  <option value="latest">{t('search.sortLatest')}</option>
+                  <option value="rating">{t('search.sortRating')}</option>
+                  <option value="popular">{t('search.sortPopular')}</option>
+                </select>
+              </label>
+            </div>
             <CatalogRequest<CountedFilmPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
               {data => (
                 <>

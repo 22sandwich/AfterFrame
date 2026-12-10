@@ -81,6 +81,10 @@ export const enMessages = {
   'search.noMatches': 'No titles match your search.',
   'search.enterTitle': 'Enter a title or creator to search.',
   'search.browseHeading': 'Browse all films',
+  'search.sortLabel': 'Sort',
+  'search.sortLatest': 'Newest',
+  'search.sortRating': 'Highest rated',
+  'search.sortPopular': 'Most popular',
   'search.catalogEmpty': 'No titles here yet.',
   'search.catalogPagesAria': 'Catalog pages',
 
