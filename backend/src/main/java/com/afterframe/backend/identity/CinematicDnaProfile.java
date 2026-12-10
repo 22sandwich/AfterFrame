@@ -42,6 +42,7 @@ class CinematicDnaProfile {
                        min(um.watched_on) FILTER (WHERE um.status = 'WATCHED') AS earliest_watched,
                        max(um.watched_on) FILTER (WHERE um.status = 'WATCHED') AS latest_watched
                 FROM user_movies um
+                JOIN movies m ON m.id = um.movie_id AND m.media_type = 'MOVIE'
                 WHERE um.user_id = :me
                 """).param("me", userId).query((rs, idx) -> new WatchCounts(
                 rs.getInt("watched_count"),
@@ -50,9 +51,10 @@ class CinematicDnaProfile {
                 rs.getObject("latest_watched", LocalDate.class))).single();
 
         var ratingSummary = jdbc.sql("""
-                SELECT count(*) AS rated_count, avg(half_stars) AS avg_half
-                FROM movie_ratings
-                WHERE user_id = :me
+                SELECT count(*) AS rated_count, avg(mr.half_stars) AS avg_half
+                FROM movie_ratings mr
+                JOIN movies m ON m.id = mr.movie_id AND m.media_type = 'MOVIE'
+                WHERE mr.user_id = :me
                 """).param("me", userId).query((rs, idx) -> {
             BigDecimal avgHalf = rs.getBigDecimal("avg_half");
             BigDecimal avgStars = avgHalf == null ? null
@@ -112,6 +114,7 @@ class CinematicDnaProfile {
                        count(DISTINCT mf.movie_id) AS film_count,
                        avg(mr.half_stars) AS avg_half
                 FROM member_films f
+                JOIN movies m ON m.id = f.movie_id AND m.media_type = 'MOVIE'
                 JOIN movie_features mf ON mf.movie_id = f.movie_id AND mf.feature_type = :type
                 LEFT JOIN movie_ratings mr ON mr.user_id = :me AND mr.movie_id = f.movie_id
                 GROUP BY mf.label
@@ -132,6 +135,7 @@ class CinematicDnaProfile {
                        count(DISTINCT mr.movie_id) AS rated_count,
                        avg(mr.half_stars) AS avg_half
                 FROM movie_ratings mr
+                JOIN movies m ON m.id = mr.movie_id AND m.media_type = 'MOVIE'
                 JOIN movie_directors md ON md.movie_id = mr.movie_id
                 JOIN directors d ON d.id = md.director_id
                 WHERE mr.user_id = :me
@@ -159,7 +163,7 @@ class CinematicDnaProfile {
                        count(*) AS film_count,
                        avg(mr.half_stars) AS avg_half
                 FROM member_films f
-                JOIN movies m ON m.id = f.movie_id
+                JOIN movies m ON m.id = f.movie_id AND m.media_type = 'MOVIE'
                 LEFT JOIN movie_ratings mr ON mr.user_id = :me AND mr.movie_id = f.movie_id
                 WHERE m.year IS NOT NULL
                 GROUP BY (m.year / 10) * 10
@@ -175,11 +179,12 @@ class CinematicDnaProfile {
 
     private List<RatingBucket> loadRatingDistribution(long userId) {
         var rows = jdbc.sql("""
-                SELECT half_stars, count(*) AS cnt
-                FROM movie_ratings
-                WHERE user_id = :me
-                GROUP BY half_stars
-                ORDER BY half_stars ASC
+                SELECT mr.half_stars, count(*) AS cnt
+                FROM movie_ratings mr
+                JOIN movies m ON m.id = mr.movie_id AND m.media_type = 'MOVIE'
+                WHERE mr.user_id = :me
+                GROUP BY mr.half_stars
+                ORDER BY mr.half_stars ASC
                 """).param("me", userId).query((rs, idx) -> Map.entry(rs.getInt("half_stars"), rs.getInt("cnt"))).list();
         Map<Integer, Integer> byHalf = new LinkedHashMap<>();
         for (int h = 1; h <= 10; h++) byHalf.put(h, 0);
@@ -196,7 +201,7 @@ class CinematicDnaProfile {
         var raw = jdbc.sql("""
                 SELECT m.id, m.title, m.year, mr.half_stars
                 FROM movie_ratings mr
-                JOIN movies m ON m.id = mr.movie_id
+                JOIN movies m ON m.id = mr.movie_id AND m.media_type = 'MOVIE'
                 WHERE mr.user_id = :me
                 ORDER BY mr.half_stars DESC, m.year DESC NULLS LAST, m.id ASC
                 LIMIT 8
@@ -225,7 +230,7 @@ class CinematicDnaProfile {
                 SELECT f.movie_id, m.year, coalesce(mr.half_stars, 7) AS weight,
                        mf.feature_type, lower(mf.label) AS label
                 FROM member_films f
-                JOIN movies m ON m.id = f.movie_id
+                JOIN movies m ON m.id = f.movie_id AND m.media_type = 'MOVIE'
                 LEFT JOIN movie_ratings mr ON mr.user_id = :me AND mr.movie_id = f.movie_id
                 LEFT JOIN movie_features mf ON mf.movie_id = f.movie_id
                     AND mf.feature_type IN ('GENRE', 'LANGUAGE')
@@ -312,7 +317,7 @@ class CinematicDnaProfile {
         var dated = jdbc.sql("""
                 SELECT um.movie_id, um.watched_on, m.year, mr.half_stars
                 FROM user_movies um
-                JOIN movies m ON m.id = um.movie_id
+                JOIN movies m ON m.id = um.movie_id AND m.media_type = 'MOVIE'
                 LEFT JOIN movie_ratings mr ON mr.user_id = :me AND mr.movie_id = um.movie_id
                 WHERE um.user_id = :me AND um.status = 'WATCHED' AND um.watched_on IS NOT NULL
                 ORDER BY um.watched_on ASC, um.movie_id ASC
@@ -358,7 +363,7 @@ class CinematicDnaProfile {
         return jdbc.sql("""
                 SELECT m.title, r.body
                 FROM reviews r
-                JOIN movies m ON m.id = r.movie_id
+                JOIN movies m ON m.id = r.movie_id AND m.media_type = 'MOVIE'
                 LEFT JOIN movie_ratings mr ON mr.user_id = r.user_id AND mr.movie_id = r.movie_id
                 WHERE r.user_id = :me
                 ORDER BY mr.half_stars DESC NULLS LAST, r.movie_id DESC
