@@ -161,23 +161,25 @@ export function SeriesCatalogPage({ params }: { params: URLSearchParams }) {
           {state.data.items.length === 0 ? (
             <p className="notice" role="status">{t('series.emptyCatalog')}</p>
           ) : (
-            <ul className="browse-grid">
+            <ul className="catalog-grid">
               {state.data.items.map(item => (
-                <li key={item.id} className="browse-card">
-                  <a href={`/movies/${item.id}`} className="browse-poster-link">
-                    {item.posterUrl ? (
-                      <img src={item.posterUrl} alt={item.title} loading="lazy" />
-                    ) : (
-                      <span className="browse-poster-fallback">{item.title}</span>
-                    )}
-                  </a>
-                  <div className="browse-card-body">
-                    <span className="media-type-badge">{t(mediaTypeLabelKey(item.mediaType))}</span>
+                <li key={item.id} className={item.posterUrl ? 'recommendation-card has-poster' : 'recommendation-card'}>
+                  {item.posterUrl && (
+                    <a href={`/movies/${item.id}`} className="film-poster-cover" tabIndex={-1} aria-hidden="true">
+                      <img src={item.posterUrl} alt="" loading="lazy" decoding="async" />
+                    </a>
+                  )}
+                  <div className="recommendation-body">
                     <h3><a href={`/movies/${item.id}`}>{item.title}</a></h3>
-                    <p className="browse-card-meta">
-                      <span>{item.year ?? t('common.yearUnknown')}</span>
-                      {item.imdbRating != null && <span className="imdb-rating">IMDb {item.imdbRating.toFixed(1)}</span>}
-                    </p>
+                    <div className="recommendation-details">
+                      <p>
+                        <span className="media-type-badge">{t(mediaTypeLabelKey(item.mediaType))}</span>
+                      </p>
+                      <p>
+                        {item.year ?? t('common.yearUnknown')}
+                        {item.imdbRating != null && <> · <span className="imdb-rating">IMDb {item.imdbRating.toFixed(1)}</span></>}
+                      </p>
+                    </div>
                   </div>
                 </li>
               ))}
