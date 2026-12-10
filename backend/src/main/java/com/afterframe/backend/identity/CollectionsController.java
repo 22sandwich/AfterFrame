@@ -401,7 +401,7 @@ class CollectionsController {
                 .single();
 
         var rawItems = jdbc.sql("""
-                SELECT ci.movie_id, m.title, m.year, m.runtime_minutes,
+                SELECT ci.movie_id, m.title, m.year, m.runtime_minutes, m.media_type,
                        p.poster_path, imdb.average_rating AS imdb_rating,
                        ci.position, ci.added_by, u.display_name AS added_by_name
                 FROM collection_items ci
@@ -416,6 +416,7 @@ class CollectionsController {
                 .query((rs, idx) -> {
                     String path = rs.getString("poster_path");
                     Long addedBy = rs.getObject("added_by", Long.class);
+                    String mediaType = rs.getString("media_type");
                     return new CollectionFilm(
                             rs.getLong("movie_id"),
                             rs.getString("title"),
@@ -424,7 +425,8 @@ class CollectionsController {
                             path == null ? null : "https://image.tmdb.org/t/p/w342" + path,
                             rs.getBigDecimal("imdb_rating"),
                             rs.getInt("position"),
-                            addedBy == null ? null : safeName(rs.getString("added_by_name"), addedBy));
+                            addedBy == null ? null : safeName(rs.getString("added_by_name"), addedBy),
+                            mediaType == null ? "MOVIE" : mediaType);
                 })
                 .list();
 
@@ -434,7 +436,7 @@ class CollectionsController {
                         item.movieId(),
                         localized.getOrDefault(item.movieId(), item.title()),
                         item.year(), item.runtimeMinutes(), item.posterUrl(),
-                        item.imdbRating(), item.position(), item.addedByName()))
+                        item.imdbRating(), item.position(), item.addedByName(), item.mediaType()))
                 .toList();
 
         List<Collaborator> collaborators = ("OWNER".equals(access.role()) || "EDITOR".equals(access.role()))
@@ -579,7 +581,8 @@ class CollectionsController {
                              int itemCount, String myRole) {}
 
     record CollectionFilm(long movieId, String title, Integer year, Integer runtimeMinutes,
-                          String posterUrl, BigDecimal imdbRating, int position, String addedByName) {}
+                          String posterUrl, BigDecimal imdbRating, int position, String addedByName,
+                          String mediaType) {}
 
     record Collaborator(long userId, String displayName, boolean hasAvatar, String role) {}
 
