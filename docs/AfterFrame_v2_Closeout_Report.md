@@ -6,7 +6,7 @@
 | Plan | [AfterFrame_v2_Closeout_Plan.md](AfterFrame_v2_Closeout_Plan.md) |
 | Baseline commit | `a5609df` on `main` (2026-12-10, after PRs #176 and #178) |
 | Live staging | https://afterframefilm.com (Railway Hobby: `web`, `api`, `Postgres`) |
-| Status | **In progress — AF-C00 complete; AF-C01–AF-C09 pending** |
+| Status | **In progress — AF-C00 merged; AF-C01 in review; AF-C02–AF-C09 pending** |
 
 ---
 
@@ -14,8 +14,8 @@
 
 | Phase | Scope | Issue | PR(s) | Status |
 | --- | --- | --- | --- | --- |
-| **AF-C00** | Baseline and inventory | [#179](https://github.com/22sandwich/AfterFrame/issues/179) | Pending | **In review** |
-| **AF-C01** | Dependency and secret hygiene | — | — | Pending |
+| **AF-C00** | Baseline and inventory | [#179](https://github.com/22sandwich/AfterFrame/issues/179) | [#180](https://github.com/22sandwich/AfterFrame/pull/180) | **Done** |
+| **AF-C01** | Dependency and secret hygiene | [#183](https://github.com/22sandwich/AfterFrame/issues/183) | Pending | **In review** |
 | **AF-C02** | Security and authorization review | — | — | Pending |
 | **AF-C03** | Privacy and data lifecycle | — | — | Pending |
 | **AF-C04** | Database performance | — | — | Pending |
@@ -247,3 +247,19 @@ Security filter chain (`IdentitySecurity.memberFilterChain`, profile `local-db &
 | V34 | `V34__create_cinematic_dna_tables.sql` | Cinematic DNA profile & settings |
 | V35 | `V35__create_taste_grids_tables.sql` | Taste Grid (3x3 / 5x5) tables |
 | V36 | `V36__add_series_anime_documentary_support.sql` | Media types, `series_details`, seasons & progress |
+
+---
+
+## 3. AF-C01 — Dependency & Secret Hygiene
+
+| Check | Scope | Result |
+| --- | --- | --- |
+| `npm audit` (all dependencies, incl. dev) | `frontend/package-lock.json` | **0 vulnerabilities** |
+| Maven dependency & BOM review | `backend/pom.xml` | `spring-boot-starter-parent` **4.1.3** + `spring-ai-bom` **2.0.3**; all 12 dependencies are BOM-managed with zero unpinned or shadowed versions |
+| Working-tree secret scan | All tracked text files (`git ls-files`) | **0 hits** (OpenAI, Resend, GitHub, AWS, private key, and live Postgres credential patterns) |
+| Full Git history secret scan | `git log --all -E -G` across all commits | **0 hits** across all 6 credential patterns |
+| Environment & config hygiene | `.gitignore`, `.env.example`, `backend/src/main/resources/application*.properties` | `.env` / `.env.*` git-ignored; `.env.example` uses placeholder only; `application-local-db.properties` uses `${POSTGRES_PASSWORD:}` |
+| GitHub Actions pinning | `.github/workflows/ci.yml` | All third-party actions pinned by full 40-char commit SHA; `permissions: contents: read` |
+| Automated dependency updates | `.github/dependabot.yml` | Configured weekly for `maven` (`/backend`), `npm` (`/frontend`), and `github-actions` (`/`) with grouped minor/patch updates |
+
+> **Note:** Full NVD/OWASP CVE scanning for transitive Maven JARs was not run via an external scanner locally; ongoing vulnerability monitoring is delegated to GitHub Dependabot (`.github/dependabot.yml`) on the current Spring Boot 4.1.3 / Spring AI 2.0.3 BOMs.
