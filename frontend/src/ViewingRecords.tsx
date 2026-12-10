@@ -178,19 +178,19 @@ function LibraryPosterCard({ entry, statusText }: { entry: FilmEntry; statusText
   const [posterFailed, setPosterFailed] = useState(false)
   const { record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode, posterUrl } = entry
   const showPoster = Boolean(posterUrl) && !posterFailed
+  const typeLabel = t(mediaTypeLabelKey(itemType ?? 'MOVIE'))
   return (
     <li className={showPoster ? 'recommendation-card has-poster' : 'recommendation-card'}>
       {showPoster && (
         <a className="film-poster-cover" href={`/movies/${record.movieId}`} tabIndex={-1} aria-hidden="true">
           <img src={posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+          <span className="poster-type-badge">{typeLabel}</span>
         </a>
       )}
       <div className="recommendation-body">
         <h3>
           <a href={`/movies/${record.movieId}`}>{title}</a>
-          {itemType && itemType !== 'MOVIE' && (
-            <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
-          )}
+          {!showPoster && <> <span className="media-type-badge">{typeLabel}</span></>}
         </h3>
         <div className="recommendation-details">
           <p>
@@ -324,9 +324,7 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
                     <div>
                       <h3>
                         <a href={`/movies/${record.movieId}`}>{title}</a>
-                        {itemType && itemType !== 'MOVIE' && (
-                          <> <span className="media-type-badge">{t(mediaTypeLabelKey(itemType))}</span></>
-                        )}
+                        {' '}<span className="media-type-badge">{t(mediaTypeLabelKey(itemType ?? 'MOVIE'))}</span>
                       </h3>
                     </div>
                     <p>

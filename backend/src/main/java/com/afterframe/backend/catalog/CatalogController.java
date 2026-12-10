@@ -21,10 +21,11 @@ class CatalogController {
 
     @GetMapping("/movies/browse")
     CatalogQueries.CatalogPage browse(@RequestParam(defaultValue = "MOVIE") String mediaType,
+                                     @RequestParam(defaultValue = "latest") String sort,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "6") int size) {
         validatePage(page, size);
-        return catalog.browse(mediaType, page, size);
+        return catalog.browse(mediaType, sort, page, size);
     }
 
     @GetMapping("/movies")

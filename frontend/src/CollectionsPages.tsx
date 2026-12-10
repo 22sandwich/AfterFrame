@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { DragEvent, FormEvent } from 'react'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
 import { FilmPageSummary, NumberedPagination } from './FilmPagination'
@@ -18,32 +18,57 @@ function readStoredCollectionView(): 'grid' | 'list' {
   }
 }
 
-function CollectionPosterCard({ film, rank, totalCount, canEdit, pending, onMove, onRemove }: {
+function CollectionPosterCard({
+  film, rank, totalCount, canEdit, pending, isDragging, isDragOver,
+  onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd, onMove, onRemove,
+}: {
   film: CollectionFilm
   rank: number
   totalCount: number
   canEdit: boolean
   pending: boolean
+  isDragging: boolean
+  isDragOver: boolean
+  onDragStart: () => void
+  onDragOver: (event: DragEvent) => void
+  onDragLeave: () => void
+  onDrop: (event: DragEvent) => void
+  onDragEnd: () => void
   onMove: (delta: number) => void
   onRemove: () => void
 }) {
   const { t } = useI18n()
   const [posterFailed, setPosterFailed] = useState(false)
   const showPoster = Boolean(film.posterUrl) && !posterFailed
+  const typeLabel = t(mediaTypeLabelKey(film.mediaType ?? 'MOVIE'))
+  const classes = [
+    'recommendation-card',
+    showPoster ? 'has-poster' : '',
+    canEdit ? 'collection-card-draggable' : '',
+    isDragging ? 'is-dragging' : '',
+    isDragOver ? 'is-drag-over' : '',
+  ].filter(Boolean).join(' ')
   return (
-    <li className={showPoster ? 'recommendation-card has-poster' : 'recommendation-card'}>
+    <li
+      className={classes}
+      draggable={canEdit && !pending}
+      onDragStart={canEdit ? onDragStart : undefined}
+      onDragOver={canEdit ? onDragOver : undefined}
+      onDragLeave={canEdit ? onDragLeave : undefined}
+      onDrop={canEdit ? onDrop : undefined}
+      onDragEnd={canEdit ? onDragEnd : undefined}
+    >
       {showPoster && (
-        <a className="film-poster-cover" href={`/movies/${film.movieId}`} tabIndex={-1} aria-hidden="true">
-          <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+        <a className="film-poster-cover" href={`/movies/${film.movieId}`} tabIndex={-1} aria-hidden="true" draggable={false}>
+          <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setPosterFailed(true)} />
           <span className="poster-rank-badge">#{rank}</span>
+          <span className="poster-type-badge">{typeLabel}</span>
         </a>
       )}
       <div className="recommendation-body">
         <h3>
-          <a href={`/movies/${film.movieId}`}>{!showPoster ? `${rank}. ` : ''}{film.title}</a>
-          {film.mediaType && film.mediaType !== 'MOVIE' && (
-            <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
-          )}
+          <a href={`/movies/${film.movieId}`} draggable={false}>{!showPoster ? `${rank}. ` : ''}{film.title}</a>
+          {!showPoster && <> <span className="media-type-badge">{typeLabel}</span></>}
         </h3>
         <div className="recommendation-details">
           <p>
@@ -284,6 +309,8 @@ export function CollectionDetailPage({ id }: { id: string }) {
   const [searchResults, setSearchResults] = useState<SearchFilm[] | null>(null)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState('')
+  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
   const { pending, error, run } = useIdentityAction()
 
   const detail = state.status === 'ready' ? state.data : null
@@ -370,6 +397,28 @@ export function CollectionDetailPage({ id }: { id: string }) {
     const temp = next[fromGlobal]
     next[fromGlobal] = next[toGlobal]
     next[toGlobal] = temp
+    void run(async () => {
+      await writeWithCsrf(`/api/me/collections/${id}/items/order`, 'PUT', {
+        movieIds: next.map(item => item.movieId),
+      })
+      reload()
+    })
+  }
+
+  function reorderByDrop(fromFilteredIdx: number, toFilteredIdx: number) {
+    if (!detail || fromFilteredIdx === toFilteredIdx) return
+    if (fromFilteredIdx < 0 || toFilteredIdx < 0 || fromFilteredIdx >= filteredItems.length || toFilteredIdx >= filteredItems.length) return
+    const nextFiltered = [...filteredItems]
+    const [moved] = nextFiltered.splice(fromFilteredIdx, 1)
+    nextFiltered.splice(toFilteredIdx, 0, moved)
+    let next: CollectionFilm[]
+    if (mediaType === 'ALL') {
+      next = nextFiltered
+    } else {
+      const filteredIds = new Set(filteredItems.map(i => i.movieId))
+      let cursor = 0
+      next = detail.items.map(item => filteredIds.has(item.movieId) ? nextFiltered[cursor++] : item)
+    }
     void run(async () => {
       await writeWithCsrf(`/api/me/collections/${id}/items/order`, 'PUT', {
         movieIds: next.map(item => item.movieId),
@@ -518,9 +567,7 @@ export function CollectionDetailPage({ id }: { id: string }) {
                       <li key={film.id} className="friend-row">
                         <a href={`/movies/${film.id}`}>
                           {film.title}{film.year ? ` (${film.year})` : ''}
-                          {film.mediaType && film.mediaType !== 'MOVIE' && (
-                            <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
-                          )}
+                          {' '}<span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType ?? 'MOVIE'))}</span>
                         </a>
                         <div className="friend-actions">
                           {existingIds.has(film.id) ? (
@@ -590,6 +637,19 @@ export function CollectionDetailPage({ id }: { id: string }) {
                           totalCount={filteredItems.length}
                           canEdit={Boolean(canEdit)}
                           pending={pending}
+                          isDragging={dragIdx === filteredIdx}
+                          isDragOver={dragOverIdx === filteredIdx && dragIdx !== null && dragIdx !== filteredIdx}
+                          onDragStart={() => { setDragIdx(filteredIdx); setDragOverIdx(null) }}
+                          onDragOver={e => { e.preventDefault(); if (dragOverIdx !== filteredIdx) setDragOverIdx(filteredIdx) }}
+                          onDragLeave={() => { if (dragOverIdx === filteredIdx) setDragOverIdx(null) }}
+                          onDrop={e => {
+                            e.preventDefault()
+                            const from = dragIdx
+                            setDragIdx(null)
+                            setDragOverIdx(null)
+                            if (from !== null && from !== filteredIdx) reorderByDrop(from, filteredIdx)
+                          }}
+                          onDragEnd={() => { setDragIdx(null); setDragOverIdx(null) }}
                           onMove={delta => moveFilm(filteredIdx, delta)}
                           onRemove={() => removeFilm(film.movieId)}
                         />
@@ -612,9 +672,7 @@ export function CollectionDetailPage({ id }: { id: string }) {
                           <div className="collection-film-info">
                             <h3>
                               <a href={`/movies/${film.movieId}`}>{filteredIdx + 1}. {film.title}</a>
-                              {film.mediaType && film.mediaType !== 'MOVIE' && (
-                                <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
-                              )}
+                              {' '}<span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType ?? 'MOVIE'))}</span>
                             </h3>
                             <p className="catalog-page-summary">
                               {[

@@ -83,6 +83,10 @@ export const esMxMessages: Record<MessageKey, string> = {
   'search.noMatches': 'Ningún título coincide con tu búsqueda.',
   'search.enterTitle': 'Ingresa un título o dirección para buscar.',
   'search.browseHeading': 'Explorar todas las películas',
+  'search.sortLabel': 'Ordenar',
+  'search.sortLatest': 'Más recientes',
+  'search.sortRating': 'Mejor calificadas',
+  'search.sortPopular': 'Más populares',
   'search.catalogEmpty': 'Aún no hay títulos aquí.',
   'search.catalogPagesAria': 'Páginas del catálogo',
 
