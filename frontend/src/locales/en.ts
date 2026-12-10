@@ -79,6 +79,8 @@ export const enMessages = {
   'search.year': 'Year',
   'search.optional': '(optional)',
   'search.resultsHeading': 'Search results',
+  'search.backToBrowse': '← Back to browse',
+  'common.back': '← Back',
   'search.noFilmsOnPage': 'No titles on this page.',
   'search.noMatches': 'No titles match your search.',
   'search.enterTitle': 'Enter a title or creator to search.',
