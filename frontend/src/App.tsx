@@ -547,6 +547,15 @@ function SearchPage({ params }: { params: URLSearchParams }) {
     : mediaType === 'DOCUMENTARY' ? t('search.browseDoc')
     : t('search.browseHeading')
 
+  const searchLabel = mediaType === 'TV_SERIES' ? t('search.tvTitle')
+    : mediaType === 'ANIME' ? t('search.animeTitle')
+    : mediaType === 'DOCUMENTARY' ? t('search.docTitle')
+    : t('search.filmTitle')
+  const searchPlaceholder = mediaType === 'TV_SERIES' ? t('search.placeholderTv')
+    : mediaType === 'ANIME' ? t('search.placeholderAnime')
+    : mediaType === 'DOCUMENTARY' ? t('search.placeholderDoc')
+    : t('search.placeholder')
+
   return (
     <>
       <section className="hero">
@@ -566,8 +575,8 @@ function SearchPage({ params }: { params: URLSearchParams }) {
         <form className="search-form" action="/" method="get" role="search" aria-label={t('search.aria')}>
           {mediaType !== 'MOVIE' && <input type="hidden" name="type" value={mediaType} />}
           <label>
-            <span>{t('search.filmTitle')}</span>
-            <input name="query" type="search" defaultValue={query} required placeholder={t('search.placeholder')} />
+            <span>{searchLabel}</span>
+            <input name="query" type="search" defaultValue={query} required placeholder={searchPlaceholder} />
           </label>
           <label>
             <span>{t('search.year')} <small>{t('search.optional')}</small></span>
@@ -582,7 +591,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
           <CatalogRequest<CountedFilmPage> endpoint={`/api/movies?${endpoint}`}>
             {data => (
               <>
-                <FilmPageSummary data={data} />
+                <FilmPageSummary data={data} mediaType={mediaType} />
                 {data.items.length ? <FilmList films={data.items} /> : (
                   <p className="notice" role="status">{data.page > 0 ? t('search.noFilmsOnPage') : t('search.noMatches')}</p>
                 )}
@@ -600,7 +609,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
             <CatalogRequest<CountedFilmPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
               {data => (
                 <>
-                  <FilmPageSummary data={data} />
+                  <FilmPageSummary data={data} mediaType={mediaType} />
                   {data.items.length ? (
                     <ul className="catalog-grid">
                       {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}

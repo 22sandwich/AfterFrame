@@ -69,12 +69,22 @@ export function NumberedPagination({ data, params, label, resultsId }: {
   )
 }
 
-export function FilmPageSummary({ data, singular, plural }: {
-  data: PageTotals; singular?: string; plural?: string
+export function FilmPageSummary({ data, singular, plural, mediaType }: {
+  data: PageTotals; singular?: string; plural?: string; mediaType?: string
 }) {
   const { t, formatNumber } = useI18n()
   if (!data.totalItems) return null
-  const unit = data.totalItems === 1 ? (singular ?? t('common.filmSingular')) : (plural ?? t('common.filmPlural'))
+  const defaultSingular = mediaType === 'TV_SERIES' ? t('common.tvSeriesSingular')
+    : mediaType === 'ANIME' ? t('common.animeSingular')
+    : mediaType === 'DOCUMENTARY' ? t('common.docSingular')
+    : mediaType === 'ALL' ? t('common.titleSingular')
+    : t('common.filmSingular')
+  const defaultPlural = mediaType === 'TV_SERIES' ? t('common.tvSeriesPlural')
+    : mediaType === 'ANIME' ? t('common.animePlural')
+    : mediaType === 'DOCUMENTARY' ? t('common.docPlural')
+    : mediaType === 'ALL' ? t('common.titlePlural')
+    : t('common.filmPlural')
+  const unit = data.totalItems === 1 ? (singular ?? defaultSingular) : (plural ?? defaultPlural)
   return (
     <p className="catalog-page-summary">
       {formatNumber(data.totalItems)} {unit}
