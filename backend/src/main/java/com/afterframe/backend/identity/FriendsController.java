@@ -399,13 +399,14 @@ class FriendsController {
                        m.title,
                        m.year,
                        p.poster_path,
-                       r.half_stars / 2.0 AS rating
+                       r.half_stars / 2.0 AS rating,
+                       COALESCE(m.media_type, 'MOVIE') AS media_type
                 FROM movie_ratings r
                 JOIN movies m ON m.id = r.movie_id
                 LEFT JOIN movie_posters p ON p.movie_id = m.id
                 WHERE r.user_id = :owner
                 ORDER BY r.half_stars DESC, m.year DESC NULLS LAST, m.id ASC
-                LIMIT 48
+                LIMIT 500
                 """)
                 .param("owner", userId)
                 .query((row, index) -> {
@@ -416,7 +417,8 @@ class FriendsController {
                             row.getString("title"),
                             row.getObject("year", Integer.class),
                             posterUrl,
-                            row.getDouble("rating"));
+                            row.getDouble("rating"),
+                            row.getString("media_type"));
                 })
                 .list();
         if (raw.isEmpty()) return raw;
@@ -424,7 +426,7 @@ class FriendsController {
         if (localized.isEmpty()) return raw;
         return raw.stream()
                 .map(card -> new RatedFilmCard(card.movieId(), localized.getOrDefault(card.movieId(), card.title()),
-                        card.year(), card.posterUrl(), card.rating()))
+                        card.year(), card.posterUrl(), card.rating(), card.mediaType()))
                 .toList();
     }
 
@@ -468,7 +470,7 @@ class FriendsController {
     record SharingSettings(Boolean ratingsShareVisible) {}
     record FriendRequestInput(Long targetUserId) {}
     record RelationshipResult(long targetUserId, String relationshipStatus) {}
-    record RatedFilmCard(long movieId, String title, Integer year, String posterUrl, double rating) {}
+    record RatedFilmCard(long movieId, String title, Integer year, String posterUrl, double rating, String mediaType) {}
     record FriendMovieRating(long userId, String displayName, boolean hasAvatar, double rating) {}
     record MemberPublicProfile(long id, String displayName, boolean hasAvatar, String relationshipStatus,
                                boolean isSelf, boolean directorRankingVisible, int qualifiedThreshold,

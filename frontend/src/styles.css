@@ -660,8 +660,8 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   gap: 0.45rem 0.65rem;
 }
 .catalog-pagination { justify-content: space-between; margin-top: 1.25rem; }
-.catalog-page-links a { display: inline-grid; min-width: 1.95rem; min-height: 2.75rem; place-items: center; }
-.catalog-page-links a[aria-current="page"] { color: var(--accent); font-weight: 700; }
+.catalog-page-links a, .catalog-page-links button { display: inline-grid; min-width: 1.95rem; min-height: 2.75rem; place-items: center; }
+.catalog-page-links a[aria-current="page"], .catalog-page-links button[aria-current="page"] { color: var(--accent); font-weight: 700; }
 .page-gap { padding-inline: 0.25rem; color: var(--muted); }
 .catalog-page-jump input { width: 4rem; }
 .catalog-page-jump button { padding-inline: 0.85rem; }
