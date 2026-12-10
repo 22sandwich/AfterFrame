@@ -8,7 +8,66 @@ import { useI18n } from './i18n'
 import { mediaTypeLabelKey } from './SeriesPages'
 
 type CollectionMediaTab = 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'
-const COLLECTION_PAGE_SIZE = 15
+const COLLECTION_PAGE_SIZE = 18
+
+function readStoredCollectionView(): 'grid' | 'list' {
+  try {
+    return window.localStorage.getItem('afterframe.collectionView') === 'list' ? 'list' : 'grid'
+  } catch {
+    return 'grid'
+  }
+}
+
+function CollectionPosterCard({ film, rank, totalCount, canEdit, pending, onMove, onRemove }: {
+  film: CollectionFilm
+  rank: number
+  totalCount: number
+  canEdit: boolean
+  pending: boolean
+  onMove: (delta: number) => void
+  onRemove: () => void
+}) {
+  const { t } = useI18n()
+  const [posterFailed, setPosterFailed] = useState(false)
+  const showPoster = Boolean(film.posterUrl) && !posterFailed
+  return (
+    <li className={showPoster ? 'recommendation-card has-poster' : 'recommendation-card'}>
+      {showPoster && (
+        <a className="film-poster-cover" href={`/movies/${film.movieId}`} tabIndex={-1} aria-hidden="true">
+          <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+          <span className="poster-rank-badge">#{rank}</span>
+        </a>
+      )}
+      <div className="recommendation-body">
+        <h3>
+          <a href={`/movies/${film.movieId}`}>{!showPoster ? `${rank}. ` : ''}{film.title}</a>
+          {film.mediaType && film.mediaType !== 'MOVIE' && (
+            <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
+          )}
+        </h3>
+        <div className="recommendation-details">
+          <p>
+            {[
+              film.year ?? t('common.yearUnknown'),
+              film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+            ].filter(Boolean).join(' · ')}
+            {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
+          </p>
+          {canEdit && (
+            <div className="collection-card-actions">
+              <button type="button" className="text-button" disabled={pending || rank === 1}
+                onClick={() => onMove(-1)} aria-label={t('collections.moveUp')}>←</button>
+              <button type="button" className="text-button" disabled={pending || rank === totalCount}
+                onClick={() => onMove(1)} aria-label={t('collections.moveDown')}>→</button>
+              <button type="button" className="text-button" disabled={pending}
+                onClick={onRemove}>{t('common.remove')}</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
 
 function parseCollectionMediaTab(raw: string | null): CollectionMediaTab {
   if (raw === 'MOVIE' || raw === 'TV_SERIES' || raw === 'ANIME' || raw === 'DOCUMENTARY') return raw
@@ -206,10 +265,20 @@ export function CollectionsPage() {
 
 export function CollectionDetailPage({ id }: { id: string }) {
   const { t } = useI18n()
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => readStoredCollectionView())
   const urlParams = new URLSearchParams(window.location.search)
   const mediaType = parseCollectionMediaTab(urlParams.get('mediaType'))
   const requestedPage = parseCollectionPage(urlParams.get('page'))
   const [refreshKey, setRefreshKey] = useState(0)
+
+  function changeViewMode(next: 'grid' | 'list') {
+    setViewMode(next)
+    try {
+      window.localStorage.setItem('afterframe.collectionView', next)
+    } catch {
+      // ignore storage errors
+    }
+  }
   const state = usePrivateRecord<CollectionDetail>(`/api/me/collections/${id}?_r=${refreshKey}`)
   const friendsState = usePrivateRecord<FriendsOverview>('/api/me/friends')
   const [searchResults, setSearchResults] = useState<SearchFilm[] | null>(null)
@@ -472,64 +541,104 @@ export function CollectionDetailPage({ id }: { id: string }) {
 
           <section id="collection-films-section" className="catalog-section" aria-labelledby="collection-films-heading">
             <h2 id="collection-films-heading">{t('collections.filmsHeading')}</h2>
-            <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
-              {mediaTabs.map(tab => (
-                <a
-                  key={tab.value}
-                  href={mediaTabHref(tab.value)}
-                  className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
-                  aria-current={mediaType === tab.value ? 'page' : undefined}
+            <div className="view-toolbar">
+              <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
+                {mediaTabs.map(tab => (
+                  <a
+                    key={tab.value}
+                    href={mediaTabHref(tab.value)}
+                    className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+                    aria-current={mediaType === tab.value ? 'page' : undefined}
+                  >
+                    {tab.label}{tab.count > 0 ? ` (${tab.count})` : ''}
+                  </a>
+                ))}
+              </nav>
+              <div className="view-toggle" role="group" aria-label={t('common.viewModeAria')}>
+                <button
+                  type="button"
+                  className={viewMode === 'grid' ? 'active' : undefined}
+                  aria-pressed={viewMode === 'grid'}
+                  onClick={() => changeViewMode('grid')}
                 >
-                  {tab.label}{tab.count > 0 ? ` (${tab.count})` : ''}
-                </a>
-              ))}
-            </nav>
+                  {t('common.viewGrid')}
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === 'list' ? 'active' : undefined}
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => changeViewMode('list')}
+                >
+                  {t('common.viewList')}
+                </button>
+              </div>
+            </div>
             <FilmPageSummary data={pageTotals} mediaType={mediaType} />
             {filteredItems.length === 0 ? (
               <p className="notice">{t('collections.filmsEmpty')}</p>
             ) : (
               <>
-                <ol className="collection-film-list">
-                  {pageItems.map((film, idx) => {
-                    const filteredIdx = pageStart + idx
-                    return (
-                      <li key={film.movieId} className="collection-film-row">
-                        <a href={`/movies/${film.movieId}`} className="collection-film-thumb">
-                          {film.posterUrl ? (
-                            <img src={film.posterUrl} alt={t('film.posterAlt', { title: film.title })} loading="lazy" />
-                          ) : (
-                            <span className="collection-film-fallback">{filteredIdx + 1}</span>
-                          )}
-                        </a>
-                        <div className="collection-film-info">
-                          <h3>
-                            <a href={`/movies/${film.movieId}`}>{filteredIdx + 1}. {film.title}</a>
-                            {film.mediaType && film.mediaType !== 'MOVIE' && (
-                              <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
+                {viewMode === 'grid' ? (
+                  <ol className="catalog-grid">
+                    {pageItems.map((film, idx) => {
+                      const filteredIdx = pageStart + idx
+                      return (
+                        <CollectionPosterCard
+                          key={film.movieId}
+                          film={film}
+                          rank={filteredIdx + 1}
+                          totalCount={filteredItems.length}
+                          canEdit={Boolean(canEdit)}
+                          pending={pending}
+                          onMove={delta => moveFilm(filteredIdx, delta)}
+                          onRemove={() => removeFilm(film.movieId)}
+                        />
+                      )
+                    })}
+                  </ol>
+                ) : (
+                  <ol className="collection-film-list">
+                    {pageItems.map((film, idx) => {
+                      const filteredIdx = pageStart + idx
+                      return (
+                        <li key={film.movieId} className="collection-film-row">
+                          <a href={`/movies/${film.movieId}`} className="collection-film-thumb">
+                            {film.posterUrl ? (
+                              <img src={film.posterUrl} alt={t('film.posterAlt', { title: film.title })} loading="lazy" />
+                            ) : (
+                              <span className="collection-film-fallback">{filteredIdx + 1}</span>
                             )}
-                          </h3>
-                          <p className="catalog-page-summary">
-                            {[
-                              film.year ?? t('common.yearUnknown'),
-                              film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
-                              film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
-                            ].filter(Boolean).join(' · ')}
-                          </p>
-                        </div>
-                        {canEdit && (
-                          <div className="friend-actions">
-                            <button type="button" className="text-button" disabled={pending || filteredIdx === 0}
-                              onClick={() => moveFilm(filteredIdx, -1)} aria-label={t('collections.moveUp')}>↑</button>
-                            <button type="button" className="text-button" disabled={pending || filteredIdx === filteredItems.length - 1}
-                              onClick={() => moveFilm(filteredIdx, 1)} aria-label={t('collections.moveDown')}>↓</button>
-                            <button type="button" className="text-button" disabled={pending}
-                              onClick={() => removeFilm(film.movieId)}>{t('common.remove')}</button>
+                          </a>
+                          <div className="collection-film-info">
+                            <h3>
+                              <a href={`/movies/${film.movieId}`}>{filteredIdx + 1}. {film.title}</a>
+                              {film.mediaType && film.mediaType !== 'MOVIE' && (
+                                <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
+                              )}
+                            </h3>
+                            <p className="catalog-page-summary">
+                              {[
+                                film.year ?? t('common.yearUnknown'),
+                                film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+                                film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
+                              ].filter(Boolean).join(' · ')}
+                            </p>
                           </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
+                          {canEdit && (
+                            <div className="friend-actions">
+                              <button type="button" className="text-button" disabled={pending || filteredIdx === 0}
+                                onClick={() => moveFilm(filteredIdx, -1)} aria-label={t('collections.moveUp')}>↑</button>
+                              <button type="button" className="text-button" disabled={pending || filteredIdx === filteredItems.length - 1}
+                                onClick={() => moveFilm(filteredIdx, 1)} aria-label={t('collections.moveDown')}>↓</button>
+                              <button type="button" className="text-button" disabled={pending}
+                                onClick={() => removeFilm(film.movieId)}>{t('common.remove')}</button>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
                 <NumberedPagination
                   data={pageTotals}
                   params={paginationParams}

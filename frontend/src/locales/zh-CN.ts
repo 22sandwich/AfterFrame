@@ -59,6 +59,9 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'common.docPlural': '部纪录片',
   'common.titleSingular': '部作品',
   'common.titlePlural': '部作品',
+  'common.viewGrid': '卡片',
+  'common.viewList': '列表',
+  'common.viewModeAria': '显示方式',
 
   // Browse & Search
   'search.title': '找一部电影',

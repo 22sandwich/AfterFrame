@@ -39,9 +39,12 @@ class ViewingRecordController {
     ViewingRecords.RecordPage list(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                    @RequestParam(required = false) ViewingRecords.Status status,
                                    @RequestParam(defaultValue = "ALL") String mediaType,
-                                   @RequestParam(defaultValue = "0") int page) {
-        if (page < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater.");
-        return records.list(member.id(), status, mediaType, page);
+                                   @RequestParam(defaultValue = "0") int page,
+                                   @RequestParam(defaultValue = "25") int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater. Size must be between 1 and 100.");
+        }
+        return records.list(member.id(), status, mediaType, page, size);
     }
 
     @GetMapping("/directors/{id}/movies")

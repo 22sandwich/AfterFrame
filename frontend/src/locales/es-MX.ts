@@ -59,6 +59,9 @@ export const esMxMessages: Record<MessageKey, string> = {
   'common.docPlural': 'documentales',
   'common.titleSingular': 'título',
   'common.titlePlural': 'títulos',
+  'common.viewGrid': 'Cuadrícula',
+  'common.viewList': 'Lista',
+  'common.viewModeAria': 'Diseño de vista',
 
   // Browse & Search
   'search.title': 'Buscar una película',

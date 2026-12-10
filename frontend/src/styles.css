@@ -1519,3 +1519,75 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   width: auto;
   min-width: 6.5rem;
 }
+
+/* Grid / List view toggle for My Library & Collections */
+.view-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.view-toolbar .my-films-media-tabs {
+  margin-bottom: 0;
+}
+
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 2px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.view-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.2;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.view-toggle button.active {
+  background: var(--accent);
+  color: #16110e;
+  font-weight: 600;
+}
+
+.film-poster-cover {
+  position: relative;
+}
+
+.poster-rank-badge {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  padding: 0.14rem 0.45rem;
+  border-radius: 4px;
+  background: rgba(16, 12, 10, 0.78);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(4px);
+}
+
+.collection-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.78rem;
+}
+
+.collection-card-actions .text-button {
+  padding: 0;
+  font-size: 0.78rem;
+}
