@@ -690,34 +690,47 @@ function SearchPage({ params }: { params: URLSearchParams }) {
   )
 }
 
-type OnboardingSelection = { movieId: number; title: string; status: ViewingStatus; rating: number | null }
+type OnboardingSelection = { movieId: number; title: string; mediaType: string; status: ViewingStatus; rating: number | null }
 
 function OnboardingPosterCard({
-  film, choice, pending, onSelect, onRate,
+  film, choice, pending, showTypeBadge, onSelect, onRate,
 }: {
   film: Film
   choice?: OnboardingSelection
   pending: boolean
+  showTypeBadge: boolean
   onSelect: (status: ViewingStatus | null) => void
   onRate: (rating: number | null) => void
 }) {
   const { t } = useI18n()
   const [posterFailed, setPosterFailed] = useState(false)
   const showPoster = Boolean(film.posterUrl) && !posterFailed
+  const itemType = film.mediaType ?? 'MOVIE'
+  const isSeries = itemType !== 'MOVIE'
   const isWatched = choice?.status === 'WATCHED'
+  const isWatching = choice?.status === 'WATCHING'
   const isWatchlist = choice?.status === 'WATCHLIST'
+  const canRate = isWatched || isWatching
+  const typeLabel = t(mediaTypeLabelKey(itemType))
   return (
     <li className={`recommendation-card${showPoster ? ' has-poster' : ''}${choice ? ' onboarding-card-selected' : ''}`}>
       {showPoster && (
         <div className="film-poster-cover">
           <img src={film.posterUrl!} alt={t('film.posterAlt', { title: film.title })} loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+          {showTypeBadge && <span className="poster-type-badge">{typeLabel}</span>}
         </div>
       )}
       <div className="recommendation-body">
-        <h3 className="onboarding-card-title">{film.title}</h3>
+        <h3 className="onboarding-card-title">
+          {film.title}
+          {showTypeBadge && !showPoster && <> <span className="media-type-badge">{typeLabel}</span></>}
+        </h3>
         <div className="recommendation-details">
           <p>
             {film.year ?? t('common.yearUnknown')}
+            {isSeries && film.totalSeasons != null && film.totalSeasons > 0 && (
+              <> · {t(film.totalSeasons === 1 ? 'common.seasonSingular' : 'common.seasonPlural', { count: film.totalSeasons })}</>
+            )}
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
           </p>
           <div className="onboarding-quick-actions">
@@ -730,6 +743,17 @@ function OnboardingPosterCard({
             >
               {t('common.watched')}
             </button>
+            {isSeries && (
+              <button
+                type="button"
+                className={`collection-chip${isWatching ? ' active' : ''}`}
+                disabled={pending}
+                aria-pressed={isWatching}
+                onClick={() => onSelect(isWatching ? null : 'WATCHING')}
+              >
+                {t('common.watching')}
+              </button>
+            )}
             <button
               type="button"
               className={`collection-chip${isWatchlist ? ' active' : ''}`}
@@ -740,7 +764,7 @@ function OnboardingPosterCard({
               {t('common.wantToWatch')}
             </button>
           </div>
-          {isWatched && (
+          {canRate && (
             <select
               className="onboarding-rating-select"
               aria-label={`${t('journal.rating')}: ${film.title}`}
@@ -761,6 +785,7 @@ function OnboardingPosterCard({
 function OnboardingPage() {
   const { t } = useI18n()
   const member = usePrivateRecord<Member>('/api/auth/session')
+  const [mediaType, setMediaType] = useState<'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'>('MOVIE')
   const [query, setQuery] = useState('')
   const [browsePage, setBrowsePage] = useState(0)
   const [selected, setSelected] = useState<OnboardingSelection[]>([])
@@ -780,8 +805,12 @@ function OnboardingPage() {
 
   function select(film: Film, status: ViewingStatus | null) {
     setSelected(previous => {
+      const existing = previous.find(item => item.movieId === film.id)
       const retained = previous.filter(item => item.movieId !== film.id)
-      return status ? [...retained, { movieId: film.id, title: film.title, status, rating: null }] : retained
+      const keepRating = (status === 'WATCHED' || status === 'WATCHING') ? (existing?.rating ?? null) : null
+      return status
+        ? [...retained, { movieId: film.id, title: film.title, mediaType: film.mediaType ?? mediaType, status, rating: keepRating }]
+        : retained
     })
   }
 
@@ -794,17 +823,45 @@ function OnboardingPage() {
     })
   }
 
+  const tabs: readonly { value: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
+
+  const browseHeading = mediaType === 'TV_SERIES' ? t('onboarding.browseTv')
+    : mediaType === 'ANIME' ? t('onboarding.browseAnime')
+    : mediaType === 'DOCUMENTARY' ? t('onboarding.browseDoc')
+    : t('onboarding.browseFilms')
+
   const endpoint = query
-    ? `/api/movies?${new URLSearchParams({ query, mediaType: 'MOVIE', size: '18' })}`
-    : `/api/movies/browse?${new URLSearchParams({ mediaType: 'MOVIE', sort: 'popular', size: '18', page: String(browsePage) })}`
+    ? `/api/movies?${new URLSearchParams({ query, mediaType: 'ALL', size: '18' })}`
+    : `/api/movies/browse?${new URLSearchParams({ mediaType, sort: 'popular', size: '18', page: String(browsePage) })}`
   return (
     <section className="hero">
       <h1>{t('onboarding.title')}</h1>
       <p className="catalog-page-summary">{t('onboarding.subtitle')}</p>
+      <nav className="collection-chip-row series-tabs" aria-label={t('series.mediaFilterAria')}>
+        {tabs.map(tab => {
+          const count = selected.filter(s => s.mediaType === tab.value).length
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              className={`collection-chip ${!query && mediaType === tab.value ? 'active' : ''}`}
+              aria-pressed={!query && mediaType === tab.value}
+              onClick={() => { setMediaType(tab.value); setQuery(''); setBrowsePage(0) }}
+            >
+              {tab.label}{count > 0 ? ` (${count})` : ''}
+            </button>
+          )
+        })}
+      </nav>
       <form className="search-form" onSubmit={search}>
         <label>
-          <span>{t('search.filmTitle')}</span>
-          <input name="query" type="search" required maxLength={120} disabled={pending} placeholder={t('search.placeholder')} />
+          <span>{t('search.allTitle')}</span>
+          <input name="query" type="search" required maxLength={120} disabled={pending} placeholder={t('search.placeholderAll')} />
         </label>
         <button disabled={pending}>{t('common.search')}</button>
         {query && (
@@ -815,7 +872,7 @@ function OnboardingPage() {
       </form>
       <section className="catalog-section" aria-label={query ? t('search.resultsHeading') : t('onboarding.filmsToChooseAria')}>
         <div className="browse-header-row">
-          <h2>{query ? t('search.resultsHeading') : t('onboarding.browseFilms')}</h2>
+          <h2>{query ? t('search.resultsHeading') : browseHeading}</h2>
           {!query && (
             <div className="account-links">
               {browsePage > 0 && (
@@ -840,6 +897,7 @@ function OnboardingPage() {
                     film={film}
                     choice={choice}
                     pending={pending}
+                    showTypeBadge={Boolean(query)}
                     onSelect={status => select(film, status)}
                     onRate={rating => setSelected(previous => previous.map(item => item.movieId === film.id
                       ? { ...item, rating } : item))}
@@ -856,7 +914,16 @@ function OnboardingPage() {
           <ul className="film-list">
             {selected.map(item => (
               <li key={item.movieId}>
-                <div><h3>{item.title}</h3><p>{item.status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}{item.rating !== null && ` · ★ ${item.rating.toFixed(1)}`}</p></div>
+                <div>
+                  <h3>
+                    {item.title}
+                    {' '}<span className="media-type-badge">{t(mediaTypeLabelKey(item.mediaType))}</span>
+                  </h3>
+                  <p>
+                    {item.status === 'WATCHED' ? t('common.watched') : item.status === 'WATCHING' ? t('common.watching') : t('common.watchlist')}
+                    {item.rating !== null && ` · ★ ${item.rating.toFixed(1)}`}
+                  </p>
+                </div>
                 <button type="button" className="text-button" disabled={pending} aria-label={`${t('common.remove')} ${item.title}`}
                   onClick={() => setSelected(previous => previous.filter(selection => selection.movieId !== item.movieId))}>
                   {t('common.remove')}

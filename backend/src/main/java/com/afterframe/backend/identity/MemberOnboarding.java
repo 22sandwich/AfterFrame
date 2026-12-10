@@ -47,8 +47,8 @@ class MemberOnboarding {
             }
             Integer rating = null;
             if (selection.rating() != null) {
-                if (selection.status() != ViewingRecords.Status.WATCHED) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mark a film watched before rating it here.");
+                if (selection.status() != ViewingRecords.Status.WATCHED && selection.status() != ViewingRecords.Status.WATCHING) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mark a title watched or watching before rating it here.");
                 }
                 rating = IdentityInput.ratingHalfStars(selection.rating());
             }
