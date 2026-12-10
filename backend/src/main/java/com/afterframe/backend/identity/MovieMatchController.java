@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -90,6 +91,33 @@ class MovieMatchController {
                 .body(loadConsentStatus(me, friendId));
     }
 
+    @GetMapping("/preview")
+    ResponseEntity<MatchResponse> preview(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+                                          @PathVariable long friendId,
+                                          @RequestParam(defaultValue = "MOVIE") String mediaScope,
+                                          @RequestParam(required = false) String locale) {
+        long me = member.id();
+        ConsentStatus consent = loadConsentStatus(me, friendId);
+        if (!consent.active()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Both friends must enable Movie Match consent before running shared recommendations.");
+        }
+        String resolvedLocale = resolveLocale(me, locale);
+        var hintsA = catalog.memberAggregateTasteHints(me);
+        var hintsB = catalog.memberAggregateTasteHints(friendId);
+        boolean sparseEvidence = hintsA.signalCount() < 3 || hintsB.signalCount() < 3;
+        var candidates = catalog.jointMatchCandidates(me, friendId, null, null, null,
+                List.of(), List.of(), List.of(), List.of(), mediaScope, MAX_RESULTS);
+        if (candidates.isEmpty()) {
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(new MatchResponse("empty", sparseEvidence, null, List.of(), Map.of(), null));
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(deterministicMatch(candidates, null, resolvedLocale, sparseEvidence, null, null));
+    }
+
     @PostMapping
     ResponseEntity<MatchResponse> runMatch(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                            @PathVariable long friendId,
@@ -155,8 +183,10 @@ class MovieMatchController {
         var hintsB = catalog.memberAggregateTasteHints(friendId);
         boolean sparseEvidence = hintsA.signalCount() < 3 || hintsB.signalCount() < 3;
 
+        String mediaScope = request == null || request.mediaScope() == null || request.mediaScope().isBlank()
+                ? "MOVIE" : request.mediaScope().strip();
         var candidates = catalog.jointMatchCandidates(me, friendId, effectiveRuntime, minYear, maxYear,
-                languages, countries, keywords, suggestedTitles, CANDIDATE_POOL_SIZE);
+                languages, countries, keywords, suggestedTitles, mediaScope, CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
             String emptyNotice = isChinese
                     ? "没有找到两人都未看过且同时满足所有筛选条件的电影。"
@@ -323,7 +353,7 @@ class MovieMatchController {
     record ConsentStatus(long friendId, String friendName, boolean friendHasAvatar,
                          boolean myConsent, boolean friendConsent, boolean active, boolean aiEnabled) {}
 
-    record MatchRequest(Integer maxRuntimeMinutes, String prompt, String locale) {}
+    record MatchRequest(Integer maxRuntimeMinutes, String prompt, String locale, String mediaScope) {}
 
     record MatchResponse(String mode, boolean sparseEvidence,
                          OpenAiRecommendationReranker.AskFilters filters,

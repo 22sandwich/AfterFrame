@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
@@ -40,10 +40,31 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
   const state = usePrivateRecord<ConsentStatus>(`/api/me/friends/${friendId}/match`)
   const [consentOverride, setConsentOverride] = useState<ConsentStatus | null>(null)
   const [consentNotice, setConsentNotice] = useState('')
+  const [mediaScope, setMediaScope] = useState<'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'>('MOVIE')
   const [matchResult, setMatchResult] = useState<MatchResponse | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const { pending, error, run } = useIdentityAction()
 
   const status = consentOverride ?? (state.status === 'ready' ? state.data : null)
+
+  useEffect(() => {
+    if (!status?.active) return
+    const controller = new AbortController()
+    setPreviewLoading(true)
+    fetch(`/api/me/friends/${friendId}/match/preview?mediaScope=${mediaScope}&locale=${encodeURIComponent(locale)}`, {
+      cache: 'no-store',
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    })
+      .then(res => (res.ok ? res.json() : null))
+      .then((data: MatchResponse | null) => {
+        if (!controller.signal.aborted && data) setMatchResult(data)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setPreviewLoading(false)
+      })
+    return () => controller.abort()
+  }, [friendId, status?.active, mediaScope, locale])
 
   function toggleConsent(enabled: boolean) {
     setConsentNotice('')
@@ -62,7 +83,7 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const prompt = field(form, 'prompt').trim()
-    const rawRuntime = field(form, 'maxRuntimeMinutes').trim()
+    const rawRuntime = mediaScope === 'MOVIE' ? field(form, 'maxRuntimeMinutes').trim() : ''
     const maxRuntimeMinutes = rawRuntime ? Number(rawRuntime) : null
     void run(async () => {
       const response = await writeWithCsrf(
@@ -72,12 +93,20 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
           prompt: prompt || null,
           maxRuntimeMinutes: maxRuntimeMinutes && Number.isInteger(maxRuntimeMinutes) ? maxRuntimeMinutes : null,
           locale,
+          mediaScope,
         },
         30000,
       )
       setMatchResult(await response.json())
     })
   }
+
+  const scopeTabs: readonly { value: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
 
   return (
     <section className="hero">
@@ -117,6 +146,19 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
 
           {status.active && (
             <section className="catalog-section" aria-labelledby="match-form-heading">
+              <nav className="collection-chip-row rec-media-tabs" aria-label={t('series.mediaFilterAria')}>
+                {scopeTabs.map(tab => (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    className={`collection-chip ${mediaScope === tab.value ? 'active' : ''}`}
+                    disabled={pending}
+                    onClick={() => setMediaScope(tab.value)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
               <h2 id="match-form-heading">{t('match.submit')}</h2>
               <form className="recommendation-prompt" onSubmit={submitMatch}>
                 {status.aiEnabled && (
@@ -136,10 +178,12 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
                   <p className="recommendation-prompt-example" id="match-prompt-hint">{t('match.promptHint')}</p>
                 )}
                 <div className="recommendation-filter">
-                  <label>
-                    <span>{t('match.maxRuntimeLabel')}</span>
-                    <input name="maxRuntimeMinutes" type="number" min={1} max={1000} step={1} disabled={pending} placeholder={t('rec.noLimit')} />
-                  </label>
+                  {mediaScope === 'MOVIE' && (
+                    <label>
+                      <span>{t('match.maxRuntimeLabel')}</span>
+                      <input name="maxRuntimeMinutes" type="number" min={1} max={1000} step={1} disabled={pending} placeholder={t('rec.noLimit')} />
+                    </label>
+                  )}
                   <button disabled={pending}>{pending ? t('match.finding') : t('match.submit')}</button>
                 </div>
               </form>
@@ -147,6 +191,7 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
             </section>
           )}
 
+          {previewLoading && !matchResult && <p className="notice" role="status">{t('match.finding')}</p>}
           {matchResult && (
             <section className="catalog-section" aria-labelledby="match-results-heading">
               <h2 id="match-results-heading">{t('match.resultsHeading')}</h2>
@@ -167,8 +212,10 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
                         <h3><a href={`/movies/${film.id}`}>{film.title}</a></h3>
                         <div className="recommendation-details">
                           <p>
-                            {film.year ?? t('common.yearUnknown')} ·{' '}
-                            {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}
+                            {film.year ?? t('common.yearUnknown')}
+                            {(mediaScope === 'MOVIE' || film.runtimeMinutes !== null) && (
+                              <> · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}</>
+                            )}
                             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
                           </p>
                           <p>

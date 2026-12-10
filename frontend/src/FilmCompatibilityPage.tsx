@@ -70,6 +70,7 @@ const BAND_LABEL_KEYS: Record<CompatibilityReport['band'], MessageKey> = {
 
 export function FilmCompatibilityPage({ friendId }: { friendId: string }) {
   const { t, locale } = useI18n()
+  const [mediaType, setMediaType] = useState<'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'>('MOVIE')
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -78,10 +79,10 @@ export function FilmCompatibilityPage({ friendId }: { friendId: string }) {
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
-      setState({ status: 'loading' })
+      setState(prev => (prev.status === 'ready' ? prev : { status: 'loading' }))
       setActionError('')
       try {
-        const res = await fetch(`/api/me/friends/${friendId}/compatibility`, {
+        const res = await fetch(`/api/me/friends/${friendId}/compatibility?mediaType=${mediaType}`, {
           cache: 'no-store',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
         })
@@ -106,7 +107,7 @@ export function FilmCompatibilityPage({ friendId }: { friendId: string }) {
     }
     void load()
     return () => controller.abort()
-  }, [friendId, locale, reloadTick])
+  }, [friendId, mediaType, locale, reloadTick])
 
   async function toggleConsent(enabled: boolean) {
     if (busy) return
@@ -176,6 +177,25 @@ export function FilmCompatibilityPage({ friendId }: { friendId: string }) {
       </div>
 
       <p className="dna-privacy-note">{t('compat.disclaimer')}</p>
+
+      <nav className="collection-chip-row rec-media-tabs" aria-label={t('series.mediaFilterAria')}>
+        {([
+          { value: 'MOVIE', label: t('media.moviesPlural') },
+          { value: 'TV_SERIES', label: t('media.tvSeries') },
+          { value: 'ANIME', label: t('media.anime') },
+          { value: 'DOCUMENTARY', label: t('media.documentary') },
+        ] as const).map(tab => (
+          <button
+            key={tab.value}
+            type="button"
+            className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+            disabled={busy}
+            onClick={() => setMediaType(tab.value)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
 
       <section className="dna-controls" aria-label={t('compat.consentAria')}>
         <label className="dna-toggle">
