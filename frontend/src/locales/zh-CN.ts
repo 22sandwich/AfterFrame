@@ -101,6 +101,8 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'film.votes': '（{count} 人评分）',
   'film.director': '导演',
   'film.directors': '导演',
+  'film.country': '国家/地区',
+  'film.genres': '类型',
   'film.posterAlt': '{title} 海报',
 
   // Director detail
@@ -393,7 +395,7 @@ export const zhCnMessages: Record<MessageKey, string> = {
 
   // Film Collections (AF2-07)
   'collections.title': '片单',
-  'collections.subtitle': '创建个人电影片单，或与好友协作维护共享片单。将电影加入片单不会影响你的已看状态、想看清单或私人评分。',
+  'collections.subtitle': '创建个人片单，或与好友协作维护共享片单。将作品加入片单不会影响你的已看状态、想看清单或私人评分。',
   'collections.signInPrompt': '后即可创建和管理你的片单。',
   'collections.loading': '正在加载片单…',
   'collections.loadError': '暂时无法加载片单，请稍后重试。',
@@ -411,7 +413,7 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'collections.ownEmpty': '你还没有创建任何片单。',
   'collections.sharedHeading': '与我协作的片单',
   'collections.friendsHeading': '好友的公开片单',
-  'collections.filmCount': '{count} 部电影',
+  'collections.filmCount': '共 {count} 部作品',
   'collections.byOwner': '创建者：{name}',
   'collections.open': '打开',
   'collections.roleOwner': '创建者',

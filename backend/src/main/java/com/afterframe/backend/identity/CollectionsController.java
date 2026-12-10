@@ -42,16 +42,34 @@ class CollectionsController {
         this.catalog = catalog;
     }
 
+    private static final String COLLECTION_COUNTS_JOIN = """
+            LEFT JOIN LATERAL (
+                SELECT count(*) AS item_count,
+                       count(*) FILTER (WHERE COALESCE(m.media_type, 'MOVIE') = 'MOVIE') AS movie_count,
+                       count(*) FILTER (WHERE m.media_type = 'TV_SERIES') AS tv_series_count,
+                       count(*) FILTER (WHERE m.media_type = 'ANIME') AS anime_count,
+                       count(*) FILTER (WHERE m.media_type = 'DOCUMENTARY') AS documentary_count
+                FROM collection_items ci
+                JOIN movies m ON m.id = ci.movie_id
+                WHERE ci.collection_id = c.id
+            ) counts ON true
+            """;
+
     @GetMapping("/api/me/collections")
     ResponseEntity<CollectionsOverview> overview(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member) {
         long me = member.id();
         List<CollectionSummary> own = jdbc.sql("""
                 SELECT c.id, c.title, c.description, c.visibility, c.owner_id,
                        u.display_name AS owner_name, c.updated_at,
-                       (SELECT count(*) FROM collection_items ci WHERE ci.collection_id = c.id) AS item_count,
+                       COALESCE(counts.item_count, 0) AS item_count,
+                       COALESCE(counts.movie_count, 0) AS movie_count,
+                       COALESCE(counts.tv_series_count, 0) AS tv_series_count,
+                       COALESCE(counts.anime_count, 0) AS anime_count,
+                       COALESCE(counts.documentary_count, 0) AS documentary_count,
                        'OWNER' AS my_role
                 FROM collections c
                 JOIN users u ON u.id = c.owner_id
+                """ + COLLECTION_COUNTS_JOIN + """
                 WHERE c.owner_id = :me
                 ORDER BY c.updated_at DESC, c.id DESC
                 """)
@@ -62,11 +80,16 @@ class CollectionsController {
         List<CollectionSummary> sharedWithMe = jdbc.sql("""
                 SELECT c.id, c.title, c.description, c.visibility, c.owner_id,
                        u.display_name AS owner_name, c.updated_at,
-                       (SELECT count(*) FROM collection_items ci WHERE ci.collection_id = c.id) AS item_count,
+                       COALESCE(counts.item_count, 0) AS item_count,
+                       COALESCE(counts.movie_count, 0) AS movie_count,
+                       COALESCE(counts.tv_series_count, 0) AS tv_series_count,
+                       COALESCE(counts.anime_count, 0) AS anime_count,
+                       COALESCE(counts.documentary_count, 0) AS documentary_count,
                        cm.role AS my_role
                 FROM collection_members cm
                 JOIN collections c ON c.id = cm.collection_id
                 JOIN users u ON u.id = c.owner_id
+                """ + COLLECTION_COUNTS_JOIN + """
                 WHERE cm.user_id = :me
                   AND u.status = 'ACTIVE'
                 ORDER BY c.updated_at DESC, c.id DESC
@@ -78,13 +101,18 @@ class CollectionsController {
         List<CollectionSummary> friendVisible = jdbc.sql("""
                 SELECT c.id, c.title, c.description, c.visibility, c.owner_id,
                        u.display_name AS owner_name, c.updated_at,
-                       (SELECT count(*) FROM collection_items ci WHERE ci.collection_id = c.id) AS item_count,
+                       COALESCE(counts.item_count, 0) AS item_count,
+                       COALESCE(counts.movie_count, 0) AS movie_count,
+                       COALESCE(counts.tv_series_count, 0) AS tv_series_count,
+                       COALESCE(counts.anime_count, 0) AS anime_count,
+                       COALESCE(counts.documentary_count, 0) AS documentary_count,
                        'VIEWER' AS my_role
                 FROM collections c
                 JOIN users u ON u.id = c.owner_id
                 JOIN friendships f ON f.status = 'ACCEPTED'
                   AND ((f.user_low_id = :me AND f.user_high_id = c.owner_id)
                        OR (f.user_high_id = :me AND f.user_low_id = c.owner_id))
+                """ + COLLECTION_COUNTS_JOIN + """
                 WHERE c.visibility = 'FRIENDS'
                   AND c.owner_id <> :me
                   AND u.status = 'ACTIVE'
@@ -134,7 +162,8 @@ class CollectionsController {
         CollectionSummary created = jdbc.sql("""
                 SELECT c.id, c.title, c.description, c.visibility, c.owner_id,
                        u.display_name AS owner_name, c.updated_at,
-                       0 AS item_count, 'OWNER' AS my_role
+                       0 AS item_count, 0 AS movie_count, 0 AS tv_series_count,
+                       0 AS anime_count, 0 AS documentary_count, 'OWNER' AS my_role
                 FROM collections c
                 JOIN users u ON u.id = c.owner_id
                 WHERE c.id = :id
@@ -389,10 +418,15 @@ class CollectionsController {
         var meta = jdbc.sql("""
                 SELECT c.id, c.title, c.description, c.visibility, c.owner_id,
                        u.display_name AS owner_name, c.updated_at,
-                       (SELECT count(*) FROM collection_items ci WHERE ci.collection_id = c.id) AS item_count,
+                       COALESCE(counts.item_count, 0) AS item_count,
+                       COALESCE(counts.movie_count, 0) AS movie_count,
+                       COALESCE(counts.tv_series_count, 0) AS tv_series_count,
+                       COALESCE(counts.anime_count, 0) AS anime_count,
+                       COALESCE(counts.documentary_count, 0) AS documentary_count,
                        :myRole AS my_role
                 FROM collections c
                 JOIN users u ON u.id = c.owner_id
+                """ + COLLECTION_COUNTS_JOIN + """
                 WHERE c.id = :id
                 """)
                 .param("id", access.collectionId())
@@ -529,6 +563,10 @@ class CollectionsController {
                 safeName(rs.getString("owner_name"), ownerId),
                 rs.getObject("updated_at", OffsetDateTime.class),
                 rs.getInt("item_count"),
+                rs.getInt("movie_count"),
+                rs.getInt("tv_series_count"),
+                rs.getInt("anime_count"),
+                rs.getInt("documentary_count"),
                 rs.getString("my_role"));
     }
 
@@ -581,7 +619,8 @@ class CollectionsController {
 
     record CollectionSummary(long id, String title, String description, String visibility,
                              long ownerId, String ownerName, OffsetDateTime updatedAt,
-                             int itemCount, String myRole) {}
+                             int itemCount, int movieCount, int tvSeriesCount, int animeCount,
+                             int documentaryCount, String myRole) {}
 
     record CollectionFilm(long movieId, String title, Integer year, Integer runtimeMinutes,
                           String posterUrl, BigDecimal imdbRating, int position, String addedByName,

@@ -188,7 +188,35 @@ public class CatalogQueries {
                 """)
                 .param("id", id)
                 .query(this::readFilm).optional()
-                .map(film -> new FilmDetails(summaries(List.of(film)).getFirst(), sources(film.wikidataQid())));
+                .map(film -> {
+                    var features = jdbc.sql("""
+                            SELECT feature_type, label
+                            FROM movie_features
+                            WHERE movie_id = :id AND feature_type IN ('GENRE', 'COUNTRY')
+                            ORDER BY label ASC
+                            """)
+                            .param("id", id)
+                            .query((rs, row) -> Map.entry(rs.getString("feature_type"), rs.getString("label")))
+                            .list();
+                    var seenGenres = new java.util.LinkedHashMap<String, String>();
+                    var seenCountries = new java.util.LinkedHashMap<String, String>();
+                    for (var entry : features) {
+                        String raw = entry.getValue();
+                        if (raw == null || raw.isBlank()) continue;
+                        String trimmed = raw.strip();
+                        String key = trimmed.toLowerCase(Locale.ROOT);
+                        if ("GENRE".equals(entry.getKey())) {
+                            if (seenGenres.size() < 8) seenGenres.putIfAbsent(key, trimmed);
+                        } else if ("COUNTRY".equals(entry.getKey())) {
+                            if (seenCountries.size() < 5) seenCountries.putIfAbsent(key, trimmed);
+                        }
+                    }
+                    return new FilmDetails(
+                            summaries(List.of(film)).getFirst(),
+                            sources(film.wikidataQid()),
+                            List.copyOf(seenGenres.values()),
+                            List.copyOf(seenCountries.values()));
+                });
     }
 
     Optional<DirectorDetails> director(long id, int page, int size) {
@@ -994,7 +1022,7 @@ public class CatalogQueries {
                                      Map<Long, Long> watchlistEvidence,
                                      Map<Long, FeatureEvidence> featureEvidence,
                                      Map<Long, QualityPriorEvidence> qualityPriorEvidence) {}
-    record FilmDetails(FilmSummary movie, List<Source> sources) {}
+    record FilmDetails(FilmSummary movie, List<Source> sources, List<String> genres, List<String> countries) {}
     record DirectorDetails(Director director, List<Source> sources, CatalogPage collectedFilms) {}
     public record MemberDirectorDetails(Director director, List<Source> sources, CatalogPage collectedFilms,
                                         Map<Long, String> viewingStatuses) {}

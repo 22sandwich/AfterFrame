@@ -118,7 +118,25 @@ type CollectionSummary = {
   ownerName: string
   updatedAt: string
   itemCount: number
+  movieCount?: number
+  tvSeriesCount?: number
+  animeCount?: number
+  documentaryCount?: number
   myRole: 'OWNER' | 'EDITOR' | 'VIEWER'
+}
+
+function formatCollectionCounts(
+  col: { itemCount: number; movieCount?: number; tvSeriesCount?: number; animeCount?: number; documentaryCount?: number },
+  t: ReturnType<typeof useI18n>['t'],
+): string {
+  const total = t('collections.filmCount', { count: col.itemCount })
+  if (col.itemCount === 0) return total
+  const parts: string[] = []
+  if ((col.movieCount ?? 0) > 0) parts.push(`${t('media.moviesPlural')} ${col.movieCount}`)
+  if ((col.tvSeriesCount ?? 0) > 0) parts.push(`${t('media.tvSeries')} ${col.tvSeriesCount}`)
+  if ((col.animeCount ?? 0) > 0) parts.push(`${t('media.anime')} ${col.animeCount}`)
+  if ((col.documentaryCount ?? 0) > 0) parts.push(`${t('media.documentary')} ${col.documentaryCount}`)
+  return parts.length > 0 ? `${total} (${parts.join(' · ')})` : total
 }
 
 type CollectionsOverview = {
@@ -218,7 +236,7 @@ export function CollectionsPage() {
               <a href={`/collections/${col.id}`}><strong>{col.title}</strong></a>
               {col.description && <p className="catalog-page-summary">{col.description}</p>}
               <p className="catalog-page-summary">
-                {t('collections.filmCount', { count: col.itemCount })}
+                {formatCollectionCounts(col, t)}
                 {' · '}{visibilityLabel(col.visibility)}
                 {showOwner && ` · ${t('collections.byOwner', { name: col.ownerName })}`}
                 {col.myRole !== 'OWNER' && ` · ${roleLabel(col.myRole)}`}
@@ -504,7 +522,7 @@ export function CollectionDetailPage({ id }: { id: string }) {
           {detail.collection.description && <p className="catalog-page-summary">{detail.collection.description}</p>}
           <p className="catalog-page-summary">
             {t('collections.byOwner', { name: detail.collection.ownerName })}
-            {' · '}{t('collections.filmCount', { count: detail.items.length })}
+            {' · '}{formatCollectionCounts(detail.collection, t)}
             {' · '}{detail.collection.visibility === 'FRIENDS' ? t('collections.visibilityFriends') : t('collections.visibilityPrivate')}
           </p>
 

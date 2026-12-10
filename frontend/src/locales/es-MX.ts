@@ -4,15 +4,15 @@ export const esMxMessages: Record<MessageKey, string> = {
   // Navigation & chrome
   'nav.aria': 'Cuenta y catálogo',
   'nav.catalog': 'Catálogo',
-  'nav.recommendations': 'Recomendaciones',
-  'nav.myFilms': 'Mi biblioteca',
+  'nav.recommendations': 'Para ti',
+  'nav.myFilms': 'Biblioteca',
   'nav.collections': 'Listas',
   'nav.myDirectors': 'Dirección',
-  'nav.friends': 'Amistades',
+  'nav.friends': 'Amigos',
   'nav.admin': 'Admin',
   'nav.account': 'Cuenta',
   'nav.signIn': 'Iniciar sesión',
-  'nav.signOut': 'Cerrar sesión',
+  'nav.signOut': 'Salir',
   'nav.signingOut': 'Cerrando sesión…',
   'nav.languageLabel': 'Idioma',
   'footer.privacy': 'Privacidad y datos',
@@ -101,6 +101,8 @@ export const esMxMessages: Record<MessageKey, string> = {
   'film.votes': ' ({count} votos)',
   'film.director': 'Dirección',
   'film.directors': 'Dirección',
+  'film.country': 'País',
+  'film.genres': 'Géneros',
   'film.posterAlt': 'Póster de {title}',
 
   // Director detail
@@ -393,7 +395,7 @@ export const esMxMessages: Record<MessageKey, string> = {
 
   // Film Collections (AF2-07)
   'collections.title': 'Listas',
-  'collections.subtitle': 'Organiza listas personales de películas o colabora en listas compartidas con amistades. Agregar una película nunca modifica tu historial visto, lista de pendientes ni calificaciones privadas.',
+  'collections.subtitle': 'Organiza listas personales o colabora en listas compartidas con amistades. Agregar un título nunca modifica tu historial visto, lista de pendientes ni calificaciones privadas.',
   'collections.signInPrompt': 'para crear y ver tus listas de películas.',
   'collections.loading': 'Cargando listas…',
   'collections.loadError': 'No se pudieron cargar las listas en este momento.',
@@ -411,7 +413,7 @@ export const esMxMessages: Record<MessageKey, string> = {
   'collections.ownEmpty': 'Aún no has creado ninguna lista de películas.',
   'collections.sharedHeading': 'Compartidas contigo',
   'collections.friendsHeading': 'Listas de amistades',
-  'collections.filmCount': '{count} películas',
+  'collections.filmCount': '{count} títulos',
   'collections.byOwner': 'por {name}',
   'collections.open': 'Abrir',
   'collections.roleOwner': 'Propietario',
