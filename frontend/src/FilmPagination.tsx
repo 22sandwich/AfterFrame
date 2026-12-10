@@ -92,3 +92,58 @@ export function FilmPageSummary({ data, singular, plural, mediaType }: {
     </p>
   )
 }
+
+export function ClientPagination({
+  page, totalPages, label, sectionId, onChange,
+}: {
+  page: number
+  totalPages: number
+  label: string
+  sectionId: string
+  onChange: (nextPage: number) => void
+}) {
+  const { t } = useI18n()
+  const current = page + 1
+  if (totalPages <= 1) return null
+
+  const focus = Math.min(current, totalPages)
+  const start = Math.max(1, Math.min(focus - 1, totalPages - 3))
+  const end = Math.min(totalPages, Math.max(focus + 1, 4))
+  const pages = [...new Set([1, ...Array.from({ length: end - start + 1 }, (_, i) => start + i), totalPages])]
+
+  function go(nextOneBased: number) {
+    onChange(nextOneBased - 1)
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  return (
+    <nav className="catalog-pagination" aria-label={label}>
+      <div className="catalog-page-links">
+        {current > 1 && (
+          <button type="button" className="text-button" onClick={() => go(current - 1)}>
+            {t('common.previous')}
+          </button>
+        )}
+        {pages.map((p, index) => (
+          <span key={p} className={p === 1 || p === totalPages || p === current ? undefined : 'nearby-page'}>
+            {index > 0 && p - pages[index - 1] > 1 && <span className="page-gap" aria-hidden="true">…</span>}
+            <button
+              type="button"
+              className="text-button"
+              aria-label={t('common.pageAria', { page: p })}
+              aria-current={p === current ? 'page' : undefined}
+              onClick={() => go(p)}
+            >
+              {p}
+            </button>
+          </span>
+        ))}
+        {current < totalPages && (
+          <button type="button" className="text-button" onClick={() => go(current + 1)}>
+            {t('common.next')}
+          </button>
+        )}
+      </div>
+    </nav>
+  )
+}

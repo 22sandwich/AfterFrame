@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { profileChangedEvent, useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
+import { ClientPagination, FilmPageSummary } from './FilmPagination'
 import { useI18n } from './i18n'
 
 type DirectorEntry = {
@@ -42,33 +43,69 @@ function AffinityAvatar({ name, portraitUrl }: { name: string; portraitUrl: stri
   return <span className="affinity-initials" aria-hidden="true">{initials}</span>
 }
 
-function DirectorAffinityList({ items, showRank }: { items: DirectorEntry[]; showRank: boolean }) {
+const DIRECTOR_PAGE_SIZE = 12
+
+function DirectorAffinityList({
+  items, showRank, sectionId,
+}: {
+  items: DirectorEntry[]
+  showRank: boolean
+  sectionId: string
+}) {
   const { t } = useI18n()
+  const [page, setPage] = useState(0)
+  const totalPages = Math.max(1, Math.ceil(items.length / DIRECTOR_PAGE_SIZE))
+  const safePage = Math.min(page, totalPages - 1)
+  const start = safePage * DIRECTOR_PAGE_SIZE
+  const pageItems = items.slice(start, start + DIRECTOR_PAGE_SIZE)
+  const totals = {
+    items: pageItems,
+    page: safePage,
+    hasMore: safePage + 1 < totalPages,
+    totalItems: items.length,
+    totalPages: items.length ? totalPages : 0,
+  }
   return (
-    <ol className="affinity-grid">
-      {items.map((item, index) => (
-        <li key={item.directorId} className="affinity-card">
-          <a href={`/directors/${item.directorId}`} className="affinity-card-link">
-            <AffinityAvatar name={item.name} portraitUrl={item.portraitUrl} />
-            <div className="affinity-meta">
-              <div className="affinity-name-row">
-                {showRank && <span className="affinity-rank">#{index + 1}</span>}
-                <h3>{item.name}</h3>
+    <>
+      {totalPages > 1 && (
+        <FilmPageSummary
+          data={totals}
+          singular={t('member.directorSingular')}
+          plural={t('member.directorPlural')}
+        />
+      )}
+      <ol className="affinity-grid">
+        {pageItems.map((item, index) => (
+          <li key={item.directorId} className="affinity-card">
+            <a href={`/directors/${item.directorId}`} className="affinity-card-link">
+              <AffinityAvatar name={item.name} portraitUrl={item.portraitUrl} />
+              <div className="affinity-meta">
+                <div className="affinity-name-row">
+                  {showRank && <span className="affinity-rank">#{start + index + 1}</span>}
+                  <h3>{item.name}</h3>
+                </div>
+                <p className="affinity-score">
+                  <span className="imdb-rating">{t('affinity.averageOutOfFive', { avg: item.averageRating.toFixed(2) })}</span>
+                  {' · '}
+                  <span>
+                    {item.ratedFilmCount === 1
+                      ? t('affinity.ratedCountSingular', { count: item.ratedFilmCount })
+                      : t('affinity.ratedCountPlural', { count: item.ratedFilmCount })}
+                  </span>
+                </p>
               </div>
-              <p className="affinity-score">
-                <span className="imdb-rating">{t('affinity.averageOutOfFive', { avg: item.averageRating.toFixed(2) })}</span>
-                {' · '}
-                <span>
-                  {item.ratedFilmCount === 1
-                    ? t('affinity.ratedCountSingular', { count: item.ratedFilmCount })
-                    : t('affinity.ratedCountPlural', { count: item.ratedFilmCount })}
-                </span>
-              </p>
-            </div>
-          </a>
-        </li>
-      ))}
-    </ol>
+            </a>
+          </li>
+        ))}
+      </ol>
+      <ClientPagination
+        page={safePage}
+        totalPages={totalPages}
+        label={t('member.directorPagesAria')}
+        sectionId={sectionId}
+        onChange={setPage}
+      />
+    </>
   )
 }
 
@@ -110,20 +147,20 @@ export function DirectorAffinityPage() {
           ) : (
             <>
               {qualified.length > 0 && (
-                <section className="catalog-section" aria-labelledby="qualified-directors-heading">
+                <section id="qualified-directors-section" className="catalog-section" aria-labelledby="qualified-directors-heading">
                   <h2 id="qualified-directors-heading">
                     {t('affinity.qualifiedHeading', { threshold: data.qualifiedThreshold })}
                   </h2>
-                  <DirectorAffinityList items={qualified} showRank />
+                  <DirectorAffinityList items={qualified} showRank sectionId="qualified-directors-section" />
                 </section>
               )}
               {smallSample.length > 0 && (
-                <section className="catalog-section" aria-labelledby="small-sample-directors-heading">
+                <section id="small-sample-directors-section" className="catalog-section" aria-labelledby="small-sample-directors-heading">
                   <h2 id="small-sample-directors-heading">
                     {t('affinity.smallSampleHeading', { threshold: data.qualifiedThreshold })}
                   </h2>
                   <p className="catalog-page-summary">{t('affinity.smallSampleNote')}</p>
-                  <DirectorAffinityList items={smallSample} showRank={false} />
+                  <DirectorAffinityList items={smallSample} showRank={false} sectionId="small-sample-directors-section" />
                 </section>
               )}
             </>
