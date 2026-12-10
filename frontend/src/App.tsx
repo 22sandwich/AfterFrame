@@ -398,7 +398,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
   if (isFirstPage && !askResult && curatedIds.length > 0) {
     query.set('exclude', curatedIds.join(','))
   }
-  const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`)
+  const state = usePrivateRecord<RecommendationPage>(`/api/me/recommendations/candidates?${query}`, 25000)
   const [lastResult, setLastResult] = useState<RecommendationPage | null>(null)
   useEffect(() => {
     if (state.status === 'ready') setLastResult(state.data)

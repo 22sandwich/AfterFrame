@@ -237,6 +237,49 @@ public class CatalogQueries {
                     FROM user_movies r JOIN movie_directors md ON md.movie_id = r.movie_id
                     WHERE r.user_id = :owner AND r.status = 'WATCHLIST'
                     GROUP BY md.director_id
+                ), primary_dirs AS (
+                    SELECT md.movie_id, min(md.director_id) AS director_id
+                    FROM movie_directors md
+                    JOIN eligible_movies em ON em.id = md.movie_id
+                    GROUP BY md.movie_id
+                ), dir_pref AS (
+                    SELECT DISTINCT ON (md.movie_id)
+                           md.movie_id,
+                           md.director_id,
+                           dr.samples - (own.half_stars IS NOT NULL)::int AS rated_film_count,
+                           ((dr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5) /
+                           ((dr.samples - (own.half_stars IS NOT NULL)::int) + 2.0) AS smoothed_score
+                    FROM movie_directors md
+                    JOIN director_ratings dr ON dr.director_id = md.director_id
+                    JOIN eligible_movies em ON em.id = md.movie_id
+                    LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = md.movie_id
+                    WHERE dr.samples - (own.half_stars IS NOT NULL)::int > 0
+                    ORDER BY md.movie_id, smoothed_score DESC, md.director_id
+                ), feat_scored AS (
+                    SELECT f.movie_id, f.feature_type, f.wikidata_qid, fr.label,
+                           fr.samples - (own.half_stars IS NOT NULL)::int AS samples,
+                           ((((fr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5)
+                             / ((fr.samples - (own.half_stars IS NOT NULL)::int) + 2.0)) - 1.0) / 9.0 AS norm_score
+                    FROM movie_features f
+                    JOIN feature_ratings fr ON fr.feature_type = f.feature_type AND fr.wikidata_qid = f.wikidata_qid
+                    JOIN eligible_movies em ON em.id = f.movie_id
+                    LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = f.movie_id
+                    WHERE fr.samples - (own.half_stars IS NOT NULL)::int > 0
+                ), feat_match AS (
+                    SELECT movie_id,
+                           avg(norm_score) AS avg_norm,
+                           (array_agg(feature_type ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_type,
+                           (array_agg(label ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_label,
+                           (array_agg(samples ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_count
+                    FROM feat_scored
+                    GROUP BY movie_id
+                ), wl_pref AS (
+                    SELECT md.movie_id, min(md.director_id) AS director_id
+                    FROM movie_directors md
+                    JOIN watchlist_directors wd ON wd.director_id = md.director_id
+                    JOIN eligible_movies em ON em.id = md.movie_id
+                    WHERE wd.films > CASE WHEN em.viewing_status = 'WATCHLIST' THEN 1 ELSE 0 END
+                    GROUP BY md.movie_id
                 ), scored AS (
                     SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
                            primary_dir.director_id AS primary_director_id,
@@ -265,45 +308,10 @@ public class CatalogQueries {
                     LEFT JOIN movie_ratings own ON own.user_id = :owner AND own.movie_id = m.id
                     LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
                     LEFT JOIN decade_ratings era ON m.year IS NOT NULL AND era.decade = (m.year / 10) * 10
-                    LEFT JOIN LATERAL (
-                        SELECT min(md.director_id) AS director_id
-                        FROM movie_directors md
-                        WHERE md.movie_id = m.id
-                    ) primary_dir ON true
-                    LEFT JOIN LATERAL (
-                        -- Bayesian-smoothed ratings of other films by each candidate director (m = 2, mu = 5.5).
-                        SELECT md.director_id,
-                               dr.samples - (own.half_stars IS NOT NULL)::int AS rated_film_count,
-                               ((dr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5) /
-                               ((dr.samples - (own.half_stars IS NOT NULL)::int) + 2.0) AS smoothed_score
-                        FROM movie_directors md JOIN director_ratings dr ON dr.director_id = md.director_id
-                        WHERE md.movie_id = m.id
-                          AND dr.samples - (own.half_stars IS NOT NULL)::int > 0
-                        ORDER BY smoothed_score DESC, md.director_id
-                        LIMIT 1
-                    ) preference ON true
-                    LEFT JOIN LATERAL (
-                        SELECT avg(norm_score) AS avg_norm,
-                               (array_agg(feature_type ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_type,
-                               (array_agg(label ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_label,
-                               (array_agg(samples ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_count
-                        FROM (
-                            SELECT f.feature_type, f.wikidata_qid, fr.label,
-                                   fr.samples - (own.half_stars IS NOT NULL)::int AS samples,
-                                   ((((fr.total - coalesce(own.half_stars, 0)) + 2.0 * 5.5)
-                                     / ((fr.samples - (own.half_stars IS NOT NULL)::int) + 2.0)) - 1.0) / 9.0 AS norm_score
-                            FROM movie_features f
-                            JOIN feature_ratings fr ON fr.feature_type = f.feature_type AND fr.wikidata_qid = f.wikidata_qid
-                            WHERE f.movie_id = m.id
-                              AND fr.samples - (own.half_stars IS NOT NULL)::int > 0
-                        ) matched
-                    ) feat_match ON true
-                    LEFT JOIN LATERAL (
-                        SELECT min(md.director_id) AS director_id
-                        FROM movie_directors md JOIN watchlist_directors wd ON wd.director_id = md.director_id
-                        WHERE md.movie_id = m.id
-                          AND wd.films > CASE WHEN m.viewing_status = 'WATCHLIST' THEN 1 ELSE 0 END
-                    ) interest ON true
+                    LEFT JOIN primary_dirs primary_dir ON primary_dir.movie_id = m.id
+                    LEFT JOIN dir_pref preference ON preference.movie_id = m.id
+                    LEFT JOIN feat_match ON feat_match.movie_id = m.id
+                    LEFT JOIN wl_pref interest ON interest.movie_id = m.id
                 ), weighted AS (
                     SELECT s.*,
                            0.5
