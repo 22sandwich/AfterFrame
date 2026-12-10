@@ -315,9 +315,9 @@ public class CatalogQueries {
                 ), feat_match AS (
                     SELECT movie_id,
                            avg(norm_score) AS avg_norm,
-                           (array_agg(feature_type ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_type,
-                           (array_agg(label ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_label,
-                           (array_agg(samples ORDER BY norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_count
+                           (array_agg(feature_type ORDER BY (lower(label) IN ('drama', 'drama film', 'english', 'united states', 'united states of america')) ASC, norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_type,
+                           (array_agg(label ORDER BY (lower(label) IN ('drama', 'drama film', 'english', 'united states', 'united states of america')) ASC, norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_label,
+                           (array_agg(samples ORDER BY (lower(label) IN ('drama', 'drama film', 'english', 'united states', 'united states of america')) ASC, norm_score DESC, samples DESC, wikidata_qid) FILTER (WHERE norm_score > 0.55))[1] AS best_count
                     FROM feat_scored
                     GROUP BY movie_id
                 ), wl_pref AS (
