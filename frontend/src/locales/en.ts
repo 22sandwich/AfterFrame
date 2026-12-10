@@ -99,6 +99,8 @@ export const enMessages = {
   'film.votes': ' ({count} votes)',
   'film.director': 'Director',
   'film.directors': 'Directors',
+  'film.country': 'Country',
+  'film.genres': 'Genres',
   'film.posterAlt': '{title} poster',
 
   // Director detail
@@ -391,7 +393,7 @@ export const enMessages = {
 
   // Film Collections (AF2-07)
   'collections.title': 'Lists',
-  'collections.subtitle': 'Organize personal film lists or collaborate on shared lists with friends. Adding a film to a list never changes your watched status, watchlist, or private ratings.',
+  'collections.subtitle': 'Organize personal lists or collaborate on shared lists with friends. Adding a title to a list never changes your watched status, watchlist, or private ratings.',
   'collections.signInPrompt': 'to create and view your film lists.',
   'collections.loading': 'Loading lists…',
   'collections.loadError': 'Could not load lists right now.',
@@ -409,7 +411,7 @@ export const enMessages = {
   'collections.ownEmpty': 'You have not created any film lists yet.',
   'collections.sharedHeading': 'Shared with you',
   'collections.friendsHeading': 'Friends’ lists',
-  'collections.filmCount': '{count} films',
+  'collections.filmCount': '{count} titles',
   'collections.byOwner': 'by {name}',
   'collections.open': 'Open',
   'collections.roleOwner': 'Owner',

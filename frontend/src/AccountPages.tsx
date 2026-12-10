@@ -55,7 +55,9 @@ export function AccountNav({ showCatalog: _showCatalog = true }: { showCatalog?:
           <a href="/recommendations" aria-current={window.location.pathname === '/recommendations' ? 'page' : undefined}>
             {t('nav.recommendations')}
           </a>
-          <a href="/my-films">{t('nav.myFilms')}</a>
+          <a href="/my-films" aria-current={window.location.pathname === '/my-films' ? 'page' : undefined}>
+            {t('nav.myFilms')}
+          </a>
           <a href="/collections" aria-current={window.location.pathname.startsWith('/collections') ? 'page' : undefined}>
             {t('nav.collections')}
           </a>
@@ -67,7 +69,11 @@ export function AccountNav({ showCatalog: _showCatalog = true }: { showCatalog?:
           <a href="/friends" aria-current={window.location.pathname === '/friends' ? 'page' : undefined}>
             {t('nav.friends')}
           </a>
-          {member.role === 'ADMIN' && <a href="/admin">{t('nav.admin')}</a>}
+          {member.role === 'ADMIN' && (
+            <a href="/admin" aria-current={window.location.pathname.startsWith('/admin') ? 'page' : undefined}>
+              {t('nav.admin')}
+            </a>
+          )}
           <a className="account-profile-link" href="/account" aria-current={window.location.pathname === '/account' ? 'page' : undefined}>
             <AccountAvatar profile={member.profile} revision={profileRevision} />
             <span className="account-email">{member.profile?.displayName || t('nav.account')}</span>

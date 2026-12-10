@@ -70,7 +70,7 @@ type CuratedRecommendations = {
   notice: string | null
 }
 type Source = { provider: string; itemId: string; url: string; license: string; licenseUrl: string }
-type FilmDetails = { movie: Film; sources: Source[] }
+type FilmDetails = { movie: Film; sources: Source[]; genres?: string[]; countries?: string[] }
 type DirectorDetails = { director: Director; sources: Source[]; collectedFilms: CountedFilmPage }
 type FilmStatuses = Readonly<Partial<Record<number, ViewingStatus>>>
 type MemberDirectorDetails = DirectorDetails & { viewingStatuses: FilmStatuses }
@@ -1035,51 +1035,114 @@ function BackNav({ fallback = '/' }: { fallback?: string }) {
   )
 }
 
+const GENRE_LABELS: Record<string, { en: string; 'zh-CN': string; 'es-MX': string }> = {
+  drama: { en: 'Drama', 'zh-CN': '剧情', 'es-MX': 'Drama' },
+  comedy: { en: 'Comedy', 'zh-CN': '喜剧', 'es-MX': 'Comedia' },
+  'comedy-drama': { en: 'Comedy-Drama', 'zh-CN': '喜剧剧情', 'es-MX': 'Comedia dramática' },
+  'romantic comedy': { en: 'Romantic Comedy', 'zh-CN': '爱情喜剧', 'es-MX': 'Comedia romántica' },
+  romance: { en: 'Romance', 'zh-CN': '爱情', 'es-MX': 'Romance' },
+  action: { en: 'Action', 'zh-CN': '动作', 'es-MX': 'Acción' },
+  adventure: { en: 'Adventure', 'zh-CN': '冒险', 'es-MX': 'Aventura' },
+  thriller: { en: 'Thriller', 'zh-CN': '惊悚', 'es-MX': 'Suspenso' },
+  'psychological thriller': { en: 'Psychological Thriller', 'zh-CN': '心理惊悚', 'es-MX': 'Suspenso psicológico' },
+  crime: { en: 'Crime', 'zh-CN': '犯罪', 'es-MX': 'Crimen' },
+  mystery: { en: 'Mystery', 'zh-CN': '悬疑', 'es-MX': 'Misterio' },
+  'science fiction': { en: 'Sci-Fi', 'zh-CN': '科幻', 'es-MX': 'Ciencia ficción' },
+  'sci-fi': { en: 'Sci-Fi', 'zh-CN': '科幻', 'es-MX': 'Ciencia ficción' },
+  fantasy: { en: 'Fantasy', 'zh-CN': '奇幻', 'es-MX': 'Fantasía' },
+  horror: { en: 'Horror', 'zh-CN': '恐怖', 'es-MX': 'Terror' },
+  animation: { en: 'Animation', 'zh-CN': '动画', 'es-MX': 'Animación' },
+  animated: { en: 'Animation', 'zh-CN': '动画', 'es-MX': 'Animación' },
+  documentary: { en: 'Documentary', 'zh-CN': '纪录片', 'es-MX': 'Documental' },
+  family: { en: 'Family', 'zh-CN': '家庭', 'es-MX': 'Familiar' },
+  war: { en: 'War', 'zh-CN': '战争', 'es-MX': 'Bélico' },
+  history: { en: 'History', 'zh-CN': '历史', 'es-MX': 'Historia' },
+  historical: { en: 'History', 'zh-CN': '历史', 'es-MX': 'Historia' },
+  biography: { en: 'Biography', 'zh-CN': '传记', 'es-MX': 'Biografía' },
+  biographical: { en: 'Biography', 'zh-CN': '传记', 'es-MX': 'Biografía' },
+  music: { en: 'Music', 'zh-CN': '音乐', 'es-MX': 'Música' },
+  musical: { en: 'Musical', 'zh-CN': '歌舞', 'es-MX': 'Musical' },
+  western: { en: 'Western', 'zh-CN': '西部', 'es-MX': 'Western' },
+  sports: { en: 'Sports', 'zh-CN': '运动', 'es-MX': 'Deportes' },
+  'martial arts': { en: 'Martial Arts', 'zh-CN': '武侠/功夫', 'es-MX': 'Artes marciales' },
+  'film noir': { en: 'Film Noir', 'zh-CN': '黑色电影', 'es-MX': 'Cine negro' },
+  'coming-of-age': { en: 'Coming-of-Age', 'zh-CN': '成长', 'es-MX': 'Coming-of-age' },
+  superhero: { en: 'Superhero', 'zh-CN': '超级英雄', 'es-MX': 'Superhéroes' },
+  melodrama: { en: 'Melodrama', 'zh-CN': '情节点/伦理', 'es-MX': 'Melodrama' },
+  disaster: { en: 'Disaster', 'zh-CN': '灾难', 'es-MX': 'Catástrofe' },
+  spy: { en: 'Spy', 'zh-CN': '谍战', 'es-MX': 'Espionaje' },
+  satire: { en: 'Satire', 'zh-CN': '讽刺', 'es-MX': 'Sátira' },
+  reality: { en: 'Reality', 'zh-CN': '真人秀', 'es-MX': 'Reality' },
+  'talk show': { en: 'Talk Show', 'zh-CN': '脱口秀', 'es-MX': 'Talk show' },
+}
+
+function formatGenreLabel(raw: string, locale: 'en' | 'zh-CN' | 'es-MX'): string {
+  const cleaned = raw
+    .trim()
+    .replace(/\s+(film|movie|television series|tv series|television program|genre)$/i, '')
+    .trim()
+  const key = cleaned.toLowerCase()
+  const mapped = GENRE_LABELS[key]
+  if (mapped) return mapped[locale]
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : raw
+}
+
 function FilmPageView({ id }: { id: string }) {
-  const { t, formatNumber } = useI18n()
+  const { t, locale, formatNumber } = useI18n()
   return (
     <>
       <BackNav />
       <CatalogRequest<FilmDetails> endpoint={`/api/movies/${id}`}>
-        {({ movie, sources }) => (
-          <>
-            <header className="hero artwork-hero">
-            <div>
-              {movie.mediaType && movie.mediaType !== 'MOVIE' && (
-                <p className="media-type-badge">{t(mediaTypeLabelKey(movie.mediaType))}</p>
-              )}
-              <h1>{movie.title}</h1>
-              {movie.originalTitle && movie.originalTitle !== movie.title && (
-                <p className="original-title">{movie.originalTitle}</p>
-              )}
-            </div>
-            <FilmDetailPoster title={movie.title} posterUrl={movie.posterUrl} />
-          </header>
-          <dl className="facts">
-            <div><dt>{t('film.releaseYear')}</dt><dd>{movie.year ?? t('common.unknown')}</dd></div>
-            <div><dt>{t('film.runtime')}</dt><dd>{movie.runtimeMinutes === null ? t('common.unknown') : t('common.minutes', { minutes: movie.runtimeMinutes })}</dd></div>
-            <div>
-              <dt>{t('film.imdbRating')}</dt>
-              <dd>
-                {movie.imdbRating != null ? (
-                  <>
-                    <span className="imdb-rating">{movie.imdbRating.toFixed(1)}</span> / 10
-                    {movie.imdbVotes != null && t('film.votes', { count: formatNumber(movie.imdbVotes) })}
-                  </>
-                ) : t('common.unavailable')}
-              </dd>
-            </div>
-            <div><dt>{movie.directors.length > 1 ? t('film.directors') : t('film.director')}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
-          </dl>
-          <Sources sources={sources} />
-          <SeriesTrackingWidget movieId={id} startYear={movie.year} />
-          <FriendMovieRatings movieId={id} />
-          <FilmCollectionsWidget movieId={id} />
-          <FilmViewingRecord movieId={id} mediaType={movie.mediaType} />
-          <FilmJournal key={id} movieId={id} />
-        </>
-      )}
-    </CatalogRequest>
+        {({ movie, sources, genres = [], countries = [] }) => {
+          const displayGenres = [...new Set(genres.map(g => formatGenreLabel(g, locale)))].slice(0, 6)
+          return (
+            <>
+              <header className="hero artwork-hero">
+                <div>
+                  <p className="media-type-badge">{t(mediaTypeLabelKey(movie.mediaType ?? 'MOVIE'))}</p>
+                  <h1>{movie.title}</h1>
+                  {movie.originalTitle && movie.originalTitle !== movie.title && (
+                    <p className="original-title">{movie.originalTitle}</p>
+                  )}
+                  {displayGenres.length > 0 && (
+                    <ul className="film-genre-list" aria-label={t('film.genres')}>
+                      {displayGenres.map(label => (
+                        <li key={label} className="film-genre-pill">{label}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <FilmDetailPoster title={movie.title} posterUrl={movie.posterUrl} />
+              </header>
+              <dl className="facts">
+                <div><dt>{t('film.releaseYear')}</dt><dd>{movie.year ?? t('common.unknown')}</dd></div>
+                <div><dt>{t('film.runtime')}</dt><dd>{movie.runtimeMinutes === null ? t('common.unknown') : t('common.minutes', { minutes: movie.runtimeMinutes })}</dd></div>
+                <div>
+                  <dt>{t('film.imdbRating')}</dt>
+                  <dd>
+                    {movie.imdbRating != null ? (
+                      <>
+                        <span className="imdb-rating">{movie.imdbRating.toFixed(1)}</span> / 10
+                        {movie.imdbVotes != null && t('film.votes', { count: formatNumber(movie.imdbVotes) })}
+                      </>
+                    ) : t('common.unavailable')}
+                  </dd>
+                </div>
+                <div><dt>{movie.directors.length > 1 ? t('film.directors') : t('film.director')}</dt><dd><DirectorLinks directors={movie.directors} /></dd></div>
+                {countries.length > 0 && (
+                  <div><dt>{t('film.country')}</dt><dd>{countries.slice(0, 3).join(', ')}</dd></div>
+                )}
+              </dl>
+              <Sources sources={sources} />
+              <SeriesTrackingWidget movieId={id} startYear={movie.year} />
+              <FriendMovieRatings movieId={id} />
+              <FilmCollectionsWidget movieId={id} />
+              <FilmViewingRecord movieId={id} mediaType={movie.mediaType} />
+              <FilmJournal key={id} movieId={id} />
+            </>
+          )
+        }}
+      </CatalogRequest>
     </>
   )
 }
