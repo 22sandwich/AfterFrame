@@ -402,10 +402,12 @@ class CollectionsController {
 
         var rawItems = jdbc.sql("""
                 SELECT ci.movie_id, m.title, m.year, m.runtime_minutes, m.media_type,
+                       sd.total_seasons,
                        p.poster_path, imdb.average_rating AS imdb_rating,
                        ci.position, ci.added_by, u.display_name AS added_by_name
                 FROM collection_items ci
                 JOIN movies m ON m.id = ci.movie_id
+                LEFT JOIN series_details sd ON sd.movie_id = m.id
                 LEFT JOIN movie_posters p ON p.movie_id = m.id
                 LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
                 LEFT JOIN users u ON u.id = ci.added_by
@@ -426,7 +428,8 @@ class CollectionsController {
                             rs.getBigDecimal("imdb_rating"),
                             rs.getInt("position"),
                             addedBy == null ? null : safeName(rs.getString("added_by_name"), addedBy),
-                            mediaType == null ? "MOVIE" : mediaType);
+                            mediaType == null ? "MOVIE" : mediaType,
+                            rs.getObject("total_seasons", Integer.class));
                 })
                 .list();
 
@@ -436,7 +439,7 @@ class CollectionsController {
                         item.movieId(),
                         localized.getOrDefault(item.movieId(), item.title()),
                         item.year(), item.runtimeMinutes(), item.posterUrl(),
-                        item.imdbRating(), item.position(), item.addedByName(), item.mediaType()))
+                        item.imdbRating(), item.position(), item.addedByName(), item.mediaType(), item.totalSeasons()))
                 .toList();
 
         List<Collaborator> collaborators = ("OWNER".equals(access.role()) || "EDITOR".equals(access.role()))
@@ -582,7 +585,7 @@ class CollectionsController {
 
     record CollectionFilm(long movieId, String title, Integer year, Integer runtimeMinutes,
                           String posterUrl, BigDecimal imdbRating, int position, String addedByName,
-                          String mediaType) {}
+                          String mediaType, Integer totalSeasons) {}
 
     record Collaborator(long userId, String displayName, boolean hasAvatar, String role) {}
 

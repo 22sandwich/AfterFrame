@@ -59,6 +59,8 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'common.docPlural': '部纪录片',
   'common.titleSingular': '部作品',
   'common.titlePlural': '部作品',
+  'common.seasonSingular': '共 {count} 季',
+  'common.seasonPlural': '共 {count} 季',
   'common.viewGrid': '卡片',
   'common.viewList': '列表',
   'common.viewModeAria': '显示方式',

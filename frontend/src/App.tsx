@@ -47,6 +47,7 @@ type Film = {
   imdbVotes?: number | null
   posterUrl?: string | null
   mediaType?: string
+  totalSeasons?: number | null
 }
 type FilmPage = { items: Film[]; page: number; size: number; hasMore: boolean }
 type CountedFilmPage = PageTotals<Film> & { size: number }
@@ -198,7 +199,11 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
         <div className="recommendation-details">
           <p>
             {film.year ?? t('common.yearUnknown')}
-            {(film.mediaType === undefined || film.mediaType === 'MOVIE' || film.runtimeMinutes !== null) && (
+            {film.mediaType && film.mediaType !== 'MOVIE' ? (
+              film.totalSeasons != null && film.totalSeasons > 0 ? (
+                <> · {t(film.totalSeasons === 1 ? 'common.seasonSingular' : 'common.seasonPlural', { count: film.totalSeasons })}</>
+              ) : null
+            ) : (
               <> · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}</>
             )}
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}

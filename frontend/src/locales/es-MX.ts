@@ -59,6 +59,8 @@ export const esMxMessages: Record<MessageKey, string> = {
   'common.docPlural': 'documentales',
   'common.titleSingular': 'título',
   'common.titlePlural': 'títulos',
+  'common.seasonSingular': '{count} temporada',
+  'common.seasonPlural': '{count} temporadas',
   'common.viewGrid': 'Cuadrícula',
   'common.viewList': 'Lista',
   'common.viewModeAria': 'Diseño de vista',

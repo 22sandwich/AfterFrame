@@ -74,7 +74,11 @@ function CollectionPosterCard({
           <p>
             {[
               film.year ?? t('common.yearUnknown'),
-              film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+              film.mediaType && film.mediaType !== 'MOVIE'
+                ? (film.totalSeasons != null && film.totalSeasons > 0
+                  ? t(film.totalSeasons === 1 ? 'common.seasonSingular' : 'common.seasonPlural', { count: film.totalSeasons })
+                  : null)
+                : (film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null),
             ].filter(Boolean).join(' · ')}
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
           </p>
@@ -133,6 +137,7 @@ type CollectionFilm = {
   position: number
   addedByName: string | null
   mediaType?: string
+  totalSeasons?: number | null
 }
 
 type Collaborator = {
@@ -677,7 +682,11 @@ export function CollectionDetailPage({ id }: { id: string }) {
                             <p className="catalog-page-summary">
                               {[
                                 film.year ?? t('common.yearUnknown'),
-                                film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+                                film.mediaType && film.mediaType !== 'MOVIE'
+                                  ? (film.totalSeasons != null && film.totalSeasons > 0
+                                    ? t(film.totalSeasons === 1 ? 'common.seasonSingular' : 'common.seasonPlural', { count: film.totalSeasons })
+                                    : null)
+                                  : (film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null),
                                 film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
                               ].filter(Boolean).join(' · ')}
                             </p>

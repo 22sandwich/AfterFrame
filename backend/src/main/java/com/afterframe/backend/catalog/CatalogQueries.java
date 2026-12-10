@@ -880,6 +880,14 @@ public class CatalogQueries {
                 .param("ids", ids)
                 .query((result, row) -> Map.entry(result.getLong("id"), result.getString("media_type")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        Map<Long, Integer> totalSeasons = jdbc.sql("""
+                SELECT movie_id, total_seasons
+                FROM series_details
+                WHERE movie_id IN (:ids) AND total_seasons IS NOT NULL AND total_seasons > 0
+                """)
+                .param("ids", ids)
+                .query((result, row) -> Map.entry(result.getLong("movie_id"), result.getInt("total_seasons")))
+                .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         Map<Long, String> localized = localizedTitles(ids);
         return films.stream().map(film -> {
             ImdbRating rating = ratings.get(film.id());
@@ -889,7 +897,8 @@ public class CatalogQueries {
                     rating == null ? null : rating.averageRating(),
                     rating == null ? null : rating.numVotes(),
                     posters.get(film.id()),
-                    mediaTypes.getOrDefault(film.id(), "MOVIE"));
+                    mediaTypes.getOrDefault(film.id(), "MOVIE"),
+                    totalSeasons.get(film.id()));
         }).toList();
     }
 
@@ -966,10 +975,10 @@ public class CatalogQueries {
     public record DirectorLink(long id, String name) {}
     public record FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                               List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl,
-                              String mediaType) {
+                              String mediaType, Integer totalSeasons) {
         public FilmSummary(long id, String wikidataQid, String title, String originalTitle, Integer year, Integer runtimeMinutes,
                            List<DirectorLink> directors, BigDecimal imdbRating, Integer imdbVotes, String posterUrl) {
-            this(id, wikidataQid, title, originalTitle, year, runtimeMinutes, directors, imdbRating, imdbVotes, posterUrl, "MOVIE");
+            this(id, wikidataQid, title, originalTitle, year, runtimeMinutes, directors, imdbRating, imdbVotes, posterUrl, "MOVIE", null);
         }
     }
     public record TasteSignal(long movieId, String title, Integer year, String directors, String status, Integer halfStars) {}
