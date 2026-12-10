@@ -1,43 +1,71 @@
+<div align="center">
+
 # AfterFrame
 
-An invite-only film journal with explainable, personalized AI recommendations.
+**An invite-only film & series journal with explainable, personalized AI recommendations.**
 
-AfterFrame is intended for a small circle of invited friends who want to record what they watch, explore films through directors, and understand why a film is recommended to them. Personal ratings, reviews, and notes are private by default.
+**English** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md)
 
-## Project status
+Live: [afterframefilm.com](https://afterframefilm.com)
 
-The **M0 engineering foundation** has passed [acceptance](docs/04-delivery-and-acceptance.md#m0-acceptance-record). The repository includes a [React frontend](docs/local-development.md#run-the-frontend), a [Java 21 backend](docs/local-development.md#run-the-backend), and a [local PostgreSQL profile](docs/local-development.md#connect-the-backend-to-postgresql). [CI](.github/workflows/ci.yml) checks both builds and the packaged backend's health.
+</div>
 
-The documentation and collaboration baseline was published to `main` on 2026-11-09 in [commit 9fb5e60](https://github.com/22sandwich/AfterFrame/commit/9fb5e608b46deb1f761ca2c1b7961dbc1c954719). [Issue #1](https://github.com/22sandwich/AfterFrame/issues/1) records verification of the three Issue forms and automatic PR template loading.
+---
 
-## Start here
+## Overview
 
-- [Requirements reading index](docs/README.md): task-based routes, document ownership, requirement IDs, source provenance, and open decisions.
-- [Project handoff](docs/00-handoff.md): product definition and release boundaries.
-- [Repository instructions for Codex](AGENTS.md): reading order, task boundaries, language, and verification expectations.
-- [Delivery and acceptance plan](docs/04-delivery-and-acceptance.md): M0–M6, Definition of Done, and acceptance scenarios.
-- [Local development](docs/local-development.md): frontend and backend commands, plus PostgreSQL setup and connection settings.
+AfterFrame is a private, invite-only space for a small circle of friends to log what they watch, organize shared collections, explore directors, and receive explainable AI recommendations — without public feeds, noisy algorithms, or unwanted social pressure.
 
-## Release boundaries
+Personal viewing records, half-star ratings (0.5–5.0), and notes are **private by default**. Social features such as two-person Movie Match and Film Compatibility are strictly opt-in and respect bilateral consent.
 
-**Planned v1.0:** invitation-based registration/login, film and director exploration, personal watched/watchlist records, ratings and notes, baseline recommendations, and a single AI Agent with sourced explanations. External enrichment is conditional on rights clearance and must have fallbacks.
+## Highlights
 
-**Deferred to v2.0:** friend relationships, two-person Movie Match, and director film-rating rankings with separate navigation and sharing controls. Public registration, payments, RAG, and multiple product agents are outside the v1.0 scope.
+- **~100,000-title catalog across 4 categories** — ~50,000 films, 28,000 TV series, 14,000 anime, and 8,000 documentaries with multilingual titles, director aliases, IMDb ratings, TMDB posters & director portraits, and season/episode tracking.
+- **Global search & responsive poster wall** — Search across all 100,000 titles at once with category filtering, minimal browse sorting (Newest, Bayesian IMDb Highest Rated, Most Popular), and a 6-column desktop / 2-column mobile poster grid.
+- **Personal library & series tracking** — Track `Watched`, `Watchlist`, `Watching`, and `Dropped` states, log per-season/episode progress, rate in half-star steps (0.5–5.0), write private notes, and switch between poster Grid and List views.
+- **Explainable AI recommendations** — Hybrid deterministic retrieval + category-isolated taste profiles + OpenAI intent parsing, reranking, and multilingual explanations, backed by per-channel caching, daily budget/quota controls, and deterministic fallback when AI is unavailable.
+- **Private social features**
+  - **Shared Collections** — Collaborative watchlists with 4-category tabs, pagination, Grid/List toggle, and drag-and-drop reordering.
+  - **Two-person Movie Match** — Bilateral-consent joint recommendations across all 4 categories with instant balanced picks and optional free-text mood prompts.
+  - **Film Compatibility** — Per-category taste overlap breakdown (shared ratings, genres/features, directors, decades) without exposing private notes.
+  - **Cinematic DNA & Taste Grid** — AI-synthesized film-only taste profile and a 3×3 Movie Taste Grid with client-side PNG export.
+- **Invite-only governance & trilingual UI** — Single-use hashed invitation codes with delegatable/revocable member invite permissions, admin console with audit logs, and full **English / 简体中文 / Español (MX)** UI localization.
 
-These are planned capabilities, not implemented features. See the [PRD](docs/02-product-requirements.md) for FR-01–FR-12 and V2-01–V2-04.
+## Tech Stack
 
-## Technical baseline and decisions
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, TypeScript, Vite |
+| Backend | Java 21, Spring Boot, Spring Security (modular monolith) |
+| Database | PostgreSQL, Flyway (36 migrations), Spring `JdbcClient` |
+| AI | OpenAI API (intent parsing, reranking, grounded explanations, Cinematic DNA) |
+| Deployment | Railway (`web`, `api`, PostgreSQL) + GitHub Actions CI |
 
-The design baseline uses React + TypeScript + Vite, Java 21 + Spring Boot + Spring Security as a modular monolith, PostgreSQL + Flyway, and Spring AI for the recommendation Agent. See [architecture and data design](docs/03-architecture-and-data.md). Dependencies and versions beyond this baseline have not been provisioned here; hosting candidates are not final selections.
+## Local Development
 
-The product and repository content are English-first. Film-search language coverage is a separate open decision. Authentication, rating precision, AI provider/budget, recommendation weights, and other unresolved choices remain in the [open-decision register](docs/README.md#open-decision-register).
+See [docs/local-development.md](docs/local-development.md) for full setup and environment variable details.
 
-Third-party data and image rights must be reviewed for the intended use. The [compliance register](docs/05-data-sources-and-compliance.md) preserves dated source statements and links; it is not a record of completed authorization checks.
+```bash
+# 1. Start local PostgreSQL
+docker compose up -d --wait postgres
 
-## Working on a change
+# 2. Build & run backend (from backend/)
+./mvnw -B -ntp clean verify        # Windows: .\mvnw.cmd -B -ntp clean verify
 
-Use the [Task form](.github/ISSUE_TEMPLATE/01-task.yml) for a bounded work item, [Bug report](.github/ISSUE_TEMPLATE/02-bug-report.yml) for a reproducible defect, and [Proposal](.github/ISSUE_TEMPLATE/03-proposal.yml) for an unresolved decision or added scope. Creating a proposal does not approve it.
+# 3. Install & run frontend (from frontend/)
+npm ci
+npm run dev
+```
 
-Use the [PR template](.github/pull_request_template.md) to explain the outcome, references, scope, checks actually performed, and remaining limitations. Issue forms and the PR template are published on the default branch. The Issue chooser and automatic PR-template loading have been user-verified, with evidence recorded in Issue #1.
+## Documentation
 
-The [.gitignore](.gitignore) excludes local IDE state and environment files while allowing `.env.example` and `.env.*.example` files for sanitized examples. Never put real secrets in examples or other tracked files; ignore rules do not detect secrets or remove files already tracked by Git.
+- [Requirements Index](docs/README.md) — Document ownership, requirement IDs, and decision register
+- [Project Charter](docs/01-project-charter.md) — Vision, scope, and release boundaries
+- [Product Requirements](docs/02-product-requirements.md) — Functional requirements and privacy rules
+- [Architecture & Data](docs/03-architecture-and-data.md) — System boundaries and data model
+- [Delivery & Acceptance](docs/04-delivery-and-acceptance.md) — Milestones and acceptance records
+- [Data Sources & Compliance](docs/05-data-sources-and-compliance.md) — Attribution and source governance
+
+## Attribution
+
+Rating data from [IMDb](https://www.imdb.com/). This product uses the [TMDB](https://www.themoviedb.org/) API but is not endorsed or certified by TMDB. Structured metadata references [Wikidata](https://www.wikidata.org/).
