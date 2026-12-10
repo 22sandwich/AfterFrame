@@ -68,7 +68,7 @@ class IdentitySecurity {
                         .requestMatchers(HttpMethod.GET, "/api/auth/session").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/auth/onboarding").authenticated()
                         .requestMatchers("/api/me/profile", "/api/me/profile/avatar", "/api/me/profile/locale").authenticated()
-                        .requestMatchers("/api/me/movies", "/api/me/movies/{movieId}",
+                        .requestMatchers("/api/me/movies", "/api/me/movies/statuses", "/api/me/movies/{movieId}",
                                 "/api/me/movies/{movieId}/series-progress", "/api/me/seasons/{seasonId}").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/me/movies/{movieId}/journal").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/me/movies/{movieId}/rating",

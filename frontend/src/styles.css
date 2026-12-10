@@ -572,10 +572,22 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
 .recommendation-grid .recommendation-card.has-poster {
   display: grid;
   grid-template-columns: 6.2rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   align-items: start;
 }
 .recommendation-grid .recommendation-card.has-poster .film-poster-cover {
+  grid-row: 1 / -1;
   border-radius: 0.3rem 0 0 0.3rem;
+}
+.recommendation-card-extra {
+  padding: 0 0.85rem 0.75rem;
+  font-size: 0.85rem;
+}
+.recommendation-card-extra .recommendation-reason {
+  margin-top: 0.2rem;
+}
+.recommendation-grid .recommendation-card.has-poster .recommendation-card-extra {
+  grid-column: 2;
 }
 .recommendation-grid .recommendation-card.has-poster :is(h2, h3) a {
   padding: 0.75rem 0.85rem 0.25rem;
@@ -1646,6 +1658,36 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   outline-offset: 2px;
 }
 
+.poster-status-badge {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 4px;
+  background: rgba(16, 12, 10, 0.84);
+  color: #fff3e9;
+  border: 1px solid rgba(255, 173, 126, 0.32);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+}
+
+.poster-status-badge.status-watched {
+  border-color: rgba(255, 198, 109, 0.48);
+}
+
+.poster-status-badge.status-watching {
+  border-color: rgba(255, 173, 126, 0.55);
+  color: var(--accent);
+}
+
+.poster-status-badge.status-dropped {
+  color: var(--muted);
+  border-color: rgba(220, 191, 175, 0.25);
+}
+
 /* Mobile responsive polish (2-column poster grid & compact spacing) */
 @media (max-width: 40rem) {
   .site {
@@ -1714,7 +1756,47 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   }
 
   .recommendation-grid .recommendation-card.has-poster {
-    grid-template-columns: 5.2rem minmax(0, 1fr);
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 0.15rem;
+    padding: 0.75rem;
+  }
+
+  .recommendation-grid .recommendation-card.has-poster .film-poster-cover {
+    grid-row: 1;
+    border-radius: 0.3rem;
+  }
+
+  .recommendation-grid .recommendation-card.has-poster :is(h2, h3) a {
+    padding: 0 0 0.25rem 0.65rem;
+    font-size: 1rem;
+  }
+
+  .recommendation-grid .recommendation-card.has-poster .recommendation-details {
+    padding: 0 0 0 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  .recommendation-grid .recommendation-card.has-poster .recommendation-card-extra {
+    grid-column: 1 / -1;
+    padding: 0.6rem 0 0;
+    margin-top: 0.65rem;
+    border-top: 1px solid var(--rule);
+    font-size: 0.84rem;
+    line-height: 1.5;
+  }
+
+  .recommendation-grid .recommendation-card.has-poster .recommendation-card-extra .recommendation-reason {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .poster-status-badge {
+    top: 0.35rem;
+    left: 0.35rem;
+    padding: 0.12rem 0.38rem;
+    font-size: 0.66rem;
   }
 
   .view-toolbar {
