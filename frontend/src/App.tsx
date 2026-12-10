@@ -692,10 +692,77 @@ function SearchPage({ params }: { params: URLSearchParams }) {
 
 type OnboardingSelection = { movieId: number; title: string; status: ViewingStatus; rating: number | null }
 
+function OnboardingPosterCard({
+  film, choice, pending, onSelect, onRate,
+}: {
+  film: Film
+  choice?: OnboardingSelection
+  pending: boolean
+  onSelect: (status: ViewingStatus | null) => void
+  onRate: (rating: number | null) => void
+}) {
+  const { t } = useI18n()
+  const [posterFailed, setPosterFailed] = useState(false)
+  const showPoster = Boolean(film.posterUrl) && !posterFailed
+  const isWatched = choice?.status === 'WATCHED'
+  const isWatchlist = choice?.status === 'WATCHLIST'
+  return (
+    <li className={`recommendation-card${showPoster ? ' has-poster' : ''}${choice ? ' onboarding-card-selected' : ''}`}>
+      {showPoster && (
+        <div className="film-poster-cover">
+          <img src={film.posterUrl!} alt={t('film.posterAlt', { title: film.title })} loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+        </div>
+      )}
+      <div className="recommendation-body">
+        <h3 className="onboarding-card-title">{film.title}</h3>
+        <div className="recommendation-details">
+          <p>
+            {film.year ?? t('common.yearUnknown')}
+            {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
+          </p>
+          <div className="onboarding-quick-actions">
+            <button
+              type="button"
+              className={`collection-chip${isWatched ? ' active' : ''}`}
+              disabled={pending}
+              aria-pressed={isWatched}
+              onClick={() => onSelect(isWatched ? null : 'WATCHED')}
+            >
+              {t('common.watched')}
+            </button>
+            <button
+              type="button"
+              className={`collection-chip${isWatchlist ? ' active' : ''}`}
+              disabled={pending}
+              aria-pressed={isWatchlist}
+              onClick={() => onSelect(isWatchlist ? null : 'WATCHLIST')}
+            >
+              {t('common.wantToWatch')}
+            </button>
+          </div>
+          {isWatched && (
+            <select
+              className="onboarding-rating-select"
+              aria-label={`${t('journal.rating')}: ${film.title}`}
+              value={choice.rating ?? ''}
+              disabled={pending}
+              onChange={event => onRate(event.currentTarget.value ? Number(event.currentTarget.value) : null)}
+            >
+              <option value="">{t('onboarding.noRating')}</option>
+              {ratings.map(rating => <option key={rating} value={rating}>{t('journal.stars', { rating })}</option>)}
+            </select>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 function OnboardingPage() {
   const { t } = useI18n()
   const member = usePrivateRecord<Member>('/api/auth/session')
   const [query, setQuery] = useState('')
+  const [browsePage, setBrowsePage] = useState(0)
   const [selected, setSelected] = useState<OnboardingSelection[]>([])
   const { pending, error, run } = useIdentityAction()
 
@@ -727,55 +794,56 @@ function OnboardingPage() {
     })
   }
 
-  const endpoint = query ? `/api/movies?${new URLSearchParams({ query, size: '12' })}` : '/api/movies/browse'
+  const endpoint = query
+    ? `/api/movies?${new URLSearchParams({ query, mediaType: 'MOVIE', size: '18' })}`
+    : `/api/movies/browse?${new URLSearchParams({ mediaType: 'MOVIE', sort: 'popular', size: '18', page: String(browsePage) })}`
   return (
     <section className="hero">
       <h1>{t('onboarding.title')}</h1>
-      <p>{t('onboarding.subtitle')}</p>
-      <form className="account-form" onSubmit={search}>
-        <label>{t('search.filmTitle')}<input name="query" type="search" required maxLength={120} disabled={pending} /></label>
+      <p className="catalog-page-summary">{t('onboarding.subtitle')}</p>
+      <form className="search-form" onSubmit={search}>
+        <label>
+          <span>{t('search.filmTitle')}</span>
+          <input name="query" type="search" required maxLength={120} disabled={pending} placeholder={t('search.placeholder')} />
+        </label>
         <button disabled={pending}>{t('common.search')}</button>
+        {query && (
+          <button type="button" className="text-button" disabled={pending} onClick={() => setQuery('')}>
+            {t('rec.askClear')}
+          </button>
+        )}
       </form>
       <section className="catalog-section" aria-label={query ? t('search.resultsHeading') : t('onboarding.filmsToChooseAria')}>
-        <h2>{query ? t('search.resultsHeading') : t('onboarding.browseFilms')}</h2>
+        <div className="browse-header-row">
+          <h2>{query ? t('search.resultsHeading') : t('onboarding.browseFilms')}</h2>
+          {!query && (
+            <div className="account-links">
+              {browsePage > 0 && (
+                <button type="button" className="text-button" disabled={pending} onClick={() => setBrowsePage(p => Math.max(0, p - 1))}>
+                  {t('onboarding.prevFilms')}
+                </button>
+              )}
+              <button type="button" className="text-button" disabled={pending} onClick={() => setBrowsePage(p => p + 1)}>
+                {t('onboarding.moreFilms')}
+              </button>
+            </div>
+          )}
+        </div>
         <CatalogRequest<FilmPage> key={endpoint} endpoint={endpoint}>
           {data => data.items.length ? (
-            <ul className="film-list">
+            <ul className="catalog-grid">
               {data.items.map(film => {
                 const choice = selected.find(item => item.movieId === film.id)
                 return (
-                  <li key={film.id}>
-                    <div>
-                      <h3>{film.title}</h3>
-                      <p>
-                        {film.year ?? t('common.yearUnknown')}
-                        {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
-                      </p>
-                    </div>
-                    <div className="onboarding-controls">
-                      <label>{t('viewing.status')}
-                        <select aria-label={`${t('viewing.status')}: ${film.title}`} value={choice?.status ?? ''} disabled={pending}
-                          onChange={event => select(film, viewingStatus(event.currentTarget.value))}>
-                          <option value="">{t('onboarding.selectStatus')}</option>
-                          <option value="WATCHED">{t('common.watched')}</option>
-                          <option value="WATCHLIST">{t('common.wantToWatch')}</option>
-                        </select>
-                      </label>
-                      {choice?.status === 'WATCHED' && (
-                        <label>{t('onboarding.ratingOptional')}
-                          <select aria-label={`${t('journal.rating')}: ${film.title}`} value={choice.rating ?? ''} disabled={pending}
-                            onChange={event => {
-                              const rating = event.currentTarget.value
-                              setSelected(previous => previous.map(item => item.movieId === film.id
-                                ? { ...item, rating: rating ? Number(rating) : null } : item))
-                            }}>
-                            <option value="">{t('onboarding.noRating')}</option>
-                            {ratings.map(rating => <option key={rating} value={rating}>{t('journal.stars', { rating })}</option>)}
-                          </select>
-                        </label>
-                      )}
-                    </div>
-                  </li>
+                  <OnboardingPosterCard
+                    key={film.id}
+                    film={film}
+                    choice={choice}
+                    pending={pending}
+                    onSelect={status => select(film, status)}
+                    onRate={rating => setSelected(previous => previous.map(item => item.movieId === film.id
+                      ? { ...item, rating } : item))}
+                  />
                 )
               })}
             </ul>
@@ -788,7 +856,7 @@ function OnboardingPage() {
           <ul className="film-list">
             {selected.map(item => (
               <li key={item.movieId}>
-                <div><h3>{item.title}</h3><p>{item.status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}{item.rating !== null && ` · ${item.rating} / 5`}</p></div>
+                <div><h3>{item.title}</h3><p>{item.status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}{item.rating !== null && ` · ★ ${item.rating.toFixed(1)}`}</p></div>
                 <button type="button" className="text-button" disabled={pending} aria-label={`${t('common.remove')} ${item.title}`}
                   onClick={() => setSelected(previous => previous.filter(selection => selection.movieId !== item.movieId))}>
                   {t('common.remove')}
@@ -798,9 +866,14 @@ function OnboardingPage() {
           </ul>
         </section>
       )}
-      <div className="account-links">
-        <button type="button" disabled={pending || !selected.length} onClick={() => finish(selected)}>{t('onboarding.saveContinue')}</button>
-        <button type="button" className="text-button" disabled={pending} onClick={() => finish([])}>{t('onboarding.skip')}</button>
+      <div className="onboarding-footer-bar">
+        <span className="catalog-page-summary">
+          {selected.length > 0 ? t('onboarding.selectionsHeading', { count: selected.length }) : t('onboarding.subtitle')}
+        </span>
+        <div className="account-links">
+          <button type="button" disabled={pending || !selected.length} onClick={() => finish(selected)}>{t('onboarding.saveContinue')}</button>
+          <button type="button" className="text-button" disabled={pending} onClick={() => finish([])}>{t('onboarding.skip')}</button>
+        </div>
       </div>
       {error && <p className="notice" role="alert">{error}</p>}
     </section>

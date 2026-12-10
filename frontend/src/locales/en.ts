@@ -246,6 +246,8 @@ export const enMessages = {
   'onboarding.title': 'Start with a few films',
   'onboarding.subtitle': 'Choose three to five films you’ve watched or want to watch. You can skip this step.',
   'onboarding.browseFilms': 'Browse films',
+  'onboarding.moreFilms': 'More films',
+  'onboarding.prevFilms': 'Previous batch',
   'onboarding.filmsToChooseAria': 'Films to choose from',
   'onboarding.selectStatus': 'Select status',
   'onboarding.ratingOptional': 'Rating (optional)',

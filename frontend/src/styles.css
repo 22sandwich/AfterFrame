@@ -1722,6 +1722,57 @@ h2 { margin: 0 0 1rem; font: 500 1.6rem / 1.2 Georgia, serif; }
   }
 }
 
+/* Onboarding poster wall */
+.onboarding-card-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(255, 173, 126, 0.35);
+}
+
+.onboarding-card-title {
+  margin: 0;
+  padding: 0.55rem 0.75rem 0.15rem;
+  font-size: 0.94rem;
+  line-height: 1.25;
+  background: transparent !important;
+  flex: 0 0 auto !important;
+}
+
+.onboarding-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.onboarding-quick-actions .collection-chip {
+  padding: 0.22rem 0.55rem;
+  font-size: 0.76rem;
+}
+
+.onboarding-rating-select {
+  margin-top: 0.4rem;
+  width: 100%;
+  padding: 0.24rem 0.4rem;
+  font-size: 0.78rem;
+}
+
+.onboarding-footer-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 1.5rem;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: rgba(23, 16, 16, 0.94);
+  backdrop-filter: blur(8px);
+}
+
 .collection-card-actions {
   display: flex;
   align-items: center;
