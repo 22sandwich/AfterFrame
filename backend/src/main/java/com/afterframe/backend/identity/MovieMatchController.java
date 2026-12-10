@@ -153,10 +153,13 @@ class MovieMatchController {
         String replyLanguage = isChinese ? "Simplified Chinese" : isSpanish ? "Mexican Spanish" : "English";
         OpenAiRecommendationReranker.AskFilters appliedFilters = null;
 
+        String mediaScope = request == null || request.mediaScope() == null || request.mediaScope().isBlank()
+                ? "MOVIE" : request.mediaScope().strip();
+
         if (!prompt.isBlank() && aiLive) {
             Long parseReservation = usage.reserve(me);
             if (parseReservation != null) {
-                var parsed = reranker.parseAsk(prompt);
+                var parsed = reranker.parseAsk(prompt, mediaScope);
                 usage.finish(parseReservation, parsed.outcome(), parsed.inputTokens(), parsed.outputTokens());
                 if (parsed.outcome() == OpenAiUsage.Outcome.SUCCEEDED && parsed.filters() != null) {
                     var f = parsed.filters();
@@ -183,8 +186,6 @@ class MovieMatchController {
         var hintsB = catalog.memberAggregateTasteHints(friendId);
         boolean sparseEvidence = hintsA.signalCount() < 3 || hintsB.signalCount() < 3;
 
-        String mediaScope = request == null || request.mediaScope() == null || request.mediaScope().isBlank()
-                ? "MOVIE" : request.mediaScope().strip();
         var candidates = catalog.jointMatchCandidates(me, friendId, effectiveRuntime, minYear, maxYear,
                 languages, countries, keywords, suggestedTitles, mediaScope, CANDIDATE_POOL_SIZE);
         if (candidates.isEmpty()) {
