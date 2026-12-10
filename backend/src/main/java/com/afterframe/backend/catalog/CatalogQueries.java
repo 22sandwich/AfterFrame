@@ -620,6 +620,34 @@ public class CatalogQueries {
                     JOIN movie_features f ON f.movie_id = r.movie_id
                     WHERE r.user_id = :userB
                     GROUP BY f.feature_type, f.label
+                ), m_dir_a AS (
+                    SELECT md.movie_id, MAX(da.boost) AS boost
+                    FROM movie_directors md
+                    JOIN dir_a da ON da.director_id = md.director_id
+                    GROUP BY md.movie_id
+                ), m_dir_b AS (
+                    SELECT md.movie_id, MAX(db.boost) AS boost
+                    FROM movie_directors md
+                    JOIN dir_b db ON db.director_id = md.director_id
+                    GROUP BY md.movie_id
+                ), m_wl_a AS (
+                    SELECT DISTINCT md.movie_id
+                    FROM movie_directors md
+                    JOIN wl_a w ON w.director_id = md.director_id
+                ), m_wl_b AS (
+                    SELECT DISTINCT md.movie_id
+                    FROM movie_directors md
+                    JOIN wl_b w ON w.director_id = md.director_id
+                ), m_feat_a AS (
+                    SELECT mf.movie_id, AVG(fa.boost) AS boost
+                    FROM movie_features mf
+                    JOIN feat_a fa ON fa.feature_type = mf.feature_type AND fa.label = mf.label
+                    GROUP BY mf.movie_id
+                ), m_feat_b AS (
+                    SELECT mf.movie_id, AVG(fb.boost) AS boost
+                    FROM movie_features mf
+                    JOIN feat_b fb ON fb.feature_type = mf.feature_type AND fb.label = mf.label
+                    GROUP BY mf.movie_id
                 ), scored AS (
                     SELECT m.id, m.wikidata_qid, m.title, m.original_title, m.year, m.runtime_minutes,
                            (cardinality(CAST(:suggestedTitles AS text[])) > 0 AND (
@@ -630,26 +658,27 @@ public class CatalogQueries {
                                    WHERE vt.movie_id = m.id AND lower(vt.title) = ANY(CAST(:suggestedTitles AS text[]))
                                )
                            )) AS title_suggested,
-                           (SELECT count(DISTINCT kw.term) FROM kw
-                            WHERE strpos(lower(m.title), kw.term) > 0
-                               OR strpos(lower(coalesce(m.original_title, '')), kw.term) > 0
-                               OR EXISTS (SELECT 1 FROM movie_features f WHERE f.movie_id = m.id AND strpos(lower(f.label), kw.term) > 0)
-                               OR EXISTS (SELECT 1 FROM movie_directors md JOIN directors d ON d.id = md.director_id
-                                          WHERE md.movie_id = m.id AND strpos(lower(d.display_name), kw.term) > 0)
-                               OR EXISTS (SELECT 1 FROM movie_title_variants v WHERE v.movie_id = m.id AND strpos(lower(v.title), kw.term) > 0)
-                           ) AS keyword_hits,
+                           CASE WHEN cardinality(CAST(:keywords AS text[])) = 0 THEN 0
+                           ELSE (SELECT count(DISTINCT kw.term) FROM kw
+                               WHERE strpos(lower(m.title), kw.term) > 0
+                                  OR strpos(lower(coalesce(m.original_title, '')), kw.term) > 0
+                                  OR EXISTS (SELECT 1 FROM movie_features f WHERE f.movie_id = m.id AND strpos(lower(f.label), kw.term) > 0)
+                                  OR EXISTS (SELECT 1 FROM movie_directors md JOIN directors d ON d.id = md.director_id
+                                             WHERE md.movie_id = m.id AND strpos(lower(d.display_name), kw.term) > 0)
+                                  OR EXISTS (SELECT 1 FROM movie_title_variants v WHERE v.movie_id = m.id AND strpos(lower(v.title), kw.term) > 0)
+                           ) END AS keyword_hits,
                            (0.50
-                            + COALESCE((SELECT MAX(da.boost) FROM movie_directors md JOIN dir_a da ON da.director_id = md.director_id WHERE md.movie_id = m.id), 0.0)
-                            + CASE WHEN EXISTS (SELECT 1 FROM movie_directors md JOIN wl_a w ON w.director_id = md.director_id WHERE md.movie_id = m.id) THEN 0.12 ELSE 0.0 END
-                            + COALESCE((SELECT AVG(fa.boost) FROM movie_features mf JOIN feat_a fa ON fa.feature_type = mf.feature_type AND fa.label = mf.label WHERE mf.movie_id = m.id), 0.0)
+                            + COALESCE(mda.boost, 0.0)
+                            + CASE WHEN mwla.movie_id IS NOT NULL THEN 0.12 ELSE 0.0 END
+                            + COALESCE(mfa.boost, 0.0)
                             + CASE WHEN imdb.movie_id IS NOT NULL
                                    THEN (((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) - 6.0) / 12.0
                                    ELSE 0.04 END
                            ) AS score_a,
                            (0.50
-                            + COALESCE((SELECT MAX(db.boost) FROM movie_directors md JOIN dir_b db ON db.director_id = md.director_id WHERE md.movie_id = m.id), 0.0)
-                            + CASE WHEN EXISTS (SELECT 1 FROM movie_directors md JOIN wl_b w ON w.director_id = md.director_id WHERE md.movie_id = m.id) THEN 0.12 ELSE 0.0 END
-                            + COALESCE((SELECT AVG(fb.boost) FROM movie_features mf JOIN feat_b fb ON fb.feature_type = mf.feature_type AND fb.label = mf.label WHERE mf.movie_id = m.id), 0.0)
+                            + COALESCE(mdb.boost, 0.0)
+                            + CASE WHEN mwlb.movie_id IS NOT NULL THEN 0.12 ELSE 0.0 END
+                            + COALESCE(mfb.boost, 0.0)
                             + CASE WHEN imdb.movie_id IS NOT NULL
                                    THEN (((imdb.num_votes * imdb.average_rating + 5000.0 * 7.0) / (imdb.num_votes + 5000.0)) - 6.0) / 12.0
                                    ELSE 0.04 END
@@ -658,6 +687,12 @@ public class CatalogQueries {
                     LEFT JOIN user_movies va ON va.user_id = :userA AND va.movie_id = m.id
                     LEFT JOIN user_movies vb ON vb.user_id = :userB AND vb.movie_id = m.id
                     LEFT JOIN movie_imdb_ratings imdb ON imdb.movie_id = m.id
+                    LEFT JOIN m_dir_a mda ON mda.movie_id = m.id
+                    LEFT JOIN m_dir_b mdb ON mdb.movie_id = m.id
+                    LEFT JOIN m_wl_a mwla ON mwla.movie_id = m.id
+                    LEFT JOIN m_wl_b mwlb ON mwlb.movie_id = m.id
+                    LEFT JOIN m_feat_a mfa ON mfa.movie_id = m.id
+                    LEFT JOIN m_feat_b mfb ON mfb.movie_id = m.id
                     WHERE (va.status IS NULL OR va.status = 'WATCHLIST')
                       AND (vb.status IS NULL OR vb.status = 'WATCHLIST')
                       AND m.media_type = ANY(:mediaTypes)
