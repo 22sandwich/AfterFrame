@@ -164,7 +164,7 @@ class AiRecommendationCurator {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Live AI search is currently disabled.");
         }
-        var parsed = reranker.parseAsk(prompt);
+        var parsed = reranker.parseAsk(prompt, scope);
         usage.finish(parseReservation, parsed.outcome(), parsed.inputTokens(), parsed.outputTokens());
         if (parsed.outcome() != OpenAiUsage.Outcome.SUCCEEDED || parsed.filters() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
