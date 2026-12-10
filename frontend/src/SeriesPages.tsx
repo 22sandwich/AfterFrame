@@ -205,6 +205,7 @@ export function SeriesTrackingWidget({ movieId, startYear }: { movieId: string; 
   const [seasonInput, setSeasonInput] = useState('1')
   const [episodeInput, setEpisodeInput] = useState('0')
   const [busy, setBusy] = useState(false)
+  const [showSpecials, setShowSpecials] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -365,60 +366,77 @@ export function SeriesTrackingWidget({ movieId, startYear }: { movieId: string; 
         </div>
       )}
 
-      {info.seasons.length > 0 && (
-        <div className="series-seasons-list">
-          <h3>{t('series.seasonsHeading')}</h3>
-          <ul>
-            {info.seasons.map(season => {
-              const rec = progress?.seasonRecords?.[season.id]
-              const watched = rec?.watched ?? false
-              const rating = rec?.rating ?? null
-              return (
-                <li key={season.id} className="series-season-row">
-                  <div className="series-season-info">
-                    <strong>
-                      {season.title || t('series.seasonNumberTitle', { num: season.seasonNumber })}
-                    </strong>
-                    <span className="dna-bar-meta">
-                      {[
-                        season.airYear,
-                        season.episodeCount > 0 ? t('series.episodeCountLabel', { count: season.episodeCount }) : null,
-                      ].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                  {isMember && (
-                    <div className="series-season-controls">
-                      <label className="dna-toggle">
-                        <input
-                          type="checkbox"
-                          checked={watched}
-                          disabled={busy}
-                          onChange={e => void saveSeason(season.id, e.currentTarget.checked, e.currentTarget.checked ? rating : null)}
-                        />
-                        <span>{t('common.watched')}</span>
-                      </label>
-                      <select
-                        aria-label={t('series.rateSeasonAria', { num: season.seasonNumber })}
-                        value={rating == null ? '' : rating.toFixed(1)}
-                        disabled={busy}
-                        onChange={e => {
-                          const val = e.currentTarget.value ? Number.parseFloat(e.currentTarget.value) : null
-                          void saveSeason(season.id, val != null ? true : watched, val)
-                        }}
-                      >
-                        <option value="">{t('series.unratedOption')}</option>
-                        {RATINGS.map(r => (
-                          <option key={r} value={r.toFixed(1)}>★ {r.toFixed(1)}</option>
-                        ))}
-                      </select>
+      {info.seasons.length > 0 && (() => {
+        const regularSeasons = info.seasons.filter(s => s.seasonNumber >= 1)
+        const specialSeasons = info.seasons.filter(s => s.seasonNumber === 0)
+        const visibleSeasons = showSpecials ? [...regularSeasons, ...specialSeasons] : regularSeasons
+        const formatTitle = (season: SeasonInfo) => {
+          if (season.seasonNumber === 0) return t('series.specialsTitle')
+          if (!season.title || /^season\s+\d+$/i.test(season.title.trim())) {
+            return t('series.seasonNumberTitle', { num: season.seasonNumber })
+          }
+          return season.title
+        }
+        return (
+          <div className="series-seasons-list">
+            <h3>{t('series.seasonsHeading')}</h3>
+            <ul>
+              {visibleSeasons.map(season => {
+                const rec = progress?.seasonRecords?.[season.id]
+                const watched = rec?.watched ?? false
+                const rating = rec?.rating ?? null
+                return (
+                  <li key={season.id} className="series-season-row">
+                    <div className="series-season-info">
+                      <strong>{formatTitle(season)}</strong>
+                      <span className="dna-bar-meta">
+                        {[
+                          season.airYear,
+                          season.episodeCount > 0 ? t('series.episodeCountLabel', { count: season.episodeCount }) : null,
+                        ].filter(Boolean).join(' · ')}
+                      </span>
                     </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
+                    {isMember && (
+                      <div className="series-season-controls">
+                        <label className="dna-toggle">
+                          <input
+                            type="checkbox"
+                            checked={watched}
+                            disabled={busy}
+                            onChange={e => void saveSeason(season.id, e.currentTarget.checked, e.currentTarget.checked ? rating : null)}
+                          />
+                          <span>{t('common.watched')}</span>
+                        </label>
+                        <select
+                          aria-label={t('series.rateSeasonAria', { num: season.seasonNumber })}
+                          value={rating == null ? '' : rating.toFixed(1)}
+                          disabled={busy}
+                          onChange={e => {
+                            const val = e.currentTarget.value ? Number.parseFloat(e.currentTarget.value) : null
+                            void saveSeason(season.id, val != null ? true : watched, val)
+                          }}
+                        >
+                          <option value="">{t('series.unratedOption')}</option>
+                          {RATINGS.map(r => (
+                            <option key={r} value={r.toFixed(1)}>★ {r.toFixed(1)}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {specialSeasons.length > 0 && (
+              <p className="series-specials-toggle">
+                <button type="button" className="text-button" onClick={() => setShowSpecials(v => !v)}>
+                  {showSpecials ? t('series.hideSpecials') : t('series.showSpecials')}
+                </button>
+              </p>
+            )}
+          </div>
+        )
+      })()}
     </section>
   )
 }

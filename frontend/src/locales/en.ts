@@ -589,6 +589,9 @@ export const enMessages = {
   'series.seasonNumberTitle': 'Season {num}',
   'series.rateSeasonAria': 'Rate Season {num}',
   'series.unratedOption': 'No rating',
+  'series.specialsTitle': 'Specials & Extras',
+  'series.showSpecials': 'Show specials & extras',
+  'series.hideSpecials': 'Hide specials & extras',
 } as const
 
 export type MessageKey = keyof typeof enMessages

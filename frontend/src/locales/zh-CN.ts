@@ -591,4 +591,7 @@ export const zhCnMessages: Record<MessageKey, string> = {
   'series.seasonNumberTitle': '第 {num} 季',
   'series.rateSeasonAria': '为第 {num} 季评分',
   'series.unratedOption': '未评分',
+  'series.specialsTitle': '特别篇 / 花絮',
+  'series.showSpecials': '显示特别篇 / 花絮',
+  'series.hideSpecials': '收起特别篇 / 花絮',
 }
