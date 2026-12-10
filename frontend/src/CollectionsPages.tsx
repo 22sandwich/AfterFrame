@@ -435,8 +435,8 @@ export function CollectionDetailPage({ id }: { id: string }) {
               <h2 id="add-film-to-list-heading">{t('collections.addFilmHeading')}</h2>
               <form className="search-form" onSubmit={searchFilms}>
                 <label>
-                  <span>{t('search.filmTitle')}</span>
-                  <input name="query" type="search" required disabled={pending} placeholder={t('search.placeholder')} />
+                  <span>{mediaType === 'TV_SERIES' ? t('search.tvTitle') : mediaType === 'ANIME' ? t('search.animeTitle') : mediaType === 'DOCUMENTARY' ? t('search.docTitle') : mediaType === 'MOVIE' ? t('search.filmTitle') : t('search.allTitle')}</span>
+                  <input name="query" type="search" required disabled={pending} placeholder={mediaType === 'TV_SERIES' ? t('search.placeholderTv') : mediaType === 'ANIME' ? t('search.placeholderAnime') : mediaType === 'DOCUMENTARY' ? t('search.placeholderDoc') : mediaType === 'MOVIE' ? t('search.placeholder') : t('search.placeholderAll')} />
                 </label>
                 <button disabled={pending}>{t('common.search')}</button>
               </form>
@@ -484,7 +484,7 @@ export function CollectionDetailPage({ id }: { id: string }) {
                 </a>
               ))}
             </nav>
-            <FilmPageSummary data={pageTotals} />
+            <FilmPageSummary data={pageTotals} mediaType={mediaType} />
             {filteredItems.length === 0 ? (
               <p className="notice">{t('collections.filmsEmpty')}</p>
             ) : (

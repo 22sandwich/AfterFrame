@@ -228,8 +228,8 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
               </a>
             ))}
           </nav>
-          <ViewingStatusFilters path="/my-films" status={status} mediaType={mediaType === 'ALL' ? undefined : mediaType} includeSeriesStatuses />
-          <FilmPageSummary data={page} />
+          <ViewingStatusFilters path="/my-films" status={status} mediaType={mediaType === 'ALL' ? undefined : mediaType} includeSeriesStatuses={mediaType !== 'MOVIE'} />
+          <FilmPageSummary data={page} mediaType={mediaType} />
           {page.items.length ? (
             <ul className="film-list">
               {page.items.map(({ record, title, year, mediaType: itemType, userRating, imdbRating, currentSeason, currentEpisode }) => (
