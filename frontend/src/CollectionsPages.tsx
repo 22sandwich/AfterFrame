@@ -2,7 +2,24 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { field, useIdentityAction, writeWithCsrf } from './identity'
 import { usePrivateRecord } from './ViewingRecords'
+import { FilmPageSummary, NumberedPagination } from './FilmPagination'
+import type { PageTotals } from './FilmPagination'
 import { useI18n } from './i18n'
+import { mediaTypeLabelKey } from './SeriesPages'
+
+type CollectionMediaTab = 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'
+const COLLECTION_PAGE_SIZE = 15
+
+function parseCollectionMediaTab(raw: string | null): CollectionMediaTab {
+  if (raw === 'MOVIE' || raw === 'TV_SERIES' || raw === 'ANIME' || raw === 'DOCUMENTARY') return raw
+  return 'ALL'
+}
+
+function parseCollectionPage(raw: string | null): number {
+  if (!raw || !/^\d+$/.test(raw)) return 0
+  const parsed = Number(raw)
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0
+}
 
 type CollectionSummary = {
   id: number
@@ -31,6 +48,7 @@ type CollectionFilm = {
   imdbRating: number | null
   position: number
   addedByName: string | null
+  mediaType?: string
 }
 
 type Collaborator = {
@@ -62,6 +80,7 @@ type SearchFilm = {
   id: number
   title: string
   year: number | null
+  mediaType?: string
 }
 
 export function CollectionsPage() {
@@ -187,6 +206,9 @@ export function CollectionsPage() {
 
 export function CollectionDetailPage({ id }: { id: string }) {
   const { t } = useI18n()
+  const urlParams = new URLSearchParams(window.location.search)
+  const mediaType = parseCollectionMediaTab(urlParams.get('mediaType'))
+  const requestedPage = parseCollectionPage(urlParams.get('page'))
   const [refreshKey, setRefreshKey] = useState(0)
   const state = usePrivateRecord<CollectionDetail>(`/api/me/collections/${id}?_r=${refreshKey}`)
   const friendsState = usePrivateRecord<FriendsOverview>('/api/me/friends')
@@ -199,6 +221,39 @@ export function CollectionDetailPage({ id }: { id: string }) {
   const canEdit = detail?.collection.myRole === 'OWNER' || detail?.collection.myRole === 'EDITOR'
   const isOwner = detail?.collection.myRole === 'OWNER'
 
+  const allItems = detail?.items ?? []
+  const filteredItems = mediaType === 'ALL'
+    ? allItems
+    : allItems.filter(item => (item.mediaType ?? 'MOVIE') === mediaType)
+  const totalPages = filteredItems.length === 0 ? 0 : Math.ceil(filteredItems.length / COLLECTION_PAGE_SIZE)
+  const currentPage = totalPages === 0 ? 0 : Math.min(requestedPage, totalPages - 1)
+  const pageStart = currentPage * COLLECTION_PAGE_SIZE
+  const pageItems = filteredItems.slice(pageStart, pageStart + COLLECTION_PAGE_SIZE)
+  const pageTotals: PageTotals<CollectionFilm> = {
+    items: pageItems,
+    page: currentPage,
+    hasMore: currentPage + 1 < totalPages,
+    totalItems: filteredItems.length,
+    totalPages,
+  }
+  const paginationParams = new URLSearchParams()
+  if (mediaType !== 'ALL') paginationParams.set('mediaType', mediaType)
+
+  const mediaTabs: readonly { value: CollectionMediaTab; label: string; count: number }[] = [
+    { value: 'ALL', label: t('common.all'), count: allItems.length },
+    { value: 'MOVIE', label: t('media.movie'), count: allItems.filter(i => (i.mediaType ?? 'MOVIE') === 'MOVIE').length },
+    { value: 'TV_SERIES', label: t('media.tvSeries'), count: allItems.filter(i => i.mediaType === 'TV_SERIES').length },
+    { value: 'ANIME', label: t('media.anime'), count: allItems.filter(i => i.mediaType === 'ANIME').length },
+    { value: 'DOCUMENTARY', label: t('media.documentary'), count: allItems.filter(i => i.mediaType === 'DOCUMENTARY').length },
+  ]
+
+  function mediaTabHref(tab: CollectionMediaTab) {
+    const p = new URLSearchParams()
+    if (tab !== 'ALL') p.set('mediaType', tab)
+    const qs = p.toString()
+    return qs ? `/collections/${id}?${qs}#collection-films-section` : `/collections/${id}#collection-films-section`
+  }
+
   function reload() {
     setRefreshKey(v => v + 1)
   }
@@ -209,7 +264,8 @@ export function CollectionDetailPage({ id }: { id: string }) {
     if (!q) return
     setNotice('')
     void run(async () => {
-      const response = await fetch('/api/movies?' + new URLSearchParams({ query: q, size: '8' }), { cache: 'no-store' })
+      const searchParams = new URLSearchParams({ query: q, size: '8', mediaType })
+      const response = await fetch('/api/movies?' + searchParams, { cache: 'no-store' })
       if (!response.ok) throw new Error(t('common.catalogLoadError'))
       const page: { items: SearchFilm[] } = await response.json()
       setSearchResults(page.items)
@@ -232,13 +288,19 @@ export function CollectionDetailPage({ id }: { id: string }) {
     })
   }
 
-  function moveFilm(index: number, delta: number) {
+  function moveFilm(filteredIndex: number, delta: number) {
     if (!detail) return
+    const targetFiltered = filteredIndex + delta
+    if (targetFiltered < 0 || targetFiltered >= filteredItems.length) return
+    const fromMovieId = filteredItems[filteredIndex].movieId
+    const toMovieId = filteredItems[targetFiltered].movieId
     const next = [...detail.items]
-    const target = index + delta
-    if (target < 0 || target >= next.length) return
-    const [moved] = next.splice(index, 1)
-    next.splice(target, 0, moved)
+    const fromGlobal = next.findIndex(item => item.movieId === fromMovieId)
+    const toGlobal = next.findIndex(item => item.movieId === toMovieId)
+    if (fromGlobal < 0 || toGlobal < 0) return
+    const temp = next[fromGlobal]
+    next[fromGlobal] = next[toGlobal]
+    next[toGlobal] = temp
     void run(async () => {
       await writeWithCsrf(`/api/me/collections/${id}/items/order`, 'PUT', {
         movieIds: next.map(item => item.movieId),
@@ -387,6 +449,9 @@ export function CollectionDetailPage({ id }: { id: string }) {
                       <li key={film.id} className="friend-row">
                         <a href={`/movies/${film.id}`}>
                           {film.title}{film.year ? ` (${film.year})` : ''}
+                          {film.mediaType && film.mediaType !== 'MOVIE' && (
+                            <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
+                          )}
                         </a>
                         <div className="friend-actions">
                           {existingIds.has(film.id) ? (
@@ -405,44 +470,73 @@ export function CollectionDetailPage({ id }: { id: string }) {
             </section>
           )}
 
-          <section className="catalog-section" aria-labelledby="collection-films-heading">
+          <section id="collection-films-section" className="catalog-section" aria-labelledby="collection-films-heading">
             <h2 id="collection-films-heading">{t('collections.filmsHeading')}</h2>
-            {detail.items.length === 0 ? (
+            <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
+              {mediaTabs.map(tab => (
+                <a
+                  key={tab.value}
+                  href={mediaTabHref(tab.value)}
+                  className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+                  aria-current={mediaType === tab.value ? 'page' : undefined}
+                >
+                  {tab.label}{tab.count > 0 ? ` (${tab.count})` : ''}
+                </a>
+              ))}
+            </nav>
+            <FilmPageSummary data={pageTotals} />
+            {filteredItems.length === 0 ? (
               <p className="notice">{t('collections.filmsEmpty')}</p>
             ) : (
-              <ol className="collection-film-list">
-                {detail.items.map((film, idx) => (
-                  <li key={film.movieId} className="collection-film-row">
-                    <a href={`/movies/${film.movieId}`} className="collection-film-thumb">
-                      {film.posterUrl ? (
-                        <img src={film.posterUrl} alt={t('film.posterAlt', { title: film.title })} loading="lazy" />
-                      ) : (
-                        <span className="collection-film-fallback">{idx + 1}</span>
-                      )}
-                    </a>
-                    <div className="collection-film-info">
-                      <h3><a href={`/movies/${film.movieId}`}>{idx + 1}. {film.title}</a></h3>
-                      <p className="catalog-page-summary">
-                        {[
-                          film.year ?? t('common.yearUnknown'),
-                          film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
-                          film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
-                        ].filter(Boolean).join(' · ')}
-                      </p>
-                    </div>
-                    {canEdit && (
-                      <div className="friend-actions">
-                        <button type="button" className="text-button" disabled={pending || idx === 0}
-                          onClick={() => moveFilm(idx, -1)} aria-label={t('collections.moveUp')}>↑</button>
-                        <button type="button" className="text-button" disabled={pending || idx === detail.items.length - 1}
-                          onClick={() => moveFilm(idx, 1)} aria-label={t('collections.moveDown')}>↓</button>
-                        <button type="button" className="text-button" disabled={pending}
-                          onClick={() => removeFilm(film.movieId)}>{t('common.remove')}</button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ol>
+              <>
+                <ol className="collection-film-list">
+                  {pageItems.map((film, idx) => {
+                    const filteredIdx = pageStart + idx
+                    return (
+                      <li key={film.movieId} className="collection-film-row">
+                        <a href={`/movies/${film.movieId}`} className="collection-film-thumb">
+                          {film.posterUrl ? (
+                            <img src={film.posterUrl} alt={t('film.posterAlt', { title: film.title })} loading="lazy" />
+                          ) : (
+                            <span className="collection-film-fallback">{filteredIdx + 1}</span>
+                          )}
+                        </a>
+                        <div className="collection-film-info">
+                          <h3>
+                            <a href={`/movies/${film.movieId}`}>{filteredIdx + 1}. {film.title}</a>
+                            {film.mediaType && film.mediaType !== 'MOVIE' && (
+                              <> <span className="media-type-badge">{t(mediaTypeLabelKey(film.mediaType))}</span></>
+                            )}
+                          </h3>
+                          <p className="catalog-page-summary">
+                            {[
+                              film.year ?? t('common.yearUnknown'),
+                              film.runtimeMinutes ? t('common.minutes', { minutes: film.runtimeMinutes }) : null,
+                              film.imdbRating != null ? `IMDb ${film.imdbRating.toFixed(1)}` : null,
+                            ].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        {canEdit && (
+                          <div className="friend-actions">
+                            <button type="button" className="text-button" disabled={pending || filteredIdx === 0}
+                              onClick={() => moveFilm(filteredIdx, -1)} aria-label={t('collections.moveUp')}>↑</button>
+                            <button type="button" className="text-button" disabled={pending || filteredIdx === filteredItems.length - 1}
+                              onClick={() => moveFilm(filteredIdx, 1)} aria-label={t('collections.moveDown')}>↓</button>
+                            <button type="button" className="text-button" disabled={pending}
+                              onClick={() => removeFilm(film.movieId)}>{t('common.remove')}</button>
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ol>
+                <NumberedPagination
+                  data={pageTotals}
+                  params={paginationParams}
+                  label={t('collections.filmsHeading')}
+                  resultsId="collection-films-section"
+                />
+              </>
             )}
           </section>
 
