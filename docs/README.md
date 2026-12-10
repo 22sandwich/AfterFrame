@@ -12,6 +12,10 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 - **Application foundations:** [Local development](local-development.md#run-the-frontend) covers the React homepage and Java 21 build. [CI](../.github/workflows/ci.yml) checks both builds and standalone backend health.
 - **Local database:** the [PostgreSQL profile](local-development.md#connect-the-backend-to-postgresql) connects Spring Boot to the Compose service on loopback and applies catalog migrations. The [one-off Wikidata command](local-development.md#import-films-from-wikidata) loads selected film QIDs.
 
+## Stabilization and release closeout
+
+The [v2 closeout plan](AfterFrame_v2_Closeout_Plan.md) (AF-C00–AF-C09, draft as of 2026-12-10) defines the stabilization phase: security, privacy, database performance, recommendation accuracy, tests, operations, and documentation. It adds no product features and does not by itself authorize merges, deployments, or production data changes.
+
 ## Issue forms
 
 | Form | Use it for |
