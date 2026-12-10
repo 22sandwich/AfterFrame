@@ -481,7 +481,7 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
       {result && (
         <section id="recommendation-results" className="catalog-section" aria-label={t('rec.sectionAria')}>
           {curatedIdSet && curatedIdSet.size > 0 && <h2>{t('rec.moreHeading')}</h2>}
-          <FilmPageSummary data={result} />
+          <FilmPageSummary data={result} mediaType={mediaScope} />
           {visibleCatalogItems.length ? (
             <ul className="recommendation-grid">
               {visibleCatalogItems.map(film => (
