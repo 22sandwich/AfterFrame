@@ -78,10 +78,15 @@ export function FilmViewingRecord({ movieId, mediaType }: { movieId: string; med
   )
 }
 
-export function RecentWatchedFilms() {
+export function RecentWatchedFilms({ mediaType = 'MOVIE' }: { mediaType?: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' }) {
   const { t } = useI18n()
-  const state = usePrivateRecord<FilmPage>('/api/me/movies?status=WATCHED')
+  const state = usePrivateRecord<FilmPage>(`/api/me/movies?status=WATCHED&mediaType=${mediaType}`)
   if (state.status !== 'ready' || !state.data?.items.length) return null
+
+  const viewAllLabel = mediaType === 'TV_SERIES' ? t('viewing.viewWatchedTv')
+    : mediaType === 'ANIME' ? t('viewing.viewWatchedAnime')
+    : mediaType === 'DOCUMENTARY' ? t('viewing.viewWatchedDoc')
+    : t('viewing.viewWatched')
 
   return (
     <section className="catalog-section" aria-labelledby="recently-watched">
@@ -98,7 +103,7 @@ export function RecentWatchedFilms() {
           </li>
         ))}
       </ul>
-      <p><a href="/my-films?status=WATCHED">{t('viewing.viewWatched')}</a></p>
+      <p><a href={`/my-films?status=WATCHED&mediaType=${mediaType}`}>{viewAllLabel}</a></p>
     </section>
   )
 }
@@ -163,7 +168,9 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
   const status = viewingStatus(params.get('status'))
   const rawMedia = params.get('mediaType')
-  const mediaType = rawMedia === 'MOVIE' || rawMedia === 'SERIES' ? rawMedia : 'ALL'
+  const mediaType: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
+    rawMedia === 'MOVIE' || rawMedia === 'TV_SERIES' || rawMedia === 'ANIME' || rawMedia === 'DOCUMENTARY'
+      ? rawMedia : 'ALL'
   const filters = new URLSearchParams()
   if (status) filters.set('status', status)
   if (mediaType !== 'ALL') filters.set('mediaType', mediaType)
@@ -179,13 +186,21 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
     return t('common.watchlist')
   }
 
-  function mediaHref(nextMedia: 'ALL' | 'MOVIE' | 'SERIES') {
+  function mediaHref(nextMedia: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY') {
     const p = new URLSearchParams()
     if (status) p.set('status', status)
     if (nextMedia !== 'ALL') p.set('mediaType', nextMedia)
     const qs = p.toString()
     return qs ? `/my-films?${qs}` : '/my-films'
   }
+
+  const mediaTabs: readonly { value: 'ALL' | 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'ALL', label: t('common.all') },
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
 
   return (
     <section className="hero">
@@ -202,14 +217,14 @@ export function MyFilms({ params }: { params: URLSearchParams }) {
       {page && (
         <section id="saved-films" className="catalog-section" aria-label={t('myFilms.sectionAria')}>
           <nav className="collection-chip-row my-films-media-tabs" aria-label={t('series.mediaFilterAria')}>
-            {(['ALL', 'MOVIE', 'SERIES'] as const).map(m => (
+            {mediaTabs.map(tab => (
               <a
-                key={m}
-                href={mediaHref(m)}
-                className={`collection-chip ${mediaType === m ? 'active' : ''}`}
-                aria-current={mediaType === m ? 'page' : undefined}
+                key={tab.value}
+                href={mediaHref(tab.value)}
+                className={`collection-chip ${mediaType === tab.value ? 'active' : ''}`}
+                aria-current={mediaType === tab.value ? 'page' : undefined}
               >
-                {m === 'ALL' ? t('common.all') : m === 'MOVIE' ? t('media.moviesPlural') : t('series.title')}
+                {tab.label}
               </a>
             ))}
           </nav>
