@@ -591,4 +591,7 @@ export const esMxMessages: Record<MessageKey, string> = {
   'series.seasonNumberTitle': 'Temporada {num}',
   'series.rateSeasonAria': 'Calificar temporada {num}',
   'series.unratedOption': 'Sin calificación',
+  'series.specialsTitle': 'Especiales y extras',
+  'series.showSpecials': 'Mostrar especiales y extras',
+  'series.hideSpecials': 'Ocultar especiales y extras',
 }
