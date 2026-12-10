@@ -5,7 +5,7 @@ import type { Member } from './identity'
 import { AccountAvatar } from './AccountProfile'
 import { LanguageSwitcher, useI18n } from './i18n'
 
-export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
+export function AccountNav({ showCatalog: _showCatalog = true }: { showCatalog?: boolean }) {
   const { t, syncAccountLocale } = useI18n()
   const [member, setMember] = useState<Awaited<ReturnType<typeof currentMember>>>()
   const [profileRevision, setProfileRevision] = useState(0)
@@ -46,7 +46,9 @@ export function AccountNav({ showCatalog }: { showCatalog: boolean }) {
 
   return (
     <nav className="account-nav" aria-label={t('nav.aria')}>
-      {showCatalog && <a href="/" className="catalog-link">{t('nav.catalog')}</a>}
+      <a href="/" className="catalog-link" aria-current={window.location.pathname === '/' ? 'page' : undefined}>
+        {t('nav.catalog')}
+      </a>
       <a href="/series" aria-current={window.location.pathname === '/series' ? 'page' : undefined}>{t('nav.series')}</a>
       {member === null && <a href="/sign-in">{t('nav.signIn')}</a>}
       {member && (
