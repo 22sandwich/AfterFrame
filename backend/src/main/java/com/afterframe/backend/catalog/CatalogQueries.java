@@ -881,12 +881,12 @@ public class CatalogQueries {
                 .query((result, row) -> Map.entry(result.getLong("id"), result.getString("media_type")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         Map<Long, Integer> totalSeasons = jdbc.sql("""
-                SELECT movie_id, total_seasons
+                SELECT movie_id, season_count
                 FROM series_details
-                WHERE movie_id IN (:ids) AND total_seasons IS NOT NULL AND total_seasons > 0
+                WHERE movie_id IN (:ids) AND season_count > 0
                 """)
                 .param("ids", ids)
-                .query((result, row) -> Map.entry(result.getLong("movie_id"), result.getInt("total_seasons")))
+                .query((result, row) -> Map.entry(result.getLong("movie_id"), result.getInt("season_count")))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         Map<Long, String> localized = localizedTitles(ids);
         return films.stream().map(film -> {

@@ -402,7 +402,7 @@ class CollectionsController {
 
         var rawItems = jdbc.sql("""
                 SELECT ci.movie_id, m.title, m.year, m.runtime_minutes, m.media_type,
-                       sd.total_seasons,
+                       sd.season_count,
                        p.poster_path, imdb.average_rating AS imdb_rating,
                        ci.position, ci.added_by, u.display_name AS added_by_name
                 FROM collection_items ci
@@ -429,7 +429,7 @@ class CollectionsController {
                             rs.getInt("position"),
                             addedBy == null ? null : safeName(rs.getString("added_by_name"), addedBy),
                             mediaType == null ? "MOVIE" : mediaType,
-                            rs.getObject("total_seasons", Integer.class));
+                            rs.getObject("season_count", Integer.class));
                 })
                 .list();
 
