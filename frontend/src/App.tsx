@@ -379,9 +379,10 @@ function AskResultsSection({ result, onClear }: { result: AskResult<Film>; onCle
 
 function RecommendationsPage({ params }: { params: URLSearchParams }) {
   const { t } = useI18n()
-  const maxRuntime = params.get('maxRuntimeMinutes') ?? ''
   const rawScope = params.get('mediaScope') ?? 'MOVIE'
-  const mediaScope = rawScope === 'SERIES' || rawScope === 'ALL' ? rawScope : 'MOVIE'
+  const mediaScope: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY' =
+    rawScope === 'TV_SERIES' || rawScope === 'ANIME' || rawScope === 'DOCUMENTARY' ? rawScope : 'MOVIE'
+  const maxRuntime = mediaScope === 'MOVIE' ? (params.get('maxRuntimeMinutes') ?? '') : ''
   const page = params.get('page')
   const isFirstPage = page === null || page === '0'
   const [askResult, setAskResult] = useState<AskResult<Film> | null>(null)
@@ -414,12 +415,16 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
     ? (curatedIdSet && curatedIdSet.size > 0 ? result.items.filter(film => !curatedIdSet.has(film.id)) : result.items)
     : []
 
-  function scopeHref(nextScope: 'MOVIE' | 'SERIES' | 'ALL') {
-    const p = new URLSearchParams()
-    if (maxRuntime) p.set('maxRuntimeMinutes', maxRuntime)
-    if (nextScope !== 'MOVIE') p.set('mediaScope', nextScope)
-    const qs = p.toString()
-    return qs ? `/recommendations?${qs}` : '/recommendations'
+  const scopeTabs: readonly { value: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY'; label: string }[] = [
+    { value: 'MOVIE', label: t('media.moviesPlural') },
+    { value: 'TV_SERIES', label: t('media.tvSeries') },
+    { value: 'ANIME', label: t('media.anime') },
+    { value: 'DOCUMENTARY', label: t('media.documentary') },
+  ]
+
+  function scopeHref(nextScope: 'MOVIE' | 'TV_SERIES' | 'ANIME' | 'DOCUMENTARY') {
+    if (nextScope === 'MOVIE') return '/recommendations'
+    return `/recommendations?mediaScope=${nextScope}`
   }
 
   return (
@@ -427,21 +432,20 @@ function RecommendationsPage({ params }: { params: URLSearchParams }) {
       <section className="hero">
         <h1>{t('rec.title')}</h1>
         <nav className="collection-chip-row rec-media-tabs" aria-label={t('series.mediaFilterAria')}>
-          {(['MOVIE', 'SERIES', 'ALL'] as const).map(s => (
+          {scopeTabs.map(tab => (
             <a
-              key={s}
-              href={scopeHref(s)}
-              className={`collection-chip ${mediaScope === s ? 'active' : ''}`}
-              aria-current={mediaScope === s ? 'page' : undefined}
+              key={tab.value}
+              href={scopeHref(tab.value)}
+              className={`collection-chip ${mediaScope === tab.value ? 'active' : ''}`}
+              aria-current={mediaScope === tab.value ? 'page' : undefined}
             >
-              {s === 'MOVIE' ? t('media.moviesPlural') : s === 'SERIES' ? t('series.title') : t('common.all')}
+              {tab.label}
             </a>
           ))}
         </nav>
         {result && <RecommendationPromptForm<Film> mediaScope={mediaScope} onAskResult={setAskResult} />}
-        {(result || state.status === 'error') && (
+        {mediaScope === 'MOVIE' && (result || state.status === 'error') && (
           <form className="recommendation-filter" action="/recommendations" method="get">
-            {mediaScope !== 'MOVIE' && <input type="hidden" name="mediaScope" value={mediaScope} />}
             <label>
               <span>{t('rec.maxRuntime')}</span>
               <input name="maxRuntimeMinutes" type="number" min="1" max="2147483647" step="1"

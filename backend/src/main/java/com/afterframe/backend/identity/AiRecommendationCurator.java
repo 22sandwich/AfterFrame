@@ -60,7 +60,7 @@ class AiRecommendationCurator {
         String locale = resolveLocale(owner, requestedLocale);
         boolean isSpanish = "es-MX".equals(locale);
         boolean isChinese = "zh-CN".equals(locale);
-        var taste = catalog.memberTasteProfile(owner, TASTE_PROFILE_LIMIT);
+        var taste = catalog.memberTasteProfile(owner, scope, TASTE_PROFILE_LIMIT);
         if (taste.isEmpty()) {
             return new CuratedResponse("cold_start", false, List.of(), Map.of(), null,
                     isChinese
@@ -76,7 +76,7 @@ class AiRecommendationCurator {
         }
         Map<Long, CatalogQueries.FilmSummary> byId = allCandidates.stream()
                 .collect(Collectors.toMap(CatalogQueries.FilmSummary::id, Function.identity(), (a, b) -> a));
-        int runtimeKey = maxRuntimeMinutes == null ? 0 : maxRuntimeMinutes;
+        int runtimeKey = cacheRuntimeKey(scope, maxRuntimeMinutes);
         String fingerprint = catalog.memberTasteFingerprint(owner) + "|" + scope;
 
         Optional<CachedEntry> cached = readCache(owner, runtimeKey, locale, fingerprint);
@@ -118,6 +118,15 @@ class AiRecommendationCurator {
         OffsetDateTime generatedAt = writeCache(owner, runtimeKey, locale, fingerprint, result.picks());
         var resolved = resolvePicks(result.picks(), byId);
         return new CuratedResponse("openai", false, resolved.items(), resolved.reasons(), generatedAt, null);
+    }
+
+    private static int cacheRuntimeKey(String scope, Integer maxRuntimeMinutes) {
+        return switch (scope) {
+            case "TV_SERIES" -> 1_000_001;
+            case "ANIME" -> 1_000_002;
+            case "DOCUMENTARY" -> 1_000_003;
+            default -> maxRuntimeMinutes == null ? 0 : maxRuntimeMinutes;
+        };
     }
 
     private static List<CatalogQueries.FilmSummary> selectCandidatePool(List<CatalogQueries.FilmSummary> allCandidates,
@@ -181,7 +190,7 @@ class AiRecommendationCurator {
             return new AskResponse(filters, candidates.stream().limit(6).toList(), Map.of(), null);
         }
 
-        var taste = catalog.memberTasteProfile(owner, 10);
+        var taste = catalog.memberTasteProfile(owner, scope, 10);
         var genres = catalog.candidateGenres(candidates.stream().map(CatalogQueries.FilmSummary::id).toList());
         var result = reranker.rerankForPrompt(prompt, filters.replyLanguage(), taste, candidates, genres,
                 filters.maxRuntimeMinutes());
