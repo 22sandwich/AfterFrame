@@ -126,7 +126,42 @@ class ViewingRecords {
                 row.getObject("watched_on", LocalDate.class));
     }
 
+    @Transactional(readOnly = true)
+    java.util.Map<Long, StatusBadge> statusesForMovies(long owner, List<Long> movieIds) {
+        if (movieIds == null || movieIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        var statuses = new java.util.LinkedHashMap<Long, Status>();
+        jdbc.sql("""
+                SELECT movie_id, status
+                FROM user_movies
+                WHERE user_id = :owner AND movie_id IN (:ids)
+                """)
+                .param("owner", owner).param("ids", movieIds)
+                .query((row, idx) -> java.util.Map.entry(row.getLong("movie_id"), Status.valueOf(row.getString("status"))))
+                .list()
+                .forEach(entry -> statuses.put(entry.getKey(), entry.getValue()));
+        var ratings = new java.util.LinkedHashMap<Long, Double>();
+        jdbc.sql("""
+                SELECT movie_id, half_stars
+                FROM movie_ratings
+                WHERE user_id = :owner AND movie_id IN (:ids)
+                """)
+                .param("owner", owner).param("ids", movieIds)
+                .query((row, idx) -> java.util.Map.entry(row.getLong("movie_id"), row.getInt("half_stars") / 2.0))
+                .list()
+                .forEach(entry -> ratings.put(entry.getKey(), entry.getValue()));
+        var result = new java.util.LinkedHashMap<Long, StatusBadge>();
+        var allIds = new java.util.LinkedHashSet<Long>(statuses.keySet());
+        allIds.addAll(ratings.keySet());
+        for (Long id : allIds) {
+            result.put(id, new StatusBadge(statuses.get(id), ratings.get(id)));
+        }
+        return result;
+    }
+
     enum Status { WATCHED, WATCHLIST, WATCHING, DROPPED }
+    record StatusBadge(Status status, Double userRating) {}
     record ViewingRecord(long movieId, Status status, LocalDate watchedOn) {}
     record ListedFilm(ViewingRecord record, String title, Integer year, String mediaType, Double userRating,
                       BigDecimal imdbRating, Integer imdbVotes, Integer currentSeason, Integer currentEpisode,

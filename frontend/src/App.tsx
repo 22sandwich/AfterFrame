@@ -149,14 +149,49 @@ function DirectorLinks({ directors }: { directors: Director[] }) {
   ))
 }
 
-function FilmList({ films, statuses, showMediaBadge = false }: {
-  films: readonly Film[]; statuses?: FilmStatuses; showMediaBadge?: boolean
+type MovieStatusBadge = { status: ViewingStatus | null; userRating: number | null }
+type CatalogStatusMap = Partial<Record<number, MovieStatusBadge>>
+
+function useCatalogStatuses(films: readonly Film[]): CatalogStatusMap {
+  const [badges, setBadges] = useState<CatalogStatusMap>({})
+  const key = films.map(f => f.id).join(',')
+  useEffect(() => {
+    if (!key) { setBadges({}); return }
+    const controller = new AbortController()
+    fetch(`/api/me/movies/statuses?ids=${encodeURIComponent(key)}`, { signal: controller.signal, cache: 'no-store' })
+      .then(res => res.ok ? res.json() : {})
+      .then((data: CatalogStatusMap) => setBadges(data ?? {}))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [key])
+  return badges
+}
+
+function StatusBadgeLabel({ badge }: { badge: MovieStatusBadge }) {
+  const { t } = useI18n()
+  const statusText = badge.status === 'WATCHED' ? t('common.watched')
+    : badge.status === 'WATCHLIST' ? t('common.watchlist')
+    : badge.status === 'WATCHING' ? t('common.watching')
+    : badge.status === 'DROPPED' ? t('common.dropped')
+    : null
+  return (
+    <>
+      {statusText}
+      {statusText && badge.userRating != null && ' · '}
+      {badge.userRating != null && <span className="user-rating">★ {badge.userRating.toFixed(1)}</span>}
+    </>
+  )
+}
+
+function FilmList({ films, statuses, statusBadges, showMediaBadge = false }: {
+  films: readonly Film[]; statuses?: FilmStatuses; statusBadges?: CatalogStatusMap; showMediaBadge?: boolean
 }) {
   const { t } = useI18n()
   return (
     <ul className="film-list">
       {films.map(film => {
         const status = statuses?.[film.id]
+        const badge = statusBadges?.[film.id]
         return (
           <li key={film.id}>
             <div>
@@ -172,7 +207,11 @@ function FilmList({ films, statuses, showMediaBadge = false }: {
               <span>{film.year ?? t('common.yearUnknown')}</span>
               <span><DirectorLinks directors={film.directors} /></span>
               {film.imdbRating != null && <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span>}
-              {status && <span className="film-status">{status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}</span>}
+              {badge ? (
+                <span className="film-status"><StatusBadgeLabel badge={badge} /></span>
+              ) : status ? (
+                <span className="film-status">{status === 'WATCHED' ? t('common.watched') : t('common.watchlist')}</span>
+              ) : null}
             </p>
           </li>
         )
@@ -181,8 +220,8 @@ function FilmList({ films, statuses, showMediaBadge = false }: {
   )
 }
 
-function FilmCard({ film, heading: Heading = 'h2', children }: {
-  film: Film; heading?: 'h2' | 'h3'; children?: ReactNode
+function FilmCard({ film, heading: Heading = 'h2', statusBadge, children }: {
+  film: Film; heading?: 'h2' | 'h3'; statusBadge?: MovieStatusBadge; children?: ReactNode
 }) {
   const { t } = useI18n()
   const [posterFailed, setPosterFailed] = useState(false)
@@ -192,6 +231,11 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
       {showPoster && (
         <a className="film-poster-cover" href={`/movies/${film.id}`} tabIndex={-1} aria-hidden="true">
           <img src={film.posterUrl!} alt="" loading="lazy" decoding="async" onError={() => setPosterFailed(true)} />
+          {statusBadge && (
+            <span className={`poster-status-badge status-${(statusBadge.status ?? 'RATED').toLowerCase()}`}>
+              <StatusBadgeLabel badge={statusBadge} />
+            </span>
+          )}
         </a>
       )}
       <div className="recommendation-body">
@@ -209,11 +253,28 @@ function FilmCard({ film, heading: Heading = 'h2', children }: {
             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}
           </p>
           <p><DirectorLinks directors={film.directors} /></p>
-          {children}
+          {!showPoster && statusBadge && (
+            <p><span className="film-status"><StatusBadgeLabel badge={statusBadge} /></span></p>
+          )}
         </div>
       </div>
+      {children && <div className="recommendation-card-extra">{children}</div>}
     </li>
   )
+}
+
+function CatalogGridWithStatuses({ films }: { films: readonly Film[] }) {
+  const badges = useCatalogStatuses(films)
+  return (
+    <ul className="catalog-grid">
+      {films.map(film => <FilmCard key={film.id} film={film} heading="h3" statusBadge={badges[film.id]} />)}
+    </ul>
+  )
+}
+
+function FilmListWithStatuses({ films, showMediaBadge = false }: { films: readonly Film[]; showMediaBadge?: boolean }) {
+  const badges = useCatalogStatuses(films)
+  return <FilmList films={films} statusBadges={badges} showMediaBadge={showMediaBadge} />
 }
 
 function FilmDetailPoster({ title, posterUrl }: { title: string; posterUrl?: string | null }) {
@@ -645,7 +706,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
             {data => (
               <>
                 <FilmPageSummary data={data} mediaType={searchMediaType} />
-                {data.items.length ? <FilmList films={data.items} showMediaBadge /> : (
+                {data.items.length ? <FilmListWithStatuses films={data.items} showMediaBadge /> : (
                   <p className="notice" role="status">{data.page > 0 ? t('search.noFilmsOnPage') : t('search.noMatches')}</p>
                 )}
                 <NumberedPagination data={data} params={params} label={t('search.catalogPagesAria')} resultsId="catalog-results" />
@@ -674,9 +735,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
                 <>
                   <FilmPageSummary data={data} mediaType={mediaType} />
                   {data.items.length ? (
-                    <ul className="catalog-grid">
-                      {data.items.map(film => <FilmCard key={film.id} film={film} heading="h3" />)}
-                    </ul>
+                    <CatalogGridWithStatuses films={data.items} />
                   ) : <p className="notice" role="status">{data.totalItems ? t('search.noFilmsOnPage') : t('search.catalogEmpty')}</p>}
                   <NumberedPagination data={data} params={params} label={t('search.catalogPagesAria')} resultsId="catalog-results" />
                 </>

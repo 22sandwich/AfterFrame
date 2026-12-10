@@ -62,6 +62,18 @@ class ViewingRecordController {
                         "That director was not found in the AfterFrame catalog."));
     }
 
+    @GetMapping("/movies/statuses")
+    ResponseEntity<java.util.Map<Long, ViewingRecords.StatusBadge>> statuses(
+            @AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
+            @RequestParam java.util.List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id < 1)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify 1 to 100 positive film IDs.");
+        }
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(records.statusesForMovies(member.id(), ids));
+    }
+
     @GetMapping("/movies/{movieId}")
     ResponseEntity<ViewingRecords.ViewingRecord> get(@AuthenticationPrincipal IdentitySecurity.MemberPrincipal member,
                                                     @PathVariable long movieId) {
