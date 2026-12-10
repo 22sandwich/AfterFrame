@@ -14,6 +14,8 @@ type Film = {
   directors: DirectorLink[]
   imdbRating?: number | null
   posterUrl?: string | null
+  mediaType?: string
+  totalSeasons?: number | null
 }
 
 type ConsentStatus = {
@@ -213,7 +215,11 @@ export function MovieMatchPage({ friendId }: { friendId: string }) {
                         <div className="recommendation-details">
                           <p>
                             {film.year ?? t('common.yearUnknown')}
-                            {(mediaScope === 'MOVIE' || film.runtimeMinutes !== null) && (
+                            {mediaScope !== 'MOVIE' ? (
+                              film.totalSeasons != null && film.totalSeasons > 0 ? (
+                                <> · {t(film.totalSeasons === 1 ? 'common.seasonSingular' : 'common.seasonPlural', { count: film.totalSeasons })}</>
+                              ) : null
+                            ) : (
                               <> · {film.runtimeMinutes === null ? t('common.runtimeUnknown') : t('common.minutes', { minutes: film.runtimeMinutes })}</>
                             )}
                             {film.imdbRating != null && <> · <span className="imdb-rating">IMDb {film.imdbRating.toFixed(1)}</span></>}

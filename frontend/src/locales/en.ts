@@ -57,6 +57,8 @@ export const enMessages = {
   'common.docPlural': 'documentaries',
   'common.titleSingular': 'title',
   'common.titlePlural': 'titles',
+  'common.seasonSingular': '{count} season',
+  'common.seasonPlural': '{count} seasons',
   'common.viewGrid': 'Grid',
   'common.viewList': 'List',
   'common.viewModeAria': 'Display layout',
