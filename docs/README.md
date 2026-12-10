@@ -14,7 +14,7 @@ AfterFrame is an invite-only film journal with explainable, personalized AI reco
 
 ## Stabilization and release closeout
 
-The [v2 closeout plan](AfterFrame_v2_Closeout_Plan.md) (AF-C00–AF-C09, draft as of 2026-12-10) defines the stabilization phase: security, privacy, database performance, recommendation accuracy, tests, operations, and documentation. It adds no product features and does not by itself authorize merges, deployments, or production data changes.
+The [v2 closeout plan](AfterFrame_v2_Closeout_Plan.md) (AF-C00–AF-C09) defines the stabilization phase: security, privacy, database performance, recommendation accuracy, tests, operations, and documentation. The [closeout report](AfterFrame_v2_Closeout_Report.md) records measured evidence from AF-C00 onward. Neither document authorizes merges, deployments, or production data changes on its own.
 
 ## Issue forms
 
