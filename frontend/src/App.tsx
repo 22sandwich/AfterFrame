@@ -538,10 +538,19 @@ function SearchPage({ params }: { params: URLSearchParams }) {
     { value: 'DOCUMENTARY', label: t('media.documentary') },
   ]
 
+  const heroTitle = mediaType === 'TV_SERIES' ? t('search.titleTv')
+    : mediaType === 'ANIME' ? t('search.titleAnime')
+    : mediaType === 'DOCUMENTARY' ? t('search.titleDoc')
+    : t('search.title')
+  const browseHeading = mediaType === 'TV_SERIES' ? t('search.browseTv')
+    : mediaType === 'ANIME' ? t('search.browseAnime')
+    : mediaType === 'DOCUMENTARY' ? t('search.browseDoc')
+    : t('search.browseHeading')
+
   return (
     <>
       <section className="hero">
-        <h1>{t('search.title')}</h1>
+        <h1>{heroTitle}</h1>
         <nav className="collection-chip-row series-tabs" aria-label={t('series.mediaFilterAria')}>
           {tabs.map(tab => (
             <a
@@ -587,7 +596,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
       ) : (
         <>
           <section id="catalog-results" className="catalog-section" aria-labelledby="browse-films">
-            <h2 id="browse-films">{t('search.browseHeading')}</h2>
+            <h2 id="browse-films">{browseHeading}</h2>
             <CatalogRequest<CountedFilmPage> endpoint={`/api/movies/browse?${browseEndpoint}`}>
               {data => (
                 <>
@@ -602,7 +611,7 @@ function SearchPage({ params }: { params: URLSearchParams }) {
               )}
             </CatalogRequest>
           </section>
-          <RecentWatchedFilms />
+          <RecentWatchedFilms mediaType={mediaType} />
         </>
       )}
     </>

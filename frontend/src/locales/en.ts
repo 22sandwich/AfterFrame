@@ -1,9 +1,9 @@
 export const enMessages = {
   // Navigation & chrome
   'nav.aria': 'Account and catalog',
-  'nav.catalog': 'Film catalog',
+  'nav.catalog': 'Catalog',
   'nav.recommendations': 'Recommendations',
-  'nav.myFilms': 'My films',
+  'nav.myFilms': 'My library',
   'nav.collections': 'Lists',
   'nav.myDirectors': 'Directors',
   'nav.friends': 'Friends',
@@ -97,7 +97,7 @@ export const enMessages = {
   'viewing.statusAria': 'Viewing status',
   'viewing.recentHeading': 'Recently watched',
   'viewing.viewWatched': 'View watched films',
-  'myFilms.title': 'My films',
+  'myFilms.title': 'My library',
   'myFilms.signInPrompt': ' to view your saved films.',
   'myFilms.loading': 'Loading your films…',
   'myFilms.loadError': 'Your films could not be loaded.',
@@ -592,6 +592,15 @@ export const enMessages = {
   'series.specialsTitle': 'Specials & Extras',
   'series.showSpecials': 'Show specials & extras',
   'series.hideSpecials': 'Hide specials & extras',
+  'search.titleTv': 'Find a TV series',
+  'search.titleAnime': 'Find an anime',
+  'search.titleDoc': 'Find a documentary',
+  'search.browseTv': 'Browse all TV series',
+  'search.browseAnime': 'Browse all anime',
+  'search.browseDoc': 'Browse all documentaries',
+  'viewing.viewWatchedTv': 'View watched TV series',
+  'viewing.viewWatchedAnime': 'View watched anime',
+  'viewing.viewWatchedDoc': 'View watched documentaries',
 } as const
 
 export type MessageKey = keyof typeof enMessages
